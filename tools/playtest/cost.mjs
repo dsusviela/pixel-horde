@@ -1,12 +1,12 @@
 // What a frame costs to draw, on the built page, in its heaviest moments.
-//   node tools/playtest/cost.mjs page.html[,other.html] [--size 390x844] [--scenes storm,power,ford,flood,boss,duet] [--who scene]
+//   node tools/playtest/cost.mjs page.html[,other.html] [--size 390x844] [--scenes storm,power,boss,duet] [--who scene]
 // Each scene is played by the bots with a fixed seed to the same moment, then that ONE frame is drawn
 // again and again, then again at A.rounds later moments (mean and worst): `cpuMs` = processor time
 // the whole browser spends on it, pixels flushed (not wall time: that lies on a busy machine); `ops` = canvas calls;
 // `Mpx` = pixels touched (overdraw included). --who prints which functions the calls and pixels come from.
 import {createRequire} from 'node:module';import fs from 'node:fs';import http from 'node:http';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT||'/opt/node-tools/node_modules/playwright');
-const [,,PAGES,...rest]=process.argv,A={size:'390x844',scenes:'storm,power,ford,flood,boss,duet',n:20,rounds:5,cfg:'0'};
+const [,,PAGES,...rest]=process.argv,A={size:'390x844',scenes:'storm,power,boss,duet',n:20,rounds:5,cfg:'0'};
 for(let i=0;i<rest.length;i+=2)A[rest[i].slice(2)]=rest[i+1];
 const [w,h]=A.size.split('x').map(Number),files=PAGES.split(',');
 const srv=http.createServer((q,r)=>{r.setHeader('content-type','text/html');r.end(fs.readFileSync(files[+q.url.slice(1)||0]));}).listen(0);
@@ -24,23 +24,20 @@ for(const sc of (A.who||A.scenes).split(',')){const P=[];for(let f=0;f<files.len
   const info=await pg.evaluate(([sc,cfg,zoom])=>{
     window.requestAnimationFrame=()=>0;const steps=PT_STEPS.slice();PT_STEPS.length=0;
     const draw=window.__draw=render;render=()=>{};PT.mates=3;PT.power=1;PT.myPath='illusion';PT.boss=5;if(sc==='storm'){PT.mates=2;PT.myPath='storm';}
-    const id={storm:'path',power:'path',ford:'road',flood:'road',boss:'boss',duet:'duet'}[sc];
+    const id={storm:'path',power:'path',boss:'boss',duet:'duet'}[sc];
     if(sc==='storm'){const w=ptWish;ptWish=p=>['storm','illusion','stone'][p.idx]||w(p);}
     ptStart(PT_SCENES.find(s=>s.id===id));
-    if(sc==='ford')startRoad('ford',{level:9,school:['destro','frost','necro','illusion']});
-    if(sc==='flood')startRoad('slagmaw',{level:9,school:['destro','frost','necro','illusion'],keep:{graves:3,piers:4}});
-    const ai={t:0,dir:1,lx:0,ly:0,stuck:0,mx:0,my:0,slot:3},mem={};let best=null;
-    const secs={storm:22,power:22,ford:26,flood:150,boss:30,duet:20}[sc];
+    const ai={t:0,dir:1,lx:0,ly:0,stuck:0,mx:0,my:0,slot:3};let best=null;
+    const secs={storm:22,power:22,boss:30,duet:20}[sc];
     if(zoom&&PT.zoom)PT.zoom.tall=PT.zoom.wide=zoom.split(',').map(Number);
     let i=0;const one=()=>{
       const me=G.players[0];if(G.state==='gameover'||G.state==='victory')return;
       if(G.state==='levelup'){for(const m of G.levelupPicks)while(!m.done){ptAutoSel(m);takeOffer(m,false);}}
-      if(!me.dead){if(G.road){const s=ROADBOTS.play(G,me,mem,{style:'verb'});PT.stick.x=s.x;PT.stick.y=s.y;}else if(i%7===0){ptThink(me,ai);PT.stick.x=ai.mx;PT.stick.y=ai.my;}}
-      PT.frozen=false;PT.screen=null;if(G.boss&&sc==='flood')for(const p of G.players){p.hp=p.maxhp;}
+      if(!me.dead){if(i%7===0){ptThink(me,ai);PT.stick.x=ai.mx;PT.stick.y=ai.my;}}
+      PT.frozen=false;PT.screen=null;
       update(1/60);updateCamera(1/60);i++;
     };window.__play=n=>{for(let k=0;k<n;k++)one();PT.screen=null;PT.frozen=false;};
     while(i<secs*60){one();if(G.state==='gameover'||G.state==='victory')break;
-      if(sc==='flood'&&G.road.flood&&G.time-G.road.flood>7)break;
       if((sc==='power'&&i>900&&G.particles.length>450||sc==='storm'&&i>900&&G.fx.length>40))break;
     }
     PT.screen=null;PT.frozen=false;for(let i=0;i<+cfg;i++)steps[i]();

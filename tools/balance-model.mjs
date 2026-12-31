@@ -2,7 +2,7 @@
 // then derive the tuning constants from targets instead of hand-feel.
 //
 //   node tools/balance-model.mjs progress [--players 1,2,3,4] [--seeds 1,3,7]
-//                                [--mode classic|endless] [--json FILE]
+//                                [--json FILE]
 //   node tools/balance-model.mjs dps    --json FILE     party DPS bench tables
 //   node tools/balance-model.mjs solve  --json FILE     recommended constants
 //   progress also takes --first frost,necro (path per player, cycled; default the
@@ -30,7 +30,6 @@ export const TARGETS={
   // mistake should cost twice the bar a wave-2 mistake does. Robust to bot
   // behavior: it prices the hits that land, not how often the bot gets hit.
   relBite:{w0:2,b0:0.095,w1:18,b1:0.16},
-  endlessPressure:{t0:120,p0:0.40,t1:480,p1:1.00},
 };
 
 import fs from 'node:fs';
@@ -54,8 +53,7 @@ function args(){
   o.players=o.players||[1,2,3,4];
   o.seeds=o.seeds||[1,3,7];
   o.mode=o.mode||'classic';
-  o.json=o.json||fileURLToPath(new URL(o.mode==='endless'?'./.balance-endless.json':'./.balance-run.json',
-    import.meta.url));
+  o.json=o.json||fileURLToPath(new URL('./.balance-run.json',import.meta.url));
   return o;
 }
 const pad=(v,n)=>String(v).padStart(n);
@@ -129,8 +127,7 @@ function playRun(n,seed,mode,firsts,seconds,file){
   // body breaks the pylon while the rest hold the boss), and clustered
   // parties under-use their own aoe coverage
   const pilots=Array.from({length:n},()=>({last:{x:0,y:0},stuck:0,detour:0,side:1,lock:null}));
-  const capT=mode==='endless'?720:2600;
-  const bucket=60; // endless "waves" are 60s buckets
+  const capT=2600;
   while(G.time<capT){
     if(G.state==='levelup'){
       let guard=0;
@@ -152,7 +149,7 @@ function playRun(n,seed,mode,firsts,seconds,file){
     }
     if(G.state==='slot'){g.step(DT);continue;} // lucky-chest reel: let it play out
     if(G.state!=='play')break; // victory / gameover
-    const wNow=mode==='endless'?1+Math.floor(G.time/bucket):G.wave;
+    const wNow=G.wave;
     if(wNow!==lastWave){
       if(waveInfo)closeWave(waveInfo);
       waveInfo={w:wNow,t0:G.time,mob0:threat.mob,boss0:threat.boss};
@@ -432,7 +429,7 @@ function pressureTarget(w){
 }
 function solve(o){
   const data=JSON.parse(fs.readFileSync(o.json,'utf8'));
-  const runs=data.runs.filter(r=>r.mode!=='endless');
+  const runs=data.runs;
   // --- boss hp ---
   console.log('== measured boss fights (current tuning) ==');
   console.log('n  boss  wave  level  TTK(s)  hp@spawn  dealtDPS');
@@ -523,37 +520,6 @@ function solve(o){
     const c1=(t1*s22-t2*s12)/det,c2=(t2*s11-t1*s12)/det;
     console.log('campaign dmgScale fit: 1 + '+c1.toFixed(3)+'·w + '+c2.toFixed(4)+'·w²  (current 1+0.09·w)');
   }
-  // --- endless ---
-  const efile=new URL('./.balance-endless.json',import.meta.url).pathname;
-  const eruns=(fs.existsSync(efile)?JSON.parse(fs.readFileSync(efile,'utf8')).runs:[])
-    .concat(data.runs.filter(r=>r.mode==='endless'));
-  if(eruns.length){
-    console.log('\n== endless pressure (60s buckets) ==');
-    console.log('t(min)  P measured  P target  needed dmg ×');
-    const efit=[];
-    const byB=new Map();
-    for(const r of eruns)for(const w of r.waves){
-      if(!byB.has(w.w))byB.set(w.w,[]);
-      byB.get(w.w).push(w);
-    }
-    const {t0,p0,t1,p1}=TARGETS.endlessPressure;
-    for(const [bk,ws] of [...byB].sort((a,b)=>a[0]-b[0])){
-      const tMid=(bk-0.5)*60;
-      const P=mean(ws.map(w=>(w.mob/Math.max(1,w.dur))*60/w.maxhpTotal));
-      const Pt=p0+(p1-p0)*Math.min(1,Math.max(0,(tMid-t0)/(t1-t0)));
-      if(P>0.001){
-        efit.push({t:tMid,y:(1+0.0035*tMid)*(Pt/P)});
-        console.log(pad((tMid/60).toFixed(1),6),pad(P.toFixed(2),11),pad(Pt.toFixed(2),9),
-          pad((Pt/P).toFixed(2),13));
-      }
-    }
-    // The endless buckets mix boss face-tank contact into the mob channel
-    // (no wave separation exists there), so a regression over them is not
-    // trustworthy — the table above is a diagnostic. The visible trend is P
-    // sagging as golden-boon maxhp outruns 1+t·0.0035; recommendation is a
-    // moderate slope raise, verified by re-running this probe.
-    console.log('endless recommendation: dmgScale slope 0.0035 → 0.005, boss dmg 20/12 → 24/15');
-  }
 }
 
 // ------------------------------------------------------------------ report --
@@ -593,4 +559,4 @@ if(o.cmd==='progress')progress(o);
 else if(o.cmd==='dps')dps(o);
 else if(o.cmd==='solve')solve(o);
 else if(o.cmd==='report')report(o);
-else console.log('usage: balance-model.mjs progress|dps|solve|report [--players 1,2] [--seeds 1,3,7] [--mode classic|endless] [--json FILE]');
+else console.log('usage: balance-model.mjs progress|dps|solve|report [--players 1,2] [--seeds 1,3,7] [--json FILE]');

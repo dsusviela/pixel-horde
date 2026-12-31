@@ -193,7 +193,7 @@ try {
   await P[0].tap('.stack .plate >> nth=1'); ok(await wait(() => G.state === 'title', 4000), 'back to the title from a phone');
   for (const p of P) { await p.release(); if (await p.until('join', 4000)) { await sleep(150); await p.tap('#whole'); await p.until('menu', 4000); await color(p); } }
   ok(await wait(() => G.players.length === 4, 4000), 'all four are in again');
-  await P[1].tap('.arrow >> nth=1'); await sleep(300); await P[1].tap('.arrow >> nth=1'); ok(await wait(() => G.modeSel === 2, 3000), 'a phone chose BOSS RUSH');
+  await P[1].tap('.arrow >> nth=1'); ok(await wait(() => MODES[G.modeSel] === 'rush', 3000), 'a phone chose BOSS RUSH');
   await game.evaluate(() => { G.rushStart = 1; window.__safe = true; }); await sleep(600); await P[1].shot('phone2-menu-rush'); await P[0].shot('phone1-menu-rush'); await tvShot('tv-quest-rush');
   shotDraft = 2; await P[1].tap('.launch button');
   ok(await play(() => !!(G.boss && !G.boss.dead && G.waveState === 'boss'), 120000), 'boss rush: the first boss is up'); await play(() => false, 6000); await tvShot('tv-boss');

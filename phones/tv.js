@@ -248,10 +248,10 @@ function viewFor(s,p){
   }
   var me={p:p.idx+1,c:PCOLORS[p.col],i:p.col,l:L};
   if(st==='modesel'){
-    var S=G.modeSel===2?(G.rushStart||1):0;
+    var rush=MODES[G.modeSel]==='rush',S=rush?(G.rushStart||1):0;
     me.v='menu';me.mode=G.modeSel;
-    me.name=tl(['CLASSIC','ENDLESS','BOSS RUSH'][G.modeSel],L);
-    me.sub=tl(['20 WAVES / 3 BOSSES','SURVIVE FOREVER','24 BOSSES, BACK TO BACK'][G.modeSel],L);
+    me.name=tl(rush?'BOSS RUSH':'CLASSIC',L);
+    me.sub=tl(rush?'24 BOSSES, BACK TO BACK':'20 WAVES / 3 BOSSES',L);
     if(S){me.boss=S;me.bossOf=RUSH_WAVES.length;me.bossName=tl(RUSH_ROSTER[S-1].name,L);}
     me.cols=PCOLORS;me.used=G.players.filter(function(q){return q!==p;}).map(function(q){return q.col;});
     me.n=G.players.length;
@@ -284,7 +284,7 @@ function viewFor(s,p){
 function cardOf(o){
   if(o.kind==='school'){
     var d=SCHOOLS[o.id];
-    return {name:d.name,desc:d.how||d.desc,col:d.col,tag:d.tag,first:(d.first||[]).map(function(id){return [WEAPONS[id].name,WEAPONS[id].col];})};
+    return {name:d.name,desc:(o.second&&d.second)||d.how||d.desc,col:d.col,tag:d.tag,first:(d.first||[]).map(function(id){return [WEAPONS[id].name,WEAPONS[id].col];})};
   }
   return o.card||null;
 }

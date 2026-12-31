@@ -3,3 +3,4 @@ node_modules/
 .wrangler/
 *.log
 tools/.edge-profile/
+tools/.path-runs.jsonl

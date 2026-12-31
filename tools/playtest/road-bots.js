@@ -133,6 +133,8 @@ V.bossWant=function(G,p,m,o){
     if(q)return W(q.x,q.y,0.8);
     const u=R.piers.filter(q=>!q.done).sort((q,c)=>hyp(q.x-p.x,q.y-p.y)-hyp(c.x-p.x,c.y-p.y))[0];
     if(u&&hyp(u.x-b.x,u.y-b.y)>70){if(hyp(p.x-u.x,p.y-u.y)>u.r)return W(u.x,u.y);const g=Math.atan2(p.y-u.y,p.x-u.x)+0.8;return W(u.x+Math.cos(g)*19,u.y+Math.sin(g)*19,1.2);}}
+  // a spire is brought down by leaning on it
+  if(verb&&(b.phase>1||hyp(p.x-b.x,p.y-b.y)>120)){const q=(R.spires||[]).filter(s=>!s.done&&hyp(s.x-b.x,s.y-b.y)>70).sort((q,c)=>hyp(q.x-p.x,q.y-p.y)-hyp(c.x-p.x,c.y-p.y))[0];if(q&&hyp(q.x-p.x,q.y-p.y)<190)return W(q.x,q.y,1.4);}
   const t=Math.atan2(p.y-b.y,p.x-b.x)+0.4*(p.idx&1?-1:1),r=o.range||(b.phase===1?100:125);
   return W(Math.max(A.x-A.w/2+30,Math.min(A.x+A.w/2-30,b.x+Math.cos(t)*r)),Math.max(A.y-A.h/2+30,Math.min(A.y+A.h/2-30,b.y+Math.sin(t)*r)));
 };
@@ -150,6 +152,7 @@ function steer(G,p,tx,ty,k){
       for(const f of pools){const d=hyp(x-f.x,y-f.y);if(d<f.r+7)c+=w*(f.kind==='pool'?2.2:3)*(1.2-0.5*d/f.r);}
       for(const e of E){const ex=e.x+(e.vx||0)*0,d=hyp(x-ex,y-e.y)-(e.r||5)-5;if(d<14)c+=w*(e.boss?4:1.6)*(1-Math.max(0,d)/14);}
       for(const b of S){const d=hyp(x-b.x-b.vx*t,y-b.y-b.vy*t);if(d<13)c+=w*1.8*(1-d/16);}
+      for(const L of R.tells||[]){const dx=L.x2-L.x1,dy=L.y2-L.y1,q=Math.max(0,Math.min(1,((x-L.x1)*dx+(y-L.y1)*dy)/(dx*dx+dy*dy||1))),d=hyp(x-L.x1-dx*q,y-L.y1-dy*q);if(d<L.w+9)c+=w*2.6*(1.3-0.6*d/(L.w+9));}
       for(const f of rings){const r=f.dir<0?f.rmax-(f.dur-f.t+t)*f.spd:(f.dur-f.t+t)*f.spd,d=Math.abs(hyp(x-f.x,y-f.y)-r);if(r>0&&d<f.w+5)c+=w*2.5;}
       if(lava&&i===16&&lava.has(cx(x/16)+','+cx(y/16))&&!R.piers.some(q=>q.done&&hyp(q.x-x,q.y-y)<q.r-6))c+=1.5*w;
     }
@@ -162,6 +165,8 @@ function play(G,p,m,o){
   o=o||{style:'verb'};const R=G.road;if(!R||p.dead)return {x:0,y:0};
   const down=G.players.find(q=>q.dead);
   if(down&&!p.dead&&alive(G).sort((a,b)=>hyp(a.x-down.x,a.y-down.y)-hyp(b.x-down.x,b.y-down.y))[0]===p&&hyp(down.x-p.x,down.y-p.y)<220)return go(G,p,down.x,down.y,0.35);
+  // an ordinary player: decides three times a second, and holds the stick until then
+  if(o.slow&&G.waveState==='boss'){if(!m.held||G.time>=m.heldT){m.held=V.boss(G,p,m,o);m.heldT=G.time+0.33;}return m.held;}
   if(G.waveState==='boss')return V.boss(G,p,m,o);
   if(o.style==='kite'&&R.place!=='slagmaw')return V.kite(G,p,m);
   if(o.style==='walk'||!R.hint||!V[R.hint])return V.walk(G,p,m);

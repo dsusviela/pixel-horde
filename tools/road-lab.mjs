@@ -13,6 +13,8 @@ export function runRoad(o){
   const G=g.G,cam=g.ev('updateCamera'),step=g.ev('update'),dt=1/60,mem=G.players.map(()=>({}));
   globalThis.roadLineY=g.ev('roadY');
   const out={np:NP,seed:o.seed||1,style:o.style,places:[],hits:0,hurt:0,state:'',time:0};
+  // health a school pays for its own magic is a price, not damage taken
+  const paid=g.ev('(()=>{const o=payHealth,P={n:0};payHealth=function(p){const c=o.apply(this,arguments);P.n+=(c||0)/p.maxhp;return c;};return P;})()');
   let cur=null,walked=0,toward=0,last=G.players.map(p=>({x:p.x,y:p.y})),hp=G.players.map(p=>p.hp),prev={};
   const open=()=>{prev={k:G.kills,t:G.time,x:lv(),hurt:out.hurt,deaths:G.deaths,s:Object.assign({},G.road.stats)};walked=0;toward=0;cur=G.road.place;};
   const lv=()=>{const b=g.ev('bankedLevels')();return G.level+b.banked+b.frac;};
@@ -24,7 +26,7 @@ export function runRoad(o){
       for(const pk of G.levelupPicks)if(!pk.done){if(!(pk.offers[0]&&pk.offers[0].kind==='school'))pk.sel=(i+pk.p.idx)%pk.offers.length;else if(o.school)pk.sel=Math.max(0,pk.offers.findIndex(q=>q.id===o.school));g.ev('takeOffer')(pk,true);}
       g.ev('finishLevelup')();continue;}
     if(G.state!=='play')break;
-    G.players.forEach((p,k)=>{const s=globalThis.ROADBOTS.play(G,p,mem[k],{style:Array.isArray(o.style)?o.style[k]:o.style});g.pads[k].axes[0]=s.x;g.pads[k].axes[1]=s.y;});
+    G.players.forEach((p,k)=>{const s=globalThis.ROADBOTS.play(G,p,mem[k],{style:Array.isArray(o.style)?o.style[k]:o.style,slow:o.slow});g.pads[k].axes[0]=s.x;g.pads[k].axes[1]=s.y;});
     const goal=G.road.goal;
     step(dt);cam(dt);if(o.each)o.each(g,i);
     G.players.forEach((p,k)=>{
@@ -34,6 +36,7 @@ export function runRoad(o){
         if(d0-d1>l*0.35||d0<75)toward+=l;}
       last[k]={x:p.x,y:p.y};
       if(p.hp<hp[k])out.hurt+=(hp[k]-p.hp)/p.maxhp;hp[k]=p.hp;});
+    out.hurt-=paid.n;paid.n=0;
     if(G.road.place!==cur){close();if(o.until==='place')break;open();}
     if(G.waveState==='boss'&&!out.boss){out.boss={lv:G.level,hp0:G.boss.maxhp,t0:G.time,hurt0:out.hurt,kept:G.road.kept,phase:[]};}
     if(out.boss&&G.boss&&out.boss.phase.length<G.boss.phase)out.boss.phase.push(+(G.time-out.boss.t0).toFixed(0));

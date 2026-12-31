@@ -3291,7 +3291,7 @@ function recordRun(outcome){
   try{console.log('PIXEL HORDE run:',JSON.stringify(sum,null,1));}catch(e){}
 }
 function killPlayer(p){
-  if(p.dead)return;
+  if(p.dead||(G.road&&roadSpared(p)))return;
   p.hp=0;p.dead=true;p.reviveP=0;p.shield=0;p.chg=0;p.lure=1;p.mark=null;p.arrow=null;p.brandT=0;p.stillT=0;p.pole=0;
   if(p.prison){p.prison.dead=true;p.prison=null;}
   if(isCampaign())G.deaths++;
@@ -13019,7 +13019,7 @@ const roadN=()=>0.65+0.35*Math.max(1,G.players.length);
 // ---- layout ----
 function roadNew(){
   const R={mode:1,place:'',pi:0,t:0,rest:0,goal:{x:0,y:0},hint:null,targets:[],lava:0,
-    places:[],graves:[],piers:[],channels:[],lamps:[],ember:null,fields:[],hearts:[],cut:new Map(),wear:new Map(),gems:0,gemAcc:0,stand:new Map(),braz:[],push:[0,1,2,3].map(()=>({t:0,n:0,ct:0,need:1,solo:0,at:null})),dim:0,rock:new Map(),hot:new Map(),n:0,trail:[[],[],[],[]],
+    places:[],graves:[],piers:[],channels:[],lamps:[],ember:null,fields:[],hearts:[],cut:new Map(),wear:new Map(),gems:0,gemAcc:0,stand:new Map(),braz:[],spires:[],tells:[],push:[0,1,2,3].map(()=>({t:0,n:0,ct:0,need:1,solo:0,at:null})),dim:0,rock:new Map(),hot:new Map(),n:0,trail:[[],[],[],[]],
     fly:[],sink:[],flashes:[],mouths:[],posts:[],pay:0,mob:0,mobPer:0,mobAcc:0,spawnT:1,ringT:0,tgtT:0,combo:0,comboT:0,
     done:{},stats:{drown:0,ring:0,seal:0,pier:0,flare:0,lamp:0,shard:0,cut:0,meet:0,heart:0,walk:0,toward:0},biomeX:1e9,flood:0,boss:null};
   let x=80;
@@ -13408,16 +13408,25 @@ function roadEmber(dt,alive){
   const h=G.players[E.on];
   if(!h||h.dead){
     E.on=-1;E.q=Math.max(0,E.q-dt*0.2);
+    // it wants a hand: left lying, it drifts to whoever is near
+    E.idle=(E.idle||0)+dt;if(E.idle>2.5){let p=null,bd=170*170;for(const q of alive){const d=dist2(q.x,q.y,E.x,E.y);if(d<bd){bd=d;p=q;}}if(p){const d=Math.sqrt(bd)||1,s=Math.min(d,dt*Math.min(150,30+40*(E.idle-2.5)));E.x+=(p.x-E.x)/d*s;E.y+=(p.y-E.y)/d*s;}}
     for(const p of alive)if(dist2(p.x,p.y,E.x,E.y)<17*17){E.on=p.idx;E.cd=0.8;seq([330,440,660],60,0.14,'triangle',0.13);addSparkles(p.x,p.y-8,'#ffd9a0',10,60);break;}
     return;
   }
-  E.x=h.x;E.y=h.y;const full=E.q>=1;E.q=Math.min(1,E.q+dt/EMBER_T);
+  E.idle=0;E.x=h.x;E.y=h.y;const full=E.q>=1;E.q=Math.min(1,E.q+dt/EMBER_T);
   if(!full&&E.q>=1){beep(880,0.2,'sine',60,0.1);addSparkles(h.x,h.y-12,'#fff2c0',8,50);}
   for(const q of R.lamps)if(!q.done&&dist2(h.x,h.y,q.x,q.y)<(q.big?30*30:21*21)){roadLamp(q,E,h);return;}
   if(E.cd<=0)for(const p of alive)if(p!==h&&dist2(p.x,p.y,h.x,h.y)<17*17){
     if(E.q>0.35)roadFlare((p.x+h.x)/2,(p.y+h.y)/2,emberR(E),h.idx);
     E.on=p.idx;E.cd=0.9;E.q=0;beep(520,0.12,'triangle',180,0.12);return;
   }
+}
+// alone in the dark, the ember takes one killing blow for you, by doing what it does: it bursts.
+function roadSpared(p){
+  const R=G.road,E=R.ember;if(!E||R.spared||G.players.length>1)return false;
+  R.spared=1;p.hp=p.maxhp*0.5;p.invuln=Math.max(p.invuln,2);
+  E.x=p.x;E.y=p.y;E.on=p.idx;E.q=0;E.cd=0.5;roadFlare(p.x,p.y,EMBER_R1*1.4,p.idx);G.shake=9;sfx('boom');seq([220,330,440,660],70,0.3,'triangle',0.15);
+  return true;
 }
 function roadLamp(q,E,h){
   const R=G.road;q.done=1;q.t=G.time;R.stats.lamp++;
@@ -13545,17 +13554,19 @@ function roadSpawn(dt,alive,cx){
   const R=G.road,P=ROAD_PLACES[R.pi],q=R.places[R.pi],n=roadN();
   if(!P.alive)return;
   const live=G.enemies.length,prog=clamp((cx-q.x0)/(q.x1-q.x0),0,1),ramp=0.85+0.85*prog+Math.min(0.4,R.t/200),arrive=clamp((cx-q.x0+140)/200,0.35,1);
-  R.spawnT-=dt*P.rate*n*ramp*arrive;
+  // one player alone gets a quiet start in the dark, until a lamp has shown what the ember is for
+  const hush=R.dark&&G.players.length===1&&!R.stats.lamp&&R.t<45?0.45:1;
+  R.spawnT-=dt*P.rate*n*ramp*arrive*hush;
   while(R.spawnT<=0){
     R.spawnT+=1;
-    if(live>=P.alive*n*ramp*arrive)break;
+    if(live>=P.alive*n*ramp*arrive*hush)break;
     const pt=roadSpawnPt();if(!pt)break;
     const e=spawnEnemy(roadPick(P.mix),pt.x,pt.y);e.xp=roadXp();
   }
   // a pack at your back every few seconds. At a channel it is a big, hard one: the lava kills it, your spells only scratch it
   const surge=(R.place==='crystal'?R.fields:R.channels).find(q=>!q.surge&&cx>q.a-110&&cx<q.b);
   if(surge){surge.surge=1;R.packT=0;}
-  if(P.pack&&prog>=(P.packFrom||0)){R.packT=(R.packT==null?2:R.packT)-dt;if(R.packT<=0&&live<P.alive*n*1.5){R.packT=6.5-1.5*prog;const pt=surge?roadBankPt(surge):roadSpawnPt();
+  if(P.pack&&hush===1&&prog>=(P.packFrom||0)){R.packT=(R.packT==null?2:R.packT)-dt;if(R.packT<=0&&live<P.alive*n*1.5){R.packT=6.5-1.5*prog;const pt=surge?roadBankPt(surge):roadSpawnPt();
     if(pt)for(let i=0;i<Math.round(P.pack*n*(surge?1.7+prog:0.8+0.5*prog));i++){const x=pt.x+Math.random()*60-30,y=pt.y+Math.random()*60-30;if(roadMolten(x,y)||solidAt(x,y))continue;const e=spawnEnemy(surge||Math.random()<0.75?'chaser':'swarm',x,y);e.xp=roadXp();if(surge){e.rush=1;e.hp=e.maxhp=e.maxhp*4;e.scale=(e.scale||1)*1.2;}}}}
   // left behind for good: it comes back round the flank instead of trailing the camera forever
   for(const e of G.enemies){
@@ -13582,7 +13593,7 @@ function roadSpawn(dt,alive,cx){
 function roadRise(g){
   const a=Math.random()*TAU,e=spawnEnemy(Math.random()<0.65?'chaser':'swarm',g.x+Math.cos(a)*(6+Math.random()*12),g.y+Math.sin(a)*(4+Math.random()*10));
   e.xp=roadXp();e.slowT=1.6+Math.random()*1.4;e.slow=0.22; // it claws itself out first: that is the time to get round it
-  addParticles(e.x,e.y,'#5a4a68',5,50);
+  addParticles(e.x,e.y,'#5a4a68',5,50);return e;
 }
 
 // ---- tick ----
@@ -13591,7 +13602,7 @@ function roadFeet(p,moved){ // every player, every frame, after the step
   const R=G.road;
   if(moved>0.15){p.stepT=G.time;if(R.lava)roadCool(p);}
   if(R.lines||R.place==='crystal')roadLineStep(p);
-  if(R.place==='crystal')roadPush(p,1/60);
+  if(R.place==='crystal')roadPush(p,1/60);else if(R.boss&&R.stand.size)roadLean(p,1/60);
   R.stats.walk+=moved;
 }
 function tickRoad(dt){
@@ -13649,8 +13660,8 @@ function roadBossOpen(){
   const kg=part(R.graves,S.grave.length),kp=part(R.piers,S.pier.length);
   const kb=part(R.lamps.filter(q=>q.big),S.braz.length),kc=part(R.hearts,S.crystal.length);
   R.kept={beacons:kb,graves:kg,open:S.grave.length-kg,piers:kp,crystals:kc};
-  R.braz=S.braz.map((s,i)=>Object.assign(at(s),{done:i<kb?1:0}));
-  for(let i=0;i<kc;i++){const q=at(S.crystal[i]),tx=Math.floor(q.x/TILE),ty=Math.floor(q.y/TILE);for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++)R.stand.set((tx+dx)+','+(ty+dy),i+1);}
+  R.braz=S.braz.map((s,i)=>Object.assign(at(s),{done:i<kb?1:0}));R.spires=[];R.tells=[];
+  for(let i=0;i<S.crystal.length;i++){const q=at(S.crystal[i]),tx=Math.floor(q.x/TILE),ty=Math.floor(q.y/TILE);for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++)R.stand.set((tx+dx)+','+(ty+dy),i<kc?i+1:-i-1);if(i>=kc)R.spires.push({id:-i-1,x:(tx+1)*TILE,y:(ty+1)*TILE,done:0});}
   tileCache.clear();
   R.boss={t:0};
   // the open graves first take the far corners; a sealed one stands there shut
@@ -13672,7 +13683,7 @@ function roadBossTick(dt,alive){
     B.endT+=dt;if(B.endT>5){G.state='victory';G.overSince=G.time;recordRun('victory');}
     return;
   }
-  holdArena(dt);B.t+=dt;
+  holdArena(dt);B.t+=dt;roadThreats(dt,alive);
   if(R.flood&&B.tiles&&B.fi<B.tiles.length){
     B.fa=(B.fa||0)+dt*B.tiles.length/6;
     while(B.fi<B.fa&&B.fi<B.tiles.length){G.lava.add(B.tiles[B.fi++]);}
@@ -13694,10 +13705,111 @@ function roadFlood(){
 function roadOffer(alive,shard){
   const R=G.road,open=R.graves.filter(g=>!g.done);
   const per=(shard?4+2*alive:8+3*alive)/R.graves.length;
-  const k=Math.round(per*open.length+(shard?2:0));if(k<=0)return;
+  const k=Math.round(per*open.length*(G.players.length===1?0.7:1)+(shard?2:0));if(k<=0)return;
   const L=spawnSlagOfferings(k,shard);
   L.forEach((e,i)=>{if(!open.length)return;const g=open[i%open.length],a=Math.random()*TAU;e.x=g.x+Math.cos(a)*14;e.y=g.y+Math.sin(a)*10;e.life=60;addParticles(e.x,e.y,'#c9a4ff',4,60);});
   sfx('telegraph');
+}
+
+// ---- what you skipped, waiting in his arena ----
+// One rule: a thing you did stands here and helps, a thing you skipped stands in
+// the same spot and hurts. Four threats, one per place, each with its own source
+// on the floor and its own tell; ending the source ends that threat and no other.
+//   cold brazier   shades: eyes open in the dark, a lane lights up, one charges down it
+//   open grave     while he raises the hammer the dead climb out and press you (and in phase 2 they feed him)
+//   unset pier     a geyser once the forge opens, twice as fast in the flood: gobs at you and ahead of you
+//   ember spire    where a crystal should be: it glows, takes aim, fires three (at a party five, then four between them)
+// They keep pace with the party: one target each, more often with more players.
+// R.tells = the lanes, as plain data for bots.
+const segDist=(px,py,x1,y1,x2,y2)=>{const dx=x2-x1,dy=y2-y1,k=clamp(((px-x1)*dx+(py-y1)*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(px-x1-dx*k,py-y1-dy*k);};
+function roadThreats(dt,alive){
+  const R=G.road,b=G.boss,a=b&&b.ai,N=Math.max(1,G.players.length);if(!b||b.dead||a.mode==='intro'&&R.boss.t<3)return;
+  // each source picks up to half the party, nearest first, and nobody is picked twice within GAP s,
+  // whatever stands unfinished: however many threats there are, you answer them one at a time
+  const pace=dt*(0.85+0.15*N),M=Math.ceil(N/2),GAP=1.7,busy=R.boss.busy||(R.boss.busy=[]),aim=q=>alive.filter(p=>!(busy[p.idx]>G.time)).map(p=>[dist2(p.x,p.y,q.x,q.y)*(0.6+Math.random()*0.8),p]).sort((a,b)=>a[0]-b[0]).slice(0,M).map(o=>{busy[o[1].idx]=G.time+GAP;return o[1];});
+  // the pale disc is a promise: nothing new is started while it stands
+  // and while the hammer is up the floor belongs to the hammer and the dead
+  const calm=a.cast==='ring'&&a.ringDir>0||a.ringSafeT>0||a.cast==='slam';
+  for(const q of R.braz){
+    if(q.done){for(const L of q.L||[])L.t=0;q.L=null;continue;}
+    if(!q.L){q.t=(q.t==null?3+Math.random()*4:q.t)-pace;if(q.t>0||calm)continue;
+      const T=aim(q);if(!T.length)continue;q.t=N>1?3.8:4.6;q.L=[];
+      // one lane at where you stand, one across where you are heading: stopping or turning beats both
+      for(const p of T)for(const lead of [0,1]){
+        const X=p.x+(lead&&p.moving?(p.faceX||0)*62:0),Y=p.y+(lead&&p.moving?(p.faceY||0)*62:0);if(lead&&!p.moving)continue;
+        const d=Math.hypot(X-q.x,Y-q.y)||1,l=Math.min(460,d+80);
+        const L={x1:q.x,y1:q.y,x2:q.x+(X-q.x)/d*l,y2:q.y+(Y-q.y)/d*l,w:13,t:1.05+lead*0.3,dur:1.05+lead*0.3};q.L.push(L);R.tells.push(L);}
+      sfx('telegraph');}
+    for(const L of q.L){if(L.t<=0)continue;L.t-=dt;
+    if(L.t<=0){
+      for(const p of alive)if(segDist(p.x,p.y,L.x1,L.y1,L.x2,L.y2)<L.w+p.r-1)bossHit(p,0.13);
+      R.flashes.push({kind:'shade',x:L.x1,y:L.y1,x2:L.x2,y2:L.y2,t:0.35,dur:0.35});noiseHit(0.22,0.14,900);beep(150,0.25,'sawtooth',-90,0.10);
+    }}
+    if(q.L.every(L=>L.t<=0))q.L=null;
+  }
+  R.tells=R.tells.filter(L=>L.t>0);
+  const slam=a.cast==='slam';
+  if(slam&&!R.boss.slam&&G.enemies.filter(e=>e.risen&&!e.dead).length<5+6*N){
+    let k=0;for(const g of R.graves)if(!g.done){if(N===1&&Math.random()<0.5)continue;for(let i=0;i<Math.floor(1+(N-1)*0.67);i++){const e=roadRise(g);e.risen=1;e.xp=0;e.sp=58+4*(N-1);e.slowT=0.5;e.hp=e.maxhp=e.maxhp*(1+0.125*N*(N-1));k++;}}
+    if(k)sfx('crack');
+  }
+  R.boss.slam=slam;
+  if(b.phase>1&&(!R.flood||G.time-R.flood>2))for(const q of R.piers){
+    if(q.done)continue;
+    q.gt=(q.gt==null?1+Math.random()*4:q.gt)-pace;if(q.gt>0||calm)continue;const T=aim(q);if(!T.length)continue;q.gt=R.flood?3.6:7;
+    // two gobs: at you, then ahead of you
+    for(const p of T)for(const lead of [0,1]){
+      const x=p.x+(lead?(p.faceX||0)*54:0)+Math.random()*12-6,y=p.y+(lead?(p.faceY||0)*54:0)+Math.random()*12-6,dur=1.1+lead*0.35;
+      pushMet(b,x,y,30,dur,0.14);R.flashes.push({kind:'glob',x:q.x,y:q.y,x2:x,y2:y,t:dur,dur});}
+    for(let i=0;i<14&&G.particles.length<800;i++)G.particles.push({x:q.x+Math.random()*24-12,y:q.y,vx:Math.random()*40-20,vy:-70-Math.random()*60,t:0.5+Math.random()*0.3,col:i&1?VOLC.burst:VOLC.slam,size:2,drag:1.2});
+    noiseHit(0.3,0.12,1200);
+  }
+  for(const q of R.spires){
+    if(q.done)continue;
+    if(!(q.aim>0)){q.t=(q.t==null?2+Math.random()*3:q.t)-pace;if(q.t>0||calm)continue;q.p=aim(q).pop();if(!q.p)continue;q.aim=1.1;q.t=5.6-0.5*N;continue;}
+    q.aim-=dt;const p=q.p;if(!q.again&&q.aim>0.45&&p&&!p.dead)q.a=Math.atan2(p.y-q.y,p.x-q.x); // it follows you, then holds its line
+    if(q.aim<=0){const hp=alive.reduce((s,p)=>s+p.maxhp,0)/alive.length;
+      // against a party a second fan follows through the gaps of the first
+      const w=N>1?2:1,L=[];for(let i=-w;i<=w;i++)L.push(i);if(q.again){L.pop();L.forEach((v,i)=>L[i]=v+0.5);q.again=0;}else if(N>1){q.again=1;q.aim=0.4;}
+      for(const i of L)G.ebullets.push({x:q.x+Math.cos(q.a+i*0.2)*17,y:q.y+Math.sin(q.a+i*0.2)*17,vx:Math.cos(q.a+i*0.2)*135,vy:Math.sin(q.a+i*0.2)*135,r:3,dmg:hp*0.10,life:3,col:VOLC.slam,boss:1});
+      noiseHit(0.12,0.12,2600);beep(420,0.1,'square',-160,0.07);}
+  }
+}
+// a spire goes down to his hammer or to somebody leaning on it: late, but paid
+function roadSpire(i){
+  const R=G.road,q=R.spires.find(s=>s.id===i);if(!q||q.done)return;q.done=1;q.aim=0;
+  for(const [k,v] of [...R.stand])if(v===i){const c=k.split(',');roadBreak(+c[0],+c[1],-1);R.stand.delete(k);}
+  G.pickups.push({x:q.x,y:q.y,type:'heart',t:0});G.shake=Math.max(G.shake,4);noiseHit(0.4,0.16,3600);seq([784,1047,1319],60,0.22,'triangle',0.11);
+}
+function roadLean(p,dt){
+  const R=G.road,c=R.push[p.idx],fx=p.faceX||0,fy=p.faceY||0;c.at=null;
+  if(!p.moving)return;
+  for(const [ux,uy] of [[Math.abs(fx)>0.35?Math.sign(fx):0,0],[0,Math.abs(fy)>0.35?Math.sign(fy):0]]){
+    if(!ux&&!uy)continue;const tx=Math.floor((p.x+ux*(p.r+2))/TILE),ty=Math.floor((p.y+uy*(p.r+2))/TILE),i=R.stand.get(tx+','+ty);
+    if(!(i<0)||tileAt(tx,ty)!==T_ROCK)continue;
+    const q=R.spires.find(s=>s.id===i);q.wear=(q.wear||0)+dt/(1.4+0.9*(G.players.length-1)); // two leaning go twice as fast
+   c.at=[tx,ty];c.need=1;c.t=Math.min(1,q.wear);
+    if(Math.random()<dt*20)addSparkles(tx*TILE+8,ty*TILE+8,'#ffd9a0',1,30);
+    if(q.wear>=1){c.at=null;roadSpire(i);}return;
+  }
+}
+function roadDrawThreats(g,W2V){
+  const R=G.road,now=G.time;
+  for(const q of R.braz)if(!q.done){const v=W2V(q.x,q.y),L=q.L,o=L?1:0.5+0.5*Math.sin(now*1.7+q.x);
+    for(const [r,al] of [[62,0.28],[50,0.35],[36,0.45]]){g.fillStyle='rgba(7,5,18,'+al+')';g.beginPath();g.arc(v[0],v[1]-4,r,0,TAU);g.fill();}
+    g.fillStyle=L?'#ff9a3c':'rgba(255,217,232,'+(0.35+0.5*o).toFixed(2)+')';const h=L?3:o>0.25?2:1; // eyes, wide when it has chosen
+    for(const [dx,dy] of [[-22,-16],[17,-22],[-6,12]]){g.fillRect(v[0]+dx,v[1]+dy,h,h);g.fillRect(v[0]+dx+5,v[1]+dy,h,h);}
+    for(const l of L||[])if(l.t>0){const p1=W2V(l.x1,l.y1),p2=W2V(l.x2,l.y2),k=1-l.t/l.dur;g.lineCap='round';
+      g.strokeStyle='rgba(255,122,31,0.20)';g.lineWidth=l.w*2;g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1]);g.stroke();
+      g.strokeStyle='rgba(255,122,31,'+(0.35+0.4*k).toFixed(2)+')';g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p1[0]+(p2[0]-p1[0])*k,p1[1]+(p2[1]-p1[1])*k);g.stroke();g.lineCap='butt';}
+  }
+  for(const q of R.piers)if(!q.done&&(R.flood||G.boss&&G.boss.phase>1)){const v=W2V(q.x,q.y),pl=0.5+0.5*Math.sin(now*5+q.x),hot=q.gt!=null&&q.gt<1?1:0;
+    g.fillStyle='rgba(255,122,31,'+((R.flood?0.35:0.15)+0.2*pl+0.3*hot).toFixed(2)+')';g.beginPath();g.arc(v[0],v[1],R.flood?12+3*pl+5*hot:8,0,TAU);g.fill();if(R.flood)glow(v[0],v[1],32,VOLC.slam,0.3+0.15*hot);}
+  for(const q of R.spires)if(!q.done){const v=W2V(q.x,q.y),k=q.aim>0?1-q.aim/1.1:0;
+    g.fillStyle='rgba(255,96,24,'+(0.40+0.35*k+0.08*Math.sin(now*4+q.x)).toFixed(2)+')';g.fillRect(v[0]-16,v[1]-16,32,32);glow(v[0],v[1],24,VOLC.slam,0.25+0.2*k);
+    if(q.aim>0&&q.a!=null){const x=v[0]+Math.cos(q.a)*18,y=v[1]+Math.sin(q.a)*18;g.strokeStyle='rgba(255,180,90,'+(q.aim>0.45?0.35:0.85)+')';g.lineWidth=q.aim>0.45?1:2;
+      for(const s of G.players.length>1?[-0.4,-0.2,0,0.2,0.4]:[-0.2,0,0.2]){g.beginPath();g.moveTo(x,y);g.lineTo(v[0]+Math.cos(q.a+s)*(60+60*k),v[1]+Math.sin(q.a+s)*(60+60*k));g.stroke();}}
+  }
 }
 
 // his brand is fire: a lit brazier drinks it, and carried to a cold one it lights it
@@ -13717,7 +13829,8 @@ function roadSlam(x,y,r){
   const R=G.road,hit=new Set();
   for(const [k,i] of R.stand){const c=k.split(',');if(!R.cut.has(k)&&dist2(+c[0]*TILE+8,+c[1]*TILE+8,x,y)<(r+8)*(r+8))hit.add(i);}
   if(!hit.size)return;
-  for(const [k,i] of [...R.stand])if(hit.has(i)){const c=k.split(',');roadBreak(+c[0],+c[1],-1);R.stand.delete(k);}
+  for(const i of hit)if(i<0)roadSpire(i); // lure him to it
+  for(const [k,i] of [...R.stand])if(i>0&&hit.has(i)){const c=k.split(',');roadBreak(+c[0],+c[1],-1);R.stand.delete(k);}
   noiseHit(0.4,0.16,4200);
 }
 
@@ -13800,6 +13913,9 @@ function roadDrawGround(g,W2V,vw,vh){
       for(let i=0;i<=RUNES;i++){const a=(i+0.5)*TAU/RUNES,r=(f.cov[i%RUNES]||GRAVE_R)*(1-0.5*k);if(i)g.lineTo(v[0]+Math.cos(a)*r,v[1]+Math.sin(a)*r);else g.moveTo(v[0]+Math.cos(a)*r,v[1]+Math.sin(a)*r);}
       g.fill();g.globalAlpha=1-k;g.strokeStyle='#fff6d8';g.lineWidth=3;g.beginPath();g.arc(v[0],v[1],GRAVE_R+k*70,0,TAU);g.stroke();g.globalAlpha=1;}
     else if(f.kind==='flare'||f.kind==='ringing'){const v=W2V(f.x,f.y),c=f.kind==='flare'?'#ffd9a0':'#c9a4ff',r=f.r*(0.4+0.6*Math.min(1,k*3));g.globalAlpha=0.55*(1-k);g.fillStyle=c;g.beginPath();g.arc(v[0],v[1],r,0,TAU);g.fill();g.globalAlpha=1-k;g.strokeStyle='#fff6d8';g.lineWidth=3*(1-k)+1;g.beginPath();g.arc(v[0],v[1],r,0,TAU);g.stroke();g.globalAlpha=1;}
+    else if(f.kind==='shade'){const h=Math.min(1,k*1.8),x=f.x+(f.x2-f.x)*h,y=f.y+(f.y2-f.y)*h,a=W2V(f.x+(f.x2-f.x)*Math.max(0,h-0.45),f.y+(f.y2-f.y)*Math.max(0,h-0.45)),v=W2V(x,y);
+      g.globalAlpha=1-k;g.lineCap='round';g.strokeStyle='#0a0714';g.lineWidth=20;g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(v[0],v[1]);g.stroke();g.strokeStyle='#ff7a1f';g.lineWidth=3;g.stroke();g.lineCap='butt';drawSpriteC(g,roadGhostSprite,v[0],v[1]-4,2);g.globalAlpha=1;}
+    else if(f.kind==='glob'){const v=W2V(f.x+(f.x2-f.x)*k,f.y+(f.y2-f.y)*k-90*Math.sin(k*Math.PI));g.fillStyle='#2a1410';g.fillRect(v[0]-5,v[1]-5,10,10);g.fillStyle=VOLC.slam;g.fillRect(v[0]-3,v[1]-3,6,6);glow(v[0],v[1],16,VOLC.slam,0.4);}
     else if(f.kind==='pier'){const v=W2V(f.x,f.y);g.globalAlpha=1-k;g.strokeStyle='#fff6d8';g.lineWidth=4*(1-k)+1;g.beginPath();g.arc(v[0],v[1],f.r+k*60,0,TAU);g.stroke();g.globalAlpha=1;}
     else if(f.kind==='wave'){const v=W2V(f.x,f.y);g.globalAlpha=0.5*(1-k);g.strokeStyle='#fff2c0';g.lineWidth=6;g.beginPath();g.arc(v[0],v[1],k*260,0,TAU);g.stroke();g.globalAlpha=1;}
   }
@@ -13847,6 +13963,7 @@ function roadDrawLamps(g,W2V,on){
   if(R.boss&&!R.boss.end)for(const q of R.braz){const v=W2V(q.x,q.y);
     if(q.done){g.fillStyle='rgba(255,242,192,0.07)';g.beginPath();g.arc(v[0],v[1],92,0,TAU);g.fill();g.strokeStyle='rgba(255,242,192,0.30)';g.lineWidth=1;g.beginPath();g.arc(v[0],v[1],92,0,TAU);g.stroke();}
     big(v,q.done,q);}
+  if(R.boss&&!R.boss.end)roadDrawThreats(g,W2V);
 }
 // night: one sheet over the world with the lights cut out of it, then eyes where the dark still looks back
 let roadNight=null;

@@ -1,6 +1,7 @@
 // Frame sequences of THE ROAD in a real browser, played by the shared bots.
 //   NODE_PATH=/opt/node-tools/node_modules node tools/road-shots.mjs OUTDIR --place 1 --np 2 --style verb
 //        --at 2,4,6 (seconds) [--seed 1] [--keep graves=3] [--level 8] [--w 1280 --h 720] [--lang es] [--boss phase]
+//        [--when "G.road.tells.length"] after each --at, play on until this is true (20 s at most)
 import {createRequire} from 'node:module';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -30,12 +31,13 @@ await page.evaluate(({place,np,keep,level,lang,school})=>{
 },{place:o.place||'0',np:+(o.np||1),keep,level:o.level?+o.level:undefined,lang:o.lang,school:o.school});
 let t=0,k=0;
 for(const at of (o.at||'3,6,9').split(',').map(Number)){
-  await page.evaluate(({n,style})=>{for(let i=0;i<n;i++){
+  await page.evaluate(({n,style,when})=>{const ok=when?new Function('return G.boss&&G.arena&&('+when+')'):null;for(let i=0;i<n+(ok?1200:0);i++){
+    if(ok&&i>=n&&ok())break;
     if(G.state==='levelup'){for(const pk of G.levelupPicks)if(!pk.done){pk.sel=pk.offers[0]&&pk.offers[0].kind==='school'?pk.p.idx%pk.offers.length:i%pk.offers.length;takeOffer(pk,true);}finishLevelup();continue;}
     if(G.state!=='play')break;
     G.players.forEach((p,j)=>{const s=ROADBOTS.play(G,p,window.__mem[j],{style});window.__pads[j].axes[0]=s.x;window.__pads[j].axes[1]=s.y;});
     update(1/60);updateCamera(1/60);}
-    render();},{n:Math.round((at-t)*60),style:o.style||'verb'});
+    render();},{n:Math.round((at-t)*60),style:o.style||'verb',when:o.when});
   t=at;const f=path.join(out,String(k++).padStart(2,'0')+'.png');await page.screenshot({path:f});
   console.log(f,await page.evaluate(()=>JSON.stringify({s:G.state,ws:G.waveState,place:G.road.place,t:+G.time.toFixed(1),lv:G.level,foes:G.enemies.length,hp:G.players.map(p=>Math.round(p.hp)),st:G.road.stats.drown+'/'+G.road.stats.ring+'/'+G.road.stats.seal+'/'+G.road.stats.pier})));
 }

@@ -103,6 +103,28 @@ const ring=(q,r,n,a0,a1)=>Array.from({length:n+1},(_,i)=>{const a=a0+(a1-a0)*i/n
   G.ebullets.push({x:X-40,y:Y,vx:90,vy:0,r:3,dmg:1,life:9,col:'#fff',boss:1});const b=G.ebullets[G.ebullets.length-1];for(let i=0;i<40;i++)g.step(1/60);say(b.dead||!G.ebullets.includes(b),'a crystal stops his shot');
   g.ev('roadSlam')(X,Y,40);say(R.stand.size===12&&g.ev('tileAt')(+k[0],+k[1])!==1,'the hammer breaks it');
 }
+{ // each place skipped adds its own threat and no other; each place done takes exactly that one away
+  const full={beacons:3,graves:5,piers:4,crystals:4},want={beacons:'shade',graves:'risen',piers:'geyser',crystals:'spire'};
+  const seen=(keep,np)=>{const g=start('slagmaw',np,{level:9,keep}),G=g.G,R=G.road,S={};let fought=0;G.players.forEach((p,k)=>put(g,k,R.arenaX+k*20,g.ev('roadY')(R.arenaX)));
+    for(let i=0;i<60*34;i++){G.players.forEach((p,k)=>{p.hp=p.maxhp;const t=G.time*0.8+k*2;g.pads[k].axes[0]=Math.cos(t);g.pads[k].axes[1]=Math.sin(t);});
+      if(G.boss&&G.arena){fought=G.boss.phase;if(i===60*14)G.boss.hp=G.boss.maxhp*0.6;if(i===60*22)G.boss.hp=G.boss.maxhp*0.3;}
+      g.step(1/60);g.ev('updateCamera')(1/60);
+      if(R.tells.length)S.shade=1;if(G.enemies.some(e=>e.risen&&!e.dead))S.risen=1;if(R.flashes.some(f=>f.kind==='glob'))S.geyser=1;if(R.spires.some(q=>!q.done&&q.aim>0))S.spire=1;}
+    if(fought<3)S['no fight']=1;return Object.keys(S).sort().join(' ');};
+  const all=seen(full,1);say(all==='','everything done: he fights alone ['+all+']');
+  for(const k in full){const keep=Object.assign({},full);delete keep[k];const s=seen(keep,k==='graves'?2:1);say(s===want[k],k+' skipped adds ['+s+'] and nothing else');}
+}
+{ // a threat ends with its source, even in the fight
+  const g=start('slagmaw',1,{level:9,keep:{beacons:3,graves:5,piers:4}}),G=g.G,R=G.road;put(g,0,R.arenaX,g.ev('roadY')(R.arenaX));for(let i=0;i<5;i++){g.step(1/60);g.ev('updateCamera')(1/60);}
+  const q=R.spires[0],h=G.pickups.length;G.boss.x=G.arena.x+260;put(g,0,q.x+28,q.y);walk(g,[[{x:q.x,y:q.y}]],4,()=>!q.done);
+  say(q.done&&G.pickups.length>h&&g.ev('tileAt')(Math.floor(q.x/16),Math.floor(q.y/16))!==1,'leaning on a spire brings it down and pays a heart');
+}
+{ // alone in the dark: a slower start, an ember that comes to you, and one blow it takes for you
+  const g=start('lantern',1,{level:1}),G=g.G,E=G.road.ember,p=G.players[0];put(g,0,E.x-120,E.y);for(let i=0;i<60*7&&E.on<0;i++)g.step(1/60);
+  say(E.on===0,'left lying, the ember drifts to a lone player');
+  const e=g.ev('spawnEnemy')('tank',p.x+30,p.y);e.sp=0;e.hp=1e9;g.ev('killPlayer')(p);say(!p.dead&&e.dead&&p.hp>0,'it bursts instead of letting the first blow kill');
+  g.ev('killPlayer')(p);say(p.dead,'once');
+}
 for(const NP of (process.env.NP||'1,2,4').split(',').map(Number)){
   const A=[1,2].map(seed=>runRoad({seed,np:NP,style:'verb',max:500}));
   const best=A.find(r=>r.state==='victory')||A[0];

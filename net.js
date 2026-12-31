@@ -117,6 +117,11 @@ function encPlayer(p){
     anim:r2(p.anim||0),kills:p.kills,revives:p.revives,
     arrow:p.arrow?[r2(p.arrow[0]),r2(p.arrow[1])]:null,
     weapons:encWeapons(p.weapons),
+    // render() reads all of these from every player: p.pas unguarded (a missing
+    // one threw in the first frame of a run and stopped every guest for good)
+    school:p.school||null,pas:p.pas||{},
+    moving:p.moving?1:0,fx:r2(p.faceX||0),fy:r2(p.faceY===undefined?1:p.faceY),
+    dps:Math.round(p.dps||0),dpsPeak:Math.round(p.dpsPeak||0),
     // relic ids only — the guest just draws the HUD pips, the host casts them
     relics:p.relics?Object.keys(p.relics):[]};
 }
@@ -306,6 +311,9 @@ function applySnapshot(snap){
     p.col=sp.col;p.hp=sp.hp;p.maxhp=sp.maxhp;p.dead=!!sp.dead;
     p.reviveP=sp.reviveP;p.invuln=sp.invuln;p.flash=sp.flash;p.anim=sp.anim;
     p.kills=sp.kills;p.revives=sp.revives;p.arrow=sp.arrow||null;
+    p.school=sp.school||null;p.pas=sp.pas||{};
+    p.moving=sp.moving?1:0;p.faceX=sp.fx||0;p.faceY=sp.fy===undefined?1:sp.fy;
+    p.dps=sp.dps||0;p.dpsPeak=sp.dpsPeak||0;
     var w={};
     for(var id in sp.weapons){var sw=sp.weapons[id];w[id]={lv:sw.lv,evo:!!sw.evo,ang:sw.ang};}
     p.weapons=w;
@@ -609,9 +617,16 @@ function drawOverlay(){
 }
 function wrapRender(){
   if(typeof gw.render!=='function')return;
-  var orr=gw.render;
+  var orr=gw.render,warned=false;
   gw.render=function(){
-    orr();
+    // a guest draws patched state: one field the host did not send must cost a
+    // frame's tail, never the whole frame loop
+    if(mode==='guest'){
+      try{orr();}catch(e){
+        try{ctx.setTransform(1,0,0,1,0,0);sctx.setTransform(1,0,0,1,0,0);}catch(e2){}
+        if(!warned){warned=true;console.warn('[net] guest render:',e&&e.stack||e);}
+      }
+    }else orr();
     try{drawOverlay();}catch(e){}
   };
 }

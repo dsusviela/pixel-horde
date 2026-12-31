@@ -1,6 +1,8 @@
 // Duets in the real game: whole waves and real bosses, bots that dance, huddle or
 // ignore each other (immortal: this measures output, not survival).
 //   node tools/bench-duets-real.mjs bosses [--ids stone,voltharn,...] [--np 3] [--sec 40]
+//   node tools/bench-duets-real.mjs rank   [--teams a+b+c,..] [--clones destro,dawn,..]   mixed teams against three of a kind
+//   node tools/bench-duets-real.mjs pairs  every duet alone on real bosses, in its own couple's hands
 //   node tools/bench-duets-real.mjs waves  [--waves 6,9,12] [--np 3]
 //   node tools/bench-duets-real.mjs price  a rush boss killed with and without duets: is the NEXT one dearer?
 //   --file <html>   run another build (the one before duets)
@@ -12,9 +14,9 @@ const pad=(v,n)=>String(v).padStart(n),pct=(a,b)=>((a/b-1)*100>=0?'+':'')+((a/b-
 const MIXED=['destro','necro','frost','illusion'].slice(0,NP);
 // each habit: how they walk, whether duets do anything, which paths they are
 const RUNS=[['ignore',true,MIXED],['huddle',true,MIXED],['dance',false,MIXED],['dance',true,MIXED]].concat(opt('clones','')?opt('clones','').split(',').map(id=>['ignore',true,Array(NP).fill(id)]):[]);
-function team(seed,mode,picks,ids,duets){
+function team(seed,mode,picks,ids,duets,only){
   const g=boot(seed,FILE),G=party(g,ids.map((id,i)=>draftBuild(id,picks,seed+i*13)),mode,picks+1);
-  const cfg=g.ev('typeof DUET_CFG==="undefined"?null:DUET_CFG');if(cfg){cfg.on=true;cfg.mute=!duets;}
+  const cfg=g.ev('typeof DUET_CFG==="undefined"?null:DUET_CFG');if(cfg){cfg.on=true;cfg.mute=!duets;cfg.only=only||null;}
   return [g,G];
 }
 // one frame of play round a point; level-ups are taken, nobody dies
@@ -24,17 +26,33 @@ function play(g,G,dance,habit,t,ax,ay,mortal){
   G.players.forEach((p,i)=>{p.hp=p.maxhp;if(!mortal)p.invuln=1;const s=meet[i]||spot(habit,i,G.players.length);steer(g.pads[i],p,ax+s[0],ay+s[1]);});
   g.step(DT);return true;
 }
+// hp a second taken off a real boss that will not die, party circling it
+function boss(id,seed,kit,habit,duets,only){
+  const n=kit.length,[g,G]=team(seed,'rush',14,kit,duets,only),slot=g.ev('bossRoster')().findIndex(d=>d.id===id);
+  G.wave=slot+1;G.enemies.length=0;g.ev('setBiome')(g.ev('bossRoster')()[slot].biome||'volcano');g.ev('openArena')();g.ev('spawnClassicBoss')(slot);G.waveState='boss';G.waveT=0;
+  const B=G.boss;B.hp=B.maxhp=4e7;let last=B.hp,dealt=0,t=0;const dance=makeDance(n);
+  for(let f=0;f<SEC/DT;f++){t+=DT;G.xp=0;G.freeLevels=0;G.state='play';const b=G.boss||B;play(g,G,dance,habit,t,b.x,b.y+30);if(G.boss){dealt+=Math.max(0,last-G.boss.hp);last=G.boss.hp;}}
+  return dealt/SEC;
+}
+if(MODE==='rank'){
+  const ids=opt('ids','stone,voltharn,slagmaw,geminox,pyraxis,worldeater').split(','),teams=opt('teams',NP===4?'destro+necro+frost+illusion,storm+stone+blood+dawn':'destro+necro+frost,storm+stone+blood,illusion+grove+dawn,destro+storm+dawn').split(','),
+    clones=opt('clones','destro,illusion,dawn,grove').split(',').filter(Boolean),R=[];
+  const row=(name,f)=>{const v=ids.map(f);R.push([name,v]);console.log(name.padEnd(38),v.map(x=>pad(x.toFixed(0),10)).join(''),pad(mean(v).toFixed(0),9));return mean(v);};
+  console.log((NP+' players, 14 picks, hp a second').padEnd(38),ids.map(s=>pad(s,10)).join(''),'     mean');
+  for(const id of clones)row(NP+' x '+id,b=>mean(SEEDS.map(s=>boss(b,s,Array(NP).fill(id),'ignore',true))));
+  for(const t of teams){const k=t.split('+'),a=row(t+', apart',b=>mean(SEEDS.map(s=>boss(b,s,k,'ignore',true)))),h=row('   huddle',b=>mean(SEEDS.map(s=>boss(b,s,k,'huddle',true)))),d=row('   dancing',b=>mean(SEEDS.map(s=>boss(b,s,k,'dance',true))));console.log('   dancing against apart '+pct(d,a)+', against a huddle '+pct(d,h));}
+}
+if(MODE==='pairs'){
+  const ids=opt('ids','stone,pyraxis').split(','),R=[],L=boot(1).ev('DUET_LIST'),med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];
+  for(const d of L.filter(d=>!opt('only','')||opt('only','').split(',').some(w=>w===d.does||d.key.indexOf(w)>=0))){const a=mean(ids.map(b=>boss(b,100,d.of,'dance',false,d.key))),v=mean(ids.map(b=>boss(b,100,d.of,'dance',true,d.key)));R.push([d,a,v]);}
+  const m=med(R.map(r=>r[2]-r[1]));for(const [d,a,v] of R)console.log(d.key.padEnd(17),d.does.padEnd(7),pad(a.toFixed(0),6),pad(v.toFixed(0),6),pad(pct(v,a),6),'  x median',((v-a)/m).toFixed(2));
+}
 if(MODE==='bosses'){
   const ids=opt('ids','stone,voltharn,slagmaw,geminox,pyraxis,worldeater').split(',');
   console.log(NP+' players, 14 picks: boss hp a second   ignore  huddle  dance(muted)  dance   gain'+(RUNS.length>4?'   clones '+opt('clones',''):''));
   const all=[[],[]];
   for(const id of ids){
-    const v=RUNS.map(([habit,duets,kit])=>mean(SEEDS.map(seed=>{
-      const [g,G]=team(seed,'rush',14,kit,duets),slot=g.ev('bossRoster')().findIndex(d=>d.id===id);
-      G.wave=slot+1;G.enemies.length=0;g.ev('setBiome')(g.ev('bossRoster')()[slot].biome||'volcano');g.ev('openArena')();g.ev('spawnClassicBoss')(slot);G.waveState='boss';G.waveT=0;
-      const B=G.boss;B.hp=B.maxhp=4e7;let last=B.hp,dealt=0,t=0;const dance=makeDance(NP);
-      for(let f=0;f<SEC/DT;f++){t+=DT;G.xp=0;G.freeLevels=0;G.state='play';const b=G.boss||B;play(g,G,dance,habit,t,b.x,b.y+30);if(G.boss){dealt+=Math.max(0,last-G.boss.hp);last=G.boss.hp;}}
-      return dealt/SEC;})));
+    const v=RUNS.map(([habit,duets,kit])=>mean(SEEDS.map(seed=>boss(id,seed,kit,habit,duets))));
     const best=Math.max(v[0],v[2]);all[0].push(v[3]/best);all[1].push(v[3]/v[1]);
     console.log(id.padEnd(30),v.map((x,i)=>pad(x.toFixed(0),i===3?9:8)+(i===3?pad(pct(v[3],best),8):'')).join(''));
   }

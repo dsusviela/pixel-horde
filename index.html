@@ -4686,9 +4686,11 @@ function carveRiver(x,y,dir,bounds,opt){
 // probability `spread` one neighbour catches too, so a trail widens a little
 // behind whatever left it. Capped so a long wave can't tile the world.
 const LAVA_TRAIL_CAP=700; // rivers (P3) share the set, ~250 of these
+const LAVA_TRAIL_ENDLESS=120; // endless has no wave end to clear the floor: there the oldest tile cools instead
 function lavaDrip(x,y,spread){
   if(!G.lava)G.lava=new Set();
   if(G.lava.size>=LAVA_TRAIL_CAP)return;
+  if(G.mode==='endless')while(G.lava.size>=LAVA_TRAIL_ENDLESS)G.lava.delete(G.lava.values().next().value);
   const tx=Math.floor(x/TILE),ty=Math.floor(y/TILE);
   G.lava.add(tx+','+ty);
   if(spread&&Math.random()<spread){

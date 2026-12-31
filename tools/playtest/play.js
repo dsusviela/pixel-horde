@@ -206,6 +206,7 @@ renderHUD=function(){
     }else ptLine(g,G.mode==='rush'?'BOSS '+G.wave+' DOWN':'WAVE '+G.wave+' CLEAR',cx,by,26,'#ffd23e',W-30);
   }else if(G.flashT>0&&G.flashMsg){g.globalAlpha=Math.min(1,G.flashT);ptWrap(g,G.flashMsg,cx,fy,18,'#ffe94a',Math.min(520,W-30),2);g.globalAlpha=1;}
   if(G.subFlashT>0&&G.subFlash){g.globalAlpha=Math.min(1,G.subFlashT);ptWrap(g,G.subFlash,cx,fy+(G.flashT>0||G.waveState==='pre'?58:0),14,'#57e86b',Math.min(520,W-40),3);g.globalAlpha=1;}
+  if(me0&&me0.dead&&G.state==='play')ptWrap(g,me0.reviveP>0?ptL('GETTING YOU UP...','TE ESTÁN LEVANTANDO...'):ptL('YOU ARE DOWN. A FRIEND IS COMING.','HAS CAÍDO. UN AMIGO VA HACIA TI.'),cx,H*0.62,16,'#ffffff',Math.min(420,W-40),2,1);
   if(PT.hint>0&&G.state==='play'){g.globalAlpha=Math.min(1,PT.hint);ptWrap(g,PT.hintMsg,cx,H-I.b-120,15,'#ffffff',Math.min(420,W-50),3);g.globalAlpha=1;}
   g.restore();
 };
@@ -308,10 +309,10 @@ function ptThink(p,ai){
     for(const T of[0.12,0.35,0.7]){
       const x=p.x+vx*spd*T,y=p.y+vy*spd*T;
       for(const f of fx)v-=3*ptDanger(f,x,y,p.r,p);
-      if(A){if(Math.abs(x-A.x)>A.w/2-14||Math.abs(y-A.y)>A.h/2-14)v-=1.5;}
+      if(A){if(w<1.2&&(Math.abs(x-A.x)>A.w/2-14||Math.abs(y-A.y)>A.h/2-14))v-=1.5;} // no hugging the wall, unless the errand is there
       else if(Math.abs(x-C.x)>C.w/2-12||Math.abs(y-C.y)>C.h/2-14)v-=0.6;
       if(T<0.5){const hz=hazardAt(x,y);if(hz&&hz!=='mud')v-=2;else if(hz)v-=0.4;if(solidAt(x,y))v-=1.2;
-        if(G.lava&&G.lava.has(Math.floor(x/TILE)+','+Math.floor(y/TILE)))v-=2;}
+        if(G.lava&&G.lava.has(Math.floor(x/TILE)+','+Math.floor(y/TILE)))v-=G.mode==='endless'?0.4:2;}
       for(const e of foes){const q=e.boss?e.r+22:e.r+13,dx=e.x-x,dy=e.y-y,d2=dx*dx+dy*dy;
         if(d2<q*q)v-=(e.boss?3:1.2)*(1.3-Math.sqrt(d2)/q);
         else if(e.fuse>=0&&d2<56*56)v-=1.5;}

@@ -70,9 +70,13 @@ while(Date.now()-t0<+A.seconds*1000){
 if(down)await touch('touchEnd');
 const f=await ev(()=>({wave:G.wave,ws:G.waveState,t:+G.time.toFixed(0),lv:G.level,kills:G.kills,deaths:G.deaths,gap:+PT.gapMs.toFixed(1),idle:+PT.idleMs.toFixed(1),upd:+PT.busyMs.toFixed(2),draw:+drawEma.toFixed(2),q:PT.q,DEN,errs:PT.errors,P:G.players.map(p=>[p.school,p.school2,'k'+p.kills,'r'+p.revives,p.dead?'dead':Math.round(p.hp)+'/'+Math.round(p.maxhp),'rng'+Math.round(Math.hypot(p.x-G.players[0].x,p.y-G.players[0].y))].join(' '))}));
 // and back to the start screen
-if(await ev(()=>PT.screen==='draft'))await ev(()=>{});
-if(await ev(()=>PT.screen===null)){await tapEl(fr.locator('#ptMenu'));await pg.waitForTimeout(250);await shot('pause');}
-const other=fr.locator('.btn',{hasText:'Try something else'});let home=false;
-if(await other.count()){await tapEl(other);await pg.waitForTimeout(250);home=await ev(()=>PT.screen==='start'&&G.players.length===0);}
+let home=false,seen=false;
+for(let i=0;i<24&&!home;i++){
+  const w=await ev(()=>PT.screen);
+  if(w==='draft')await tapEl(fr.locator('.cards .card').first()).catch(()=>{});
+  else if(w===null)await tapEl(fr.locator('#ptMenu')).catch(()=>{});
+  else{if(w==='pause'&&!seen){seen=true;await shot('pause');}await tapEl(fr.locator('.btn',{hasText:'Try something else'})).catch(()=>{});}
+  await pg.waitForTimeout(500);home=await ev(()=>PT.screen==='start'&&G.players.length===0);
+}
 console.log(JSON.stringify({tag,res,same:!!A.same,cpu:+A.cpu,drafts,moved,home,...f,pageErrors:errs,outside:reqs}));
 await br.close();srv.close();

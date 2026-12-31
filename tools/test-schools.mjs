@@ -405,6 +405,13 @@ for(const path of PATHS)for(const pid of S0[path].passives){
   }
 }
 
+// ---- DEATH TOUCH spares a wave's event targets ----
+{
+  const g=solo(9),G=g.G,p=G.players[0];p.school='necro';p.pas.dtouch=3;
+  const hit=mark=>{const e=g.ev('spawnEnemy')('tank',p.x+10,p.y);e.hp=e.maxhp=1e6;if(mark)e[mark]=1;for(let i=0;i<400&&!e.dead;i++){p.dtReady=0;g.ev('damageEnemy')(e,1,p);}return e.dead;};
+  say(hit(null)&&!hit('augurTarget')&&!hit('forge')&&!hit('volcano'),'dtouch: ends a common foe, never the Augur, the forge or a volcano');
+}
+
 // ---- Spanish: every string a path can put on screen ----
 {
   const miss=[];const need=(s,w)=>{if(s&&!(s in ES))miss.push(w+': '+s);};

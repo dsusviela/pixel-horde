@@ -1476,6 +1476,7 @@ Object.assign(ES,{
   'IT CASTS BY ITSELF. YOU WILL FIND THE OTHERS LATER':'SE LANZA SOLO. LOS OTROS LLEGARÁN DESPUÉS',
   'NEXT PICK: IT EVOLVES':'LA PRÓXIMA: EVOLUCIONA',
   '(A): TAKE IT':'(A): ELEGIR','LEFT / RIGHT: CHOOSE      (A) OR SPACE: TAKE IT':'IZQUIERDA / DERECHA: MIRAR      (A) O ESPACIO: ELEGIR',
+  'YOUR SPELLS THIS ROUND':'TUS HECHIZOS EN ESTA RONDA','WHAT YOUR SPELLS DID':'LO QUE HICIERON TUS HECHIZOS','DUETS':'DÚOS','BOSS RELICS':'RELIQUIAS DE JEFE','PASSIVES':'PASIVAS','SECOND PATH':'SEGUNDA SENDA',
   'EASY ONES':'LAS FÁCILES','YOU CAST':'TÚ LANZAS'
 });
 const ES_RX=[
@@ -2454,7 +2455,17 @@ function subFlash(msg,t){
 // the standing objective under the wave header: one line, the wave's colour,
 // up for the whole fight — the lesson a player can look up between hits
 function setObjective(msg,col){G.objective=msg||null;G.objectiveCol=col||'#57e86b';}
-function after(sec,fn){G.timers.push({t:sec,fn});}
+// WHO DID IT. SRC names the spell at work ('blaster', 'boulder' ... or gift, duet,
+// relic; null: a passive). Whatever is pushed on G.fx or G.bullets meanwhile keeps
+// the name, timers too, so a hit three seconds later still knows its spell.
+let SRC=null,srcB=0,srcF=0;
+function setSrc(id){
+  const B=G.bullets,F=G.fx;if(srcB>B.length)srcB=B.length;if(srcF>F.length)srcF=F.length;
+  for(;srcB<B.length;srcB++)if(B[srcB].src===undefined)B[srcB].src=SRC;
+  for(;srcF<F.length;srcF++)if(F[srcF].src===undefined)F[srcF].src=SRC;
+  const was=SRC;SRC=id;return was;
+}
+function after(sec,fn){G.timers.push({t:sec,fn,src:SRC});}
 
 // each controller remembers its colour between sessions; duplicates resolve
 // to the first free swatch
@@ -2480,7 +2491,7 @@ function makePlayer(idx,padIndex,x,y){
     shield:0, shieldT:0, armV:0, armT:0, walk:0, chg:0, lure:1, pv:{}, // path kit: absorb, armour, px walked, 0..1 gauge, how near the horde thinks you are, path scratch numbers
     healWin:0, healAcc:0,
     pas:{}, crReady:0, dtReady:0, leechWin:0, leechAcc:0,
-    kills:0, revives:0, flash:0, dpsLog:[], dpsAcc:0, dmgTotal:0, dps:0, dpsPeak:0,
+    kills:0, revives:0, flash:0, dpsLog:[], dpsAcc:0, dmgTotal:0, dps:0, dpsPeak:0, bySrc:{}, roundAt:{}, round:null, // damage by spell: the run, at the last round's end, the last round's own
     brandT:0, stillT:0, stillX:0, stillY:0, poolT:0, mark:null, arrow:null,
     prison:null, pole:0
   };
@@ -2532,7 +2543,7 @@ function startRun(mode){
   let pads=G.players.map(p=>p.padIndex).filter(i=>live.indexOf(i)>=0);
   if(!pads.length)pads=live.slice(0,4);
   G.players=[];G.enemies=[];G.bullets=[];G.ebullets=[];G.gems=[];G.pickups=[];G.grand=null;G.duetLog=null;
-  G.crates=[];G.particles=[];G.texts=[];G.fx=[];G.timers=[];G.hitRef=0;G.dpsT=0;
+  G.crates=[];G.particles=[];G.texts=[];G.fx=[];G.timers=[];G.hitRef=0;G.dpsT=0;G.tallyW=0;G.tallyT=0;
   G.xp=0;G.level=1;G.kills=0;G.time=0;G.shake=0;
   G.boss=null;G.bossTint='#e33';
   G.levelupPicks=null;G.levelupT=0;G.levelupFree=false;G.freeLevels=0;G.podDebt=0;G.podEvery=1;G.relics=[];
@@ -3019,6 +3030,7 @@ function damageEnemy(e,dmg,owner){
   // Saturated frames only (≥8 targets up): with 3 mobs on screen the read
   // measures the spawner's throughput, not the party's capability.
   if(!e.boss&&!e.shed&&!inDuet&&G.enemies.length>=8)G.mobDmgAcc+=Math.min(dmg,Math.max(0,e.hp));
+  const had=Math.max(0,e.hp);
   e.hp-=dmg;e.flash=0.08;
   if(e.shed){e.hp=e.maxhp;shedOnDamage(e,dmg);}
   if(e.shedChunk)chunkShed(e);
@@ -3042,7 +3054,9 @@ function damageEnemy(e,dmg,owner){
       sfx('inflict');
     }
   }
-  if(owner&&owner.dpsLog){owner.dpsAcc+=dmg;owner.dmgTotal+=dmg;}
+  if(owner&&owner.dpsLog){owner.dpsAcc+=dmg;owner.dmgTotal+=dmg;
+    let by=inDuet?'duet':SRC||'pas';if(WEAPONS[by]&&!owner.weapons[by])by='pas'; // a friend's spell set off something of yours
+    owner.bySrc[by]=(owner.bySrc[by]||0)+(e.shed?dmg:Math.min(dmg,had));} // what it really took: a blow that kills twice over counts once
   sfx('hit');
   // Leeched Gift: the caster and anyone standing close share a sip of the
   // damage — hard cap 8 hp/s so it rewards proximity, not immortality
@@ -3123,6 +3137,7 @@ function damageEnemy(e,dmg,owner){
       }
       G.shake=Math.max(G.shake,2);
       sfx('slag');
+      const was=setSrc('plague');
       queryEnemies(e.x,e.y,pl.r,o=>{
         if(o===e||o.dead||o.plagueHit===pl.id)return;
         o.plagueHit=pl.id;
@@ -3130,6 +3145,7 @@ function damageEnemy(e,dmg,owner){
           dmg:pl.dmg*0.68,r:pl.r*0.86,owner:pl.owner,id:pl.id,depth:pl.depth+1};
         damageEnemy(o,pl.dmg,pl.owner);
       });
+      setSrc(was);
     }
     G.kills++;
     addParticles(e.x,e.y,e.boss?(e.barCol||'#d84343'):'#d84343',e.boss?40:8,e.boss?140:70);
@@ -3469,7 +3485,7 @@ function fireSpell(p,id,w,dt){
   let cd=spellCd(id,lv,m);
   cd*=1-Math.max(kaHaste(p),pathMax(p,'haste')); // hastes never add up: the best one counts
   if(!castSpell(p,id,lv,p.x,p.y,1,false,m)){w.t=0.22;return;} // nothing in reach — re-check soon, keep the cooldown
-  w.t=cd;
+  w.t=cd;w.at=G.time; // the HUD's icon pulses
   // evolutions that strike twice: the second cast is weaker and flagged as an
   // echo, so it plants nothing, costs nothing and never repeats itself
   if(m.again)after(0.3,()=>{if(!p.dead)castSpell(p,id,lv,p.x,p.y,m.again,true,m);});
@@ -6119,8 +6135,11 @@ function secSoul(p,x,y,k){
 // called by pathHook for the player's own hits and kills
 function secondHook(p,name,e){
   const S=SECOND[p.school2],v=p.pv;if(!S||!S[name]||p.dead||e.vulnMul===0)return;
-  if(name==='hit'){if(G.time<(v.secT||0))return;v.secT=G.time+S.cd;if(S.hit(p,e)===false)v.secT=G.time+0.05;}
+  if(name==='hit'){if(G.time<(v.secT||0))return;v.secT=G.time+S.cd;}
+  const was=setSrc('gift');
+  if(name==='hit'){if(S.hit(p,e)===false)v.secT=G.time+0.05;}
   else S[name](p,e);
+  setSrc(was);
 }
 // ---- end second paths ----
 
@@ -7454,6 +7473,7 @@ function clearPools(x,y,r){
 function tickBossFx(dt,alive){
   for(const f of G.fx){
     if(f.t<=0)continue;
+    setSrc(f.src||null);
     switch(f.kind){
       case 'tel':
         f.t-=dt;
@@ -13239,8 +13259,9 @@ function update(dt){
   for(let i=G.timers.length-1;i>=0;i--){
     const t=G.timers[i];
     t.t-=dt;
-    if(t.t<=0){G.timers.splice(i,1);try{t.fn();}catch(err){}}
+    if(t.t<=0){G.timers.splice(i,1);setSrc(t.src||null);try{t.fn();}catch(err){}}
   }
+  setSrc(null);
 
   rebuildGrid();
   const alive=G.players.filter(p=>!p.dead&&!p.away); // away: warded while its phone is gone (phones/tv.js)
@@ -13306,8 +13327,9 @@ function update(dt){
 
     if(p.regen>0)p.hp=Math.min(p.maxhp,p.hp+p.regen*dt);
     G.aimScale=rangeMul();
-    for(const id in p.weapons)fireWeapon(p,id,p.weapons[id],dt);
-    for(const id in p.relics)fireRelic(p,id,p.relics[id],dt);
+    for(const id in p.weapons){setSrc(id);fireWeapon(p,id,p.weapons[id],dt);}
+    setSrc('relic');for(const id in p.relics)fireRelic(p,id,p.relics[id],dt);
+    setSrc(null);
     tickPaths(p,dt,walked);
     G.aimScale=0;
 
@@ -13631,6 +13653,7 @@ function update(dt){
 
   // ---- player bullets ----
   for(const b of G.bullets){
+    setSrc(b.src||null);
     // ---- homing ----
     // b.home is a turn rate in rad/s, not a snap: a seeker banks toward its
     // mark at a fixed angular speed, so a bolt launched sideways visibly
@@ -13813,9 +13836,10 @@ function update(dt){
       p.dpsPeak=Math.max(p.dpsPeak,p.dps);
     }
   }
+  tickTally(dt);
   G.particles=G.particles.filter(p=>p.t>0);
   G.texts=G.texts.filter(t=>t.t>0);
-  G.fx=G.fx.filter(f=>f.t>0);layDuets();
+  setSrc(null);G.fx=G.fx.filter(f=>f.t>0);srcF=G.fx.length;layDuets();
   G.bullets=G.bullets.filter(b=>!b.dead);
   G.ebullets=G.ebullets.filter(b=>!b.dead);
   G.gems=G.gems.filter(g=>!g.dead);
@@ -15248,11 +15272,11 @@ function renderHUD(vw,vh){
      text(ctx,fmtDps(p.dps),x+100*k,y+k,F(8),dc,'right');
      text(ctx,'DPS',x+72*k,y+2*k,F(5),'#b3a184');
      text(ctx,'PK '+fmtDps(p.dpsPeak),x+100*k,y+9*k,F(5),'#b3a184','right');}
-    let wi=0;
-    const wn=Object.keys(p.weapons).length,ws=wn>6?30/wn:5; // two paths own up to 11 spells: close ranks before the PK readout
+    // your spells, in the order you took them: each hops when it fires (paintIcon)
+    let wi=0;const is=Math.min(13*k,(vw/2-60*k-x-108*k)/Math.max(9,Object.keys(p.weapons).length+1));
     for(const id in p.weapons){
-      ctx.fillStyle=WEAPONS[id].col;
-      ctx.fillRect(x+(42+wi*ws)*k,y+8*k,(ws-(wn>6?1:2))*k,3*k);
+      const w=p.weapons[id],ix=x+108*k+wi*(is+2*k);paintIcon(ctx,id,ix,y,is,w);
+      const n=Math.min(w.lv,WEAPONS[id].max||6);ctx.fillStyle=w.evo?'#ffd23e':'#d8c9a3';for(let j=0;j<n;j++)ctx.fillRect(ix+j*is/6,y+is+0.5*k,is/6-0.5*k,1.2*k); // a tick a level
       wi++;
     }
     // claimed signature spells sit on their own row, drawn as diamonds so a
@@ -15369,6 +15393,7 @@ function renderHUD(vw,vh){
     text(ctx,G.subFlash,vw/2,vh*0.34,F(9),'#57e86b','center');
     ctx.globalAlpha=1;
   }
+  renderTally(ctx,vw,vh,k);
   if(G.players.length<4)text(ctx,'FRIENDS: PRESS (A) TO DROP IN',vw-6*k,vh-11*k,F(6),'rgba(255,255,255,0.4)','right');
   renderSoundHint(vw,vh);
 }
@@ -15584,14 +15609,10 @@ function renderVictory(vw,vh){
     text(ctx,'P'+(p.idx+1),vw/2-140*k,y,F(8),PCOLORS[p.col]);
     text(ctx,p.kills+' kills',vw/2-100*k,y,F(8),'#fff');
     text(ctx,p.revives+' revives',vw/2-30*k,y,F(8),'#57e86b');
-    let wi=0;
-    for(const id in p.weapons){
-      ctx.fillStyle=WEAPONS[id].col;
-      ctx.fillRect(vw/2+60*k+wi*8*k,y+2*k,6*k,6*k);
-      wi++;
-    }
+    if(G.players.length>1)paintRunIcons(ctx,p,vw/2+22*k,y,10*k,k,4);
     pathNames(p,vw/2-140*k,y+8*k,k,F);
   });
+  if(G.players.length===1)paintRunTally(ctx,G.players[0],vw/2-150*k,y1+19*k,300*k,vh*0.88-y1-22*k,k);
   if(Math.floor(performance.now()/400)%2===0)
     text(ctx,'(START/ESC) RUN IT AGAIN     (BACK/BACKSPACE) TITLE',vw/2,vh*0.88,F(9),'#ffe94a','center');
 }
@@ -15611,10 +15632,12 @@ function renderGameover(vw,vh){
     text(ctx,'P'+(p.idx+1),vw/2-100*k,y,F(8),PCOLORS[p.col]);
     text(ctx,p.kills+' kills',vw/2-60*k,y,F(8),'#fff');
     text(ctx,p.revives+' revives',vw/2+10*k,y,F(8),'#57e86b');
-    text(ctx,Object.keys(p.weapons).length+' weapons',vw/2+75*k,y,F(8),'#b3a184');
+    if(G.players.length>1)paintRunIcons(ctx,p,vw/2+66*k,y,10*k,k,5);
     pathNames(p,vw/2-100*k,y+9*k,k,F);
   });
-  renderBuffSummary(vw/2-110*k,y0+G.players.length*16*k+10*k,k,F);
+  let yb=y0+G.players.length*16*k+10*k;
+  if(G.players.length===1){text(ctx,'WHAT YOUR SPELLS DID',vw/2-110*k,yb,F(7),'#ffd23e');yb+=11*k;yb+=paintRunTally(ctx,G.players[0],vw/2-150*k,yb,300*k,vh*0.8-yb-56*k,k)+5*k;}
+  renderBuffSummary(vw/2-110*k,yb,k,F);
   if(Math.floor(performance.now()/400)%2===0)
     text(ctx,'(START/ESC) RUN IT BACK     (BACK/BACKSPACE) TITLE',vw/2,vh*0.8,F(10),'#ffe94a','center');
 }
@@ -15860,6 +15883,114 @@ for(const id in SAY){
 for(const id in SAY_PAS)PASSIVES[id].desc=SAY_PAS[id][0].map((en,i)=>say2(en,SAY_PAS[id][1][i]));
 for(const id in MOVES)SCHOOLS[id].how=say2(MOVES[id][0],MOVES[id][1]);
 
+// -- icons --
+// 11x11, one shape per spell: M its colour, L lit, W nearly white, D in shade
+const ICON_ROWS={
+  blaster:'........LL./.......LWWL/......LWWWL/.....LWWWL./....MLWWL../...MM.LL.../..MM......./.DM......../.D........./D........../...........',
+  lavaray:'.........../.........../D........../DM........./MLMMMMMMMMM/LWWWWWWWWWW/MLMMMMMMMMM/DM........./D........../.........../...........',
+  meteor:'.D....D..../..D....D.../...M....M../....MLL..../...MLWWL.../D..LWWWWL../.D.LWWWWM../..M.LWLM.../.....MM..../..D.D.D.D../.D.D.D.D.D.',
+  cflame:'.........../......DD.../....MMM.D../..MMLLMM.../.MLLWWLMM.D/WWWWWWWLMM./.MLLWWLMM.D/..MMLLMM.../....MMM.D../......DD.../...........',
+  evocation:'.....M...../....MM..M../.M..MLM..../....LLMM.../...MLWLM.../..MLWWWLM../..MLWWWLM../D.MMLWLMM.D/DMMMMMMMMMD/.DMMLLLMMD./...DDDDD...',
+  wall:'.........../MMMMDMMMMDM/MLLMDMLLMDM/MMMMDMMMMDM/DDDDDDDDDDD/MMDMMMMDMMM/LMDMLLMDMLL/MMDMMMMDMMM/DDDDDDDDDDD/MMMMDMMMMDM/MMMMDMMMMDM',
+  boulder:'.........../...LLMM..../..LLMMMMD../.LLMMMDMMD./.LMMMMMMMD./.MMDMMMMMD./.MMMMMMDMD./.MMMMMMMDD./..MMDMMDD.D/...DDDDD.D./D.D.D.D....',
+  swell:'.........../.....L...../.....L...../.L..LML..L./.L..LML..L./LML.LMM.LML/LMMLMMDLMMM/MMDMMMDMMDM/.........../DDDDDDDDDDD/...........',
+  guard:'.........../.MMMMMMMMM./.MLLLLMMMD./.MLMMMMMMD./.MLMMLMMMD./.MLMLLLMMD./.MMMMLMMDD./..MMMMMMD../...MMMDD.../....MDD..../.....D.....',
+  mountain:'.....W...../....WWL..../....WLM..../.W..LMM..W./WWL.LMMDWWL/WLMLLMMDWLM/LMMLMMMDLMM/LMMMMMMDMMD/MMMMMMMMMMD/.........../.D.D.D.D.D.',
+  stride:'.L...M...L./.LL.MMM.LL./..L.MMM.L../.LL..M..LL./LL.MMMMM.LL/.LL..M..LL./..L.M.M.L../.LL.M.M.LL./LL.MM.MM.LL/L.........L/...........',
+  tline:'.........LL/........LL./...L...LL../..LL..LL.../.L.L.LL.L../L..LLL..LL./...LL..L.L./..LL..L...L/.LL......../LL........./L..........',
+  clap:'W....W....W/.W...W...W./..W..W..W../...LLLLL.../...LMMML.../WWWLMMMLWWW/...LMMML.../...LLLLL.../..W..W..W../.W...W...W./W....W....W',
+  wire:'.D........./DMD......MM/.M......MMM/.ML....LMMM/.M.L..L..M./.M..LL..M.M/.M......M.M/.M........./.M........./DMD......../DDD........',
+  ride:'......WWW../.....WWW.../....WWW..../...WWW...../..WWWWWWW../......WWW../.....WWW.../....WWW..../...WWW...../..WW......./.W.........',
+  icicle:'L.........L/ML...L...LM/.ML..W..LM./.MW.LWL.WM./..MLMWMLM../..DWMWMWD../...MMWMM.../...DMWMD.../....MWM..../....DMD..../.....D.....',
+  fnova:'.....W...../..W..M..W../...M.M.M.../....MMM..../W.MMLLLMM.W/.MMMLWLMMM./W.MMLLLMM.W/....MMM..../...M.M.M.../..W..M..W../.....W.....',
+  blizzard:'W.......W../..LLLLLLL../.W......W.L/LLLLL.....L/....LLLLLL./W.........W/.LLLLLLL.../........L../..W.....L.W/LLLLLLLL.../...W.......',
+  glacier:'.....W...../.....W...../....LWM..../....LWM..../.L..LWM..L./.W.LLWMM.W./LWMLLWMMLWM/LWMLLWMMLWM/LWMLLWMMLWM/DDDDDDDDDDD/.D..D..D..D',
+  abszero:'....LWL..../..LL...LL../.L...W...L./L..W.W.W..L/L...WWW...L/W.WWWWWWW.W/L...WWW...L/L..W.W.W..L/.L...W...L./..LL...LL../....LWL....',
+  arcmissile:'.....W...../.....W...../....WWW..../.WWWWWWWWW./...WWWWW.../...WW.WW.../..WW...WW../..........M/.M......M../...M.M...../.M.........',
+  eblast:'...LLLLL.../.LL.....LL./.L..LLL..L./L..L...L..L/L.L..W..L.L/L.L.WWW.L.L/L.L..W..L.L/L..L...L..L/.L..LLL..L./.LL.....LL./...LLLLL...',
+  shocking:'.LL......../LWWL......./LWWL....LL./.LLM...LWWL/...MM.MLWWL/....MM..LL./.....M...../...LLMM..../..LWWLM..../..LWWL...../...LL......',
+  mirage:'...MMMMM.../.MM.....MM./.M..LLL..M./M..L...L..M/M..L.W..L.M/M..L.WW.L.M/M...L...L.M/.M..LLLL.M./.MM.....M../...MMMMM.../...........',
+  assassin:'...LLLL..../..LLLLLL.../.LLLLLLLL../.LDDLLDDL../.LDDLLDDL../.LLLLLLLL../.LLLLLLLLW./.LLLLLLLWW./.LLLLLLWW../.L.LL.LW.../...L...M...',
+  shadowb:'.........../.....MMMM../....MLLLLM./...MLWWLLM./.D.MLWWLLM./D.DMLLLLLM./.D.MLLLLMM./D.D.MMMMM../.D.D.DMM.../D.D.D....../...........',
+  decay:'...MMMMM.../.MM.....MM./.M.L...L.M./M....L....M/M..L...L..M/M....W....M/M.L.WWW.L.M/M...WWW...M/.M..W.W..M./.MM.....MM./...MMMMM...',
+  plague:'..MMMMMMM../.MLLLLLLLM./.LLLLLLLLL./.LDDLLLDDL./.LDDLLLDDL./.LLLLDLLLL./..LLLLLLL../..MLDLDLM../...LDLDL.../.M.......M./M.M.....M.M',
+  inflict:'....LLL..../....LWL..../....LWL..../....LWL..../....LWL..../M...LWL...M/.MLLLWLLLM./..MLLWLLM../...MLWLM.../M...MWM...M/.M...M...M.',
+  souls:'...MMMMM.../.MMDDDDDMM./.MD.....DM./MD.LLLLL.DM/MD.....L.DM/MD.LLL.L.DM/MD.L...L.DM/MD.LLLLL.DM/.MD.....DM./.MMDDDDDMM./...MMMMM...',
+  rend:'..L...L...L/..L...L...L/.LL..LL..LL/.L...L...L./.L...L...L./LL..LL..LL./L...L...L../L...L...L../M...M...M../M..MM..MM../D..D...D...',
+  veinspear:'........WWW/.......LWWW/......LLLWW/.......LLL./......M..L./.....M...../....M....../...M..MMMM./..M.MM....M/.M..MM....M/M.....MMMM.',
+  threads:'.......WW../......W..W./......W..W./.......WW../.......LL../.L.....LL../.LL....LL../LLL....LL../.LL...LL.../..LLLLL..../...LLL.....',
+  heartburst:'..M......M./..LL...LL../.LWLL.LLLL./.LWLLLLLLL./MLLLLLLLLLM/..LLLLLLL../..LLLLLLL../M..LLLLL..M/....LLL..../.M...L...M./...........',
+  redhour:'LLLLLLLLLLL/.L.......L./.L.......L./..LLLLLLL../...LLLLL.../....LLL..../...L.L.L.../..L..L..L../.L..LLL..L./.L.LLLLL.L./LLLLLLLLLLL',
+  briar:'L.........M/.L.......MM/..L..L..MM./.....L.MM../..L..MMM.L./.L..MMM.L../...MM.L..../..MM..L..L./.MM.......L/MM..L....../M...L......',
+  snapdragon:'...LL.LL.../..LWWLWWL../..LWWWWWL../...LWWWL.../..LWWDWWL../..LWWLWWL../...LL.LL.../.....M...../.MM..M..MM./..MMMMMMM../.....M.....',
+  strangle:'..L.....L../.LL..L..LL./.L..LL...L./.LL..LL.LL./..LL..L.L../...MM.MM.../....MMM..../..MMMMMMM../.MM.MMM.MM./MM..M.M..MM/....M.M....',
+  lifebloom:'.....L...../....LWL..../....LWL..../.L..LWL..L./.LL.LWL.LL./.LWLLWLLWL./..LWWWWWL../...LWWWL.../MM..LLL..MM/.MMM.M.MMM./...MMMMM...',
+  oldoak:'...LLLLL.../.LLLLLLLLL./LLLLMLLLLLL/LLMLLLLMLLL/.LLLLLLLLL./...L.D.L.../....DDD..../....DDD..../....DDD..../...DDDDD.../.DDD.D.DDD.',
+  sunthread:'.........L./........LWL/.........L./.......LL../......WW.../.....WW..../....WW...../..LL......./.MMM......./.MWM......./.MMM.......',
+  prism:'.....L...../....LML..../....L.L..../...LM.ML.../WW.L...L..L/..WWWWWWLL./..LM...MLLL/..L.....L../.LM.....MLL/.LLLLLLLLL./..........L',
+  twindawn:'..L.....L../.........../LMMML.LMMML/MWWWM.MWWWM/MWWWM.MWWWM/MWWWM.MWWWM/LMMML.LMMML/.........../..L.....L../.........../...........',
+  crosslight:'L.........L/.L.......L./..W.....W../...W...W.../....W.W..../.....W...../....WWW..../.....W...../...M.M.M.../..M..M..M../...........',
+  sunrise:'.....L...../.L...L...L./..L.....L../....WWW..../...WWWWW.../L.WWWWWWW.L/..WWWWWWW../MMMMMMMMMMM/.........../.MMMMMMMMM./...MMMMM...'
+};
+const mixHex=(a,b,t)=>{const p=[a,b].map(h=>parseInt(h.slice(1),16));return '#'+[16,8,0].map(s=>Math.round(((p[0]>>s)&255)*(1-t)+((p[1]>>s)&255)*t).toString(16).padStart(2,'0')).join('');};
+const ICONS={};
+for(const id in ICON_ROWS){const c=WEAPONS[id].col;ICONS[id]=makeSprite(ICON_ROWS[id].split('/'),{M:c,L:mixHex(c,'#ffffff',0.45),W:mixHex(c,'#ffffff',0.88),D:mixHex(c,'#140c1c',0.5)});}
+// a spell's icon on its tile, s wide: gold edge once evolved, a hop when it fires
+function paintIcon(g,id,x,y,s,w){
+  const age=w&&w.at!==undefined?G.time-w.at:9,hot=age>=0&&age<0.22?1-age/0.22:0,q=s*(1+0.22*hot);x-=(q-s)/2;y-=(q-s)/2;
+  const col=WEAPONS[id].col;
+  g.fillStyle=hot?mixHex('#1a1122',col,0.55*hot):'#1a1122';g.fillRect(x,y,q,q);
+  if(ICONS[id])g.drawImage(ICONS[id],x+q*0.08,y+q*0.08,q*0.84,q*0.84);else{g.fillStyle=col;g.fillRect(x+q*0.25,y+q*0.25,q*0.5,q*0.5);}
+  g.lineWidth=s*0.08;g.strokeStyle=hot>0.4?'#ffffff':w&&w.evo?'#ffd23e':mixHex(col,'#140c1c',0.45);g.strokeRect(x,y,q,q);
+}
+
+// -- damage by spell --
+// at the end of every round: what each spell did in it. Up for nine seconds.
+function tickTally(dt){
+  if(G.tallyT>0)G.tallyT-=dt;
+  if((G.waveState!=='clear'&&G.waveState!=='inter')||G.tallyW===G.wave)return;
+  G.tallyW=G.wave;G.tallyT=9;
+  for(const p of G.players){p.round={};for(const k in p.bySrc){const d=p.bySrc[k]-(p.roundAt[k]||0);if(d>0)p.round[k]=d;}p.roundAt=Object.assign({},p.bySrc);}
+}
+// [{k,name,col,dmg,part}], the biggest first
+function damageRows(p,by){
+  let sum=0;const L=[];for(const k in by||{})if(by[k]>=1){sum+=by[k];L.push({k,dmg:by[k]});}
+  for(const o of L){o.part=o.dmg/sum;const w=WEAPONS[o.k],s2=SCHOOLS[p.school2];
+    o.name=w?w.name:o.k==='gift'?(s2?s2.name:'SECOND PATH'):o.k==='duet'?'DUETS':o.k==='relic'?'BOSS RELICS':'PASSIVES';
+    o.col=w?w.col:o.k==='gift'&&s2?s2.col:o.k==='duet'?'#ffd9f2':o.k==='relic'?'#ffd23e':'#b3a184';}
+  return L.sort((a,b)=>b.dmg-a.dmg);
+}
+function paintTile(g,o,x,y,s,p){if(WEAPONS[o.k])paintIcon(g,o.k,x,y,s,{evo:p.weapons[o.k]&&p.weapons[o.k].evo});else{g.fillStyle='#1a1122';g.fillRect(x,y,s,s);if(o.k==='gift'||o.k==='pas'){g.fillStyle=o.col;g.fillRect(x+s*0.25,y+s*0.25,s*0.5,s*0.5);}else starMark(g,x+s/2,y+s/2,s*0.4,o.col);}}
+const pctOf=v=>v<0.01?'<1%':Math.round(v*100)+'%';
+// one line a player: the round just won, spell by spell
+function renderTally(g,vw,vh,k){
+  if(!(G.tallyT>0))return;const P=G.players.filter(p=>p.round&&Object.keys(p.round).length);if(!P.length)return;
+  const h=17*k,s=13*k,y0=vh-20*k-P.length*h;g.globalAlpha=Math.min(1,G.tallyT*1.5);
+  g.fillStyle='rgba(18,11,26,0.82)';g.fillRect(vw/2-170*k,y0-13*k,340*k,P.length*h+14*k);
+  text(g,'YOUR SPELLS THIS ROUND',vw/2,y0-10*k,7*k,'#ffd23e','center');
+  P.forEach((p,i)=>{
+    const y=y0+i*h;let x=vw/2-164*k;if(G.players.length>1){text(g,'P'+(p.idx+1),x,y+3*k,8*k,PCOLORS[p.col]);x+=17*k;}
+    for(const o of damageRows(p,p.round)){
+      if(x>vw/2+122*k)break;paintTile(g,o,x,y,s,p);
+      text(g,pctOf(o.part),x+s+2.5*k,y,7.5*k,'#ffffff');text(g,fmtDps(o.dmg),x+s+2.5*k,y+7.5*k,5.5*k,'#b3a184');x+=45*k;
+    }
+  });
+  g.globalAlpha=1;
+}
+// the run, spell by spell, for the end screens. Alone: named bars, else icons.
+function paintRunTally(g,p,x,y,w,h,k){
+  const L=damageRows(p,p.bySrc),n=Math.min(L.length,Math.floor(h/(11*k)));
+  for(let i=0;i<n;i++){const o=L[i],Y=y+i*11*k;
+    paintTile(g,o,x,Y,9*k,p);const bx=x+96*k,bw=w-96*k-54*k;
+    paintFit(g,o.name,x+12*k,Y+1.5*k,82*k,8*k,7*k,o.col,4*k);
+    g.fillStyle='#2a2134';g.fillRect(bx,Y+1.5*k,bw,6*k);g.fillStyle=o.col;g.fillRect(bx,Y+1.5*k,Math.max(k,bw*o.dmg/L[0].dmg),6*k);
+    text(g,pctOf(o.part),bx+bw+26*k,Y+k,7*k,'#ffffff','right');text(g,fmtDps(o.dmg),x+w,Y+k,6.5*k,'#b3a184','right');}
+  return n*11*k;
+}
+function paintRunIcons(g,p,x,y,s,k,n){
+  damageRows(p,p.bySrc).slice(0,n).forEach((o,i)=>{const X=x+i*(s+20*k);paintTile(g,o,X,y,s,p);text(g,pctOf(o.part),X+s+2*k,y+s/2-3.5*k,7*k,'#ffffff');});
+}
+
 // -- numbers --
 // what a spell held as {lv,evo} really does, from the tables and functions the cast reads
 function spellFacts(id,w){
@@ -15930,6 +16061,7 @@ function cardFor(p,o){
       if(!up){}else if(L.length){C.big=joinNews(L.slice(0,1));C.small=joinNews(L.slice(1));}else C.big='upgrade!';
       C.show={id,lv:b.lv,evo:b.evo};
     }
+    C.icon=id;
     if(C.show)C.show.school=d.school||p.school;
   }
   if(!C.big){C.big=C.what;C.what='';}
@@ -15951,13 +16083,14 @@ const G_BLANK=()=>{const o={};for(const k in G0){const v=G0[k];o[k]=Array.isArra
 const G0=Object.assign({},G),rawUpdate=update,rawRender=render,rawFire=fireWeapon,rawRelic=fireRelic;
 const NO_TILES={get:()=>T_GRASS,set(){},has:()=>false,clear(){},size:0};
 function inBox(B,fn){
-  const keep=Object.assign({},G),f=[sfx,fireWeapon,fireRelic,slowT,ctx,view,lctx,lightC,lavaVisN];
+  const keep=Object.assign({},G),f=[sfx,fireWeapon,fireRelic,slowT,ctx,view,lctx,lightC,lavaVisN,SRC,srcB,srcF];
+  SRC=null;srcB=srcF=0;
   for(const k in keep)G[k]=undefined;Object.assign(G,B.g);
   sfx=()=>{};fireWeapon=rawFire;fireRelic=rawRelic; // phones and online play wrap these
   try{fn();}
   finally{
     B.g=Object.assign({},G);for(const k in B.g)if(!(k in keep))delete G[k];Object.assign(G,keep);
-    [sfx,fireWeapon,fireRelic,slowT,ctx,view,lctx,lightC,lavaVisN]=f;
+    [sfx,fireWeapon,fireRelic,slowT,ctx,view,lctx,lightC,lavaVisN,SRC,srcB,srcF]=f;
   }
 }
 function makeBox(show,col){
@@ -16086,6 +16219,7 @@ function drawCard(g,C,x,y,w,h,k,o,S){
   if(C.badge){const s=Math.min(ph*0.3,pw*0.2),bw=uiTextW(C.badge,s)+6*k;g.fillStyle='rgba(10,6,14,0.75)';g.fillRect(px+pw-bw,py+ph-s-4*k,bw,s+4*k);text(g,C.badge,px+pw-bw/2,py+ph-s-1.5*k,s,'#ffd23e','center');}
   g.fillStyle=C.col;g.fillRect(px,py,pw,2*k); // whose spell it is
   const tx=tall?px:px+pw+pad,end=bot-(P.road?P.road+3*k:0);let ty=tall?py+ph+5*k:py;
+  if(C.show&&C.icon){const z=11*k*Math.min(1.3,S);paintIcon(g,C.icon,px+3*k,py+5*k,z,{evo:C.show.evo});} // the same icon the HUD shows
   for(const [t,z,col] of P.body)if(end-ty>4*k)ty+=paintFit(g,t,tx,ty,tw,end-ty,z*k*S,col,4*k)+2.5*k*S;
   if(C.kit&&P.road){text(g,C.kit.of,tx,bot-P.road+k,7.5*k,'#d8c9a3');paintStrip(g,C.kit.ids,C.kit.names,tx,bot-P.road+11*k,tw,P.road-11*k,k,o.hero,'#5a5068',C.col);}
   if(C.road)paintRoad(g,C,tx,bot-P.road+k,tw,P.road,k,o.hero);

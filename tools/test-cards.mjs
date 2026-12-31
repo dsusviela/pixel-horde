@@ -15,10 +15,10 @@ g.ev("window.LOG=[];(()=>{const o=damageEnemy;damageEnemy=function(e,d){LOG.push
 // part of the stated damage a spell may deal at a time (a tick of a storm that
 // lasts; a first bite before the tear). Everything else must deal it whole.
 const PART={evocation:0.25,blizzard:0.3,wire:0.3,souls:0.3,sunrise:0.3};
-const bad=[],cds=[],counts=[],quiet=[];let seen=0;
+const bad=[],cds=[],counts=[],quiet=[],lost=[];let seen=0;
 for(const [s,id] of SPELLS)for(const evo of FORMS(id))for(const lv of evo?[W[id].max]:[1,Math.min(3,W[id].max),W[id].max]){
   const r=g.ev(`(()=>{const p=G.players[0],w={lv:${lv},t:0,ang:0,evo:${evo}};G.box=1;G.state='play';
-    G.enemies.length=G.fx.length=G.bullets.length=G.timers.length=0;LOG.length=0;
+    G.enemies.length=G.fx.length=G.bullets.length=G.timers.length=0;LOG.length=0;p.bySrc={};
     p.school='${s}';p.school2=null;p.dmgMul=1;p.pas={};p.pv={root:1};p.weapons={'${id}':w};p.faceX=1;p.faceY=0;p.dead=false;
     p.x=p.y=G.cam.x=G.cam.y=0;const X=0,Y=0,far=${/threads|tline/.test(id)}?230:${/sunthread|prism|twindawn|crosslight|sunrise/.test(id)}?95:40;
     for(let i=0;i<9;i++){const e=spawnEnemy('chaser',X+34+i*3,Y+(i%3)*4-4);if(e){e.hp=e.maxhp=1e6;e.sp=0;e.noTouch=true;e.dmg=1e4;}}
@@ -27,8 +27,9 @@ for(const [s,id] of SPELLS)for(const evo of FORMS(id))for(const lv of evo?[W[id]
     for(let i=0;i<600;i++){const was=w.t;if(p.x>X+far)dir=-1;else if(p.x<X-6)dir=1;
       pad.axes[0]=${/boulder|wall|swell|guard|mountain/.test(id)}?0:dir;p.invuln=9;p.hp=p.maxhp;p.chg=1;G.xp=0;update(1/60);
       if(cd===null&&w.t>was&&Math.abs(w.t-0.22)>1e-9)cd=w.t;}
-    G.simPad=null;const L=[...new Set(LOG.map(d=>+d.toFixed(2)))];return {dmg:F.dmg,hits:F.hits,cd:F.cd,got:cd,L};})()`);
+    G.simPad=null;const L=[...new Set(LOG.map(d=>+d.toFixed(2)))];return {dmg:F.dmg,hits:F.hits,cd:F.cd,got:cd,L,own:(p.bySrc['${id}']||0)/Math.max(1e-9,Object.values(p.bySrc).reduce((a,b)=>a+b,0)),who:Object.keys(p.bySrc).join()};})()`);
   const name=id+(evo?evo===2?' B':' A':'')+' lv'+lv,want=r.dmg*(PART[id]||1);seen++;
+  if(r.own<0.995)lost.push(name+' '+(100*r.own).toFixed(0)+'% ('+r.who+')');
   if(r.got===null){quiet.push(name);continue;}
   if(Math.abs(r.got-r.cd)>1e-6)cds.push(name+' says '+r.cd.toFixed(2)+' casts '+r.got.toFixed(2));
   if(name==='sunthread B lv6'){if(Math.min(...r.L)<want)bad.push(name+' deals less than it says');continue;} // grows with the length of the line: never less than stated
@@ -37,6 +38,8 @@ for(const [s,id] of SPELLS)for(const evo of FORMS(id))for(const lv of evo?[W[id]
 say(!quiet.length,'every spell casts at the test crowd ('+seen+' forms)'+(quiet.length?': '+quiet.join(', '):''));
 say(!cds.length,'the pace on the card is the pace of the cast'+(cds.length?': '+cds.join('; '):''));
 say(!bad.length,'the damage on the card is the damage dealt'+(bad.length?': '+bad.join('; '):''));
+
+say(!lost.length,'a spell cast alone is credited with everything it does'+(lost.length?': '+lost.join('; '):''));
 
 // ---- words: every card a run can deal, in English and Spanish ----
 const EN=/\b(the|you|your|foes?|hits|harder|was|more|every|damage|and|when)\b/i,miss=new Set(),same=new Set();let cards=0;

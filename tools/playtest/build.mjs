@@ -31,12 +31,15 @@ const HEAD=`<meta name="viewport" content="width=device-width,initial-scale=1,ma
 ${fs.readFileSync(path.join(HERE,'play.css'),'utf8')}</style>
 </head>`;
 patch('head','</head>',HEAD);
-patch('drop net.js and add the overlay','<script src="net.js"></script>','<script>\n'+fs.readFileSync(path.join(HERE,'play.js'),'utf8').replace(/<\/script/g,'<\\/script')+'\n</script>');
+patch('drop net.js and add the overlay','<script src="net.js"></script>','<script>\n'+fs.readFileSync(path.join(HERE,'road-bots.js'),'utf8').replace(/^\/\/.*\n/gm,'')+'\n</script>\n<script>\n'+fs.readFileSync(path.join(HERE,'play.js'),'utf8').replace(/<\/script/g,'<\\/script')+'\n</script>');
 // The phone shows a window on the world; the game keeps its TV-shaped one, so arenas,
 // leash and spawns do not change shape with the way the phone is held.
 patch('small view window','Math.max(320,c.w)','c.w','function render(){');
-for(const fn of ['function openArena(){','function updateCamera(dt){'])
-  patch(fn,'screenC.width/screenC.height||1.7','SIM_ASPECT','\n'+fn);
+{ // every rule that asks for the screen's shape (all of them stand before render)
+  const at=html.indexOf('\nfunction render(){'),A='screenC.width/screenC.height||1.7',n=html.slice(0,at).split(A).length-1;
+  if(at<0||n<4)throw new Error('playtest build: the screen-shape anchors moved ('+n+' found)');
+  html=html.slice(0,at).split(A).join('SIM_ASPECT')+html.slice(at);
+}
 patch('sim aspect','const TAU=Math.PI*2;','const TAU=Math.PI*2;\nconst SIM_ASPECT=16/9; // playtest build: the TV frame the game was tuned on');
 
 const ext=html.match(/(?:src|href)\s*=\s*["'](?!data:)[^"']+["']|url\((?!["']?data:)[^)]*\)|\bfetch\(|new WebSocket/g);

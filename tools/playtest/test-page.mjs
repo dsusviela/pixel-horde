@@ -33,10 +33,10 @@ const shot=n=>pg.screenshot({path:path.join(OUT,tag+'-'+n+'.png')});
 const tapEl=async l=>{const b=await l.boundingBox();if(!b)throw new Error('nothing to tap');await pg.touchscreen.tap(b.x+b.width/2,b.y+Math.min(b.height/2,40));};
 await pg.waitForTimeout(400);await shot('0-menu');
 await tapEl(fr.locator('.row .seg button').nth(+A.mates-1));
-const NAMES={second:'Second path',path:'Try a path',power:'Try a path',boss:'Boss fight',full:'Full run',duet:'Two-player'};
+const NAMES={second:'Second path',path:'Try a path',power:'Try a path',boss:'Boss fight',full:'Full run',duet:'Two-player',road:'The Road'};
 await tapEl(fr.locator('.card',{hasText:NAMES[A.scene]}));
 if(A.scene==='power')await tapEl(fr.locator('.seg button').nth(1));
-if(A.scene!=='full'){
+if(A.scene!=='full'&&A.scene!=='road'){
   await pg.waitForTimeout(200);await shot('1-pick');
   const ids=await ev(()=>SCHOOL_IDS.slice()),pi=A.path?ids.indexOf(A.path):+A.seed%ids.length;
   if(A.scene==='boss'){await fr.locator('.paths button').nth(pi).scrollIntoViewIfNeeded();await tapEl(fr.locator('.paths button').nth(pi));const b=fr.locator('.boss').nth((+A.boss||6)-1);await b.scrollIntoViewIfNeeded();await tapEl(b);}
@@ -59,20 +59,32 @@ while(Date.now()-t0<+A.seconds*1000){
   }
   if(s.scr==='end'){res=s.st;await shot('end');break;}
   if(s.st==='slot'){if(down){await touch('touchEnd');down=false;}if(!log.slot){await shot('slot');log.slot=1;}await pg.touchscreen.tap(W/2,H/2);await pg.waitForTimeout(300);continue;}
+  if(A.scene==='duet'&&shots<8){const du=await ev(()=>{const f=G.fx.find(f=>/^du_/.test(f.kind)&&!/ready|flash/.test(f.kind)&&f.dur-f.t>(f.kind==='du_thread'?-1:0.5));return f?f.kind:'';});if(du&&!log[du+shots]&&!log[du]){log[du]=1;await shot('sing-'+du);}}
   // a plain human: run from the closest foe, otherwise wander; go to a fallen friend
   ang=s.near?Math.atan2(-s.near.y,-s.near.x)+(s.near.b?0:0.6):ang+0.12;
+  if(A.scene==='road'){ // walk the road the way its bots do, and photograph each of its moments once
+    const q=await ev(()=>{const R=G.road,p=G.players[0],s=p.dead?{x:0,y:0}:ROADBOTS.play(G,p,window.__m||(window.__m={}),{style:'verb'});
+      const g=R.graves.reduce((m,g)=>Math.max(m,g.done?0:g.covN),0),f=R.flashes.map(f=>f.kind).join();
+      return {s,k:G.waveState==='boss'?(R.flood&&G.time-R.flood>5?'flood':G.waveT>6?'boss':''):f.includes('seal')?'sealed':f.includes('pier')?'island':g>=7?'circle':R.lava&&roadMolten(p.x,p.y)&&R.sink.length?'drown':R.lava&&roadMolten(p.x,p.y)?'lava':PT.roadTip?'tip-'+R.place:''};});
+    if(Math.hypot(q.s.x,q.s.y)>0.1)ang=Math.atan2(q.s.y,q.s.x);
+    if(q.k&&!log['r'+q.k]){log['r'+q.k]=1;await shot('road-'+q.k);}
+  }
   if(!down){await touch('touchStart',ox,oy);down=true;}
   await touch('touchMove',ox+Math.cos(ang)*40,oy+Math.sin(ang)*40);
   if(last&&s.P[0]&&!s.P[0].dead&&Math.hypot(s.P[0].x-last.x,s.P[0].y-last.y)>1)moved++;last=s.P[0];
   if(Date.now()-t0>nextShot&&shots<8){await shot('play'+shots++);nextShot=nextShot*1.7+1500;}
-  await pg.waitForTimeout(110);
+  await pg.waitForTimeout(A.scene==='road'?40:110);
 }
 if(down)await touch('touchEnd');
-const f=await ev(()=>({wave:G.wave,ws:G.waveState,t:+G.time.toFixed(0),lv:G.level,kills:G.kills,deaths:G.deaths,gap:+PT.gapMs.toFixed(1),idle:+PT.idleMs.toFixed(1),upd:+PT.busyMs.toFixed(2),draw:+drawEma.toFixed(2),q:PT.q,DEN,errs:PT.errors,P:G.players.map(p=>[p.school,p.school2,'k'+p.kills,'r'+p.revives,p.dead?'dead':Math.round(p.hp)+'/'+Math.round(p.maxhp),'rng'+Math.round(Math.hypot(p.x-G.players[0].x,p.y-G.players[0].y))].join(' '))}));
+const f=await ev(()=>({wave:G.wave,ws:G.waveState,t:+G.time.toFixed(0),lv:G.level,kills:G.kills,deaths:G.deaths,gap:+PT.gapMs.toFixed(1),idle:+PT.idleMs.toFixed(1),upd:+PT.busyMs.toFixed(2),draw:+drawEma.toFixed(2),q:PT.q,DEN,duets:G.duetLog||0,road:G.road&&[G.road.place,G.road.stats.seal,G.road.stats.pier,G.road.stats.drown].join(' '),errs:PT.errors,P:G.players.map(p=>[p.school,p.school2,'k'+p.kills,'r'+p.revives,p.dead?'dead':Math.round(p.hp)+'/'+Math.round(p.maxhp),'rng'+Math.round(Math.hypot(p.x-G.players[0].x,p.y-G.players[0].y))].join(' '))}));
 // and back to the start screen
-if(await ev(()=>PT.screen==='draft'))await ev(()=>{});
-if(await ev(()=>PT.screen===null)){await tapEl(fr.locator('#ptMenu'));await pg.waitForTimeout(250);await shot('pause');}
-const other=fr.locator('.btn',{hasText:'Try something else'});let home=false;
-if(await other.count()){await tapEl(other);await pg.waitForTimeout(250);home=await ev(()=>PT.screen==='start'&&G.players.length===0);}
+let home=false,seen=false;
+for(let i=0;i<24&&!home;i++){
+  const w=await ev(()=>PT.screen);
+  if(w==='draft')await tapEl(fr.locator('.cards .card').first()).catch(()=>{});
+  else if(w===null)await tapEl(fr.locator('#ptMenu')).catch(()=>{});
+  else{if(w==='pause'&&!seen){seen=true;await shot('pause');}await tapEl(fr.locator('.btn',{hasText:'Try something else'})).catch(()=>{});}
+  await pg.waitForTimeout(500);home=await ev(()=>PT.screen==='start'&&G.players.length===0);
+}
 console.log(JSON.stringify({tag,res,same:!!A.same,cpu:+A.cpu,drafts,moved,home,...f,pageErrors:errs,outside:reqs}));
 await br.close();srv.close();

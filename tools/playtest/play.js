@@ -45,7 +45,7 @@ function ptMode(){return isCampaign()&&(G.arena||G.camLock)?'arena':'open';}
 function ptViewTick(dt){
   const W=innerWidth,H=innerHeight,v=PT.view,arena=ptMode()==='arena';
   // world units across the short side of the screen
-  const want=arena?240:205;
+  const road=G.road&&!arena?G.road.goal:null,want=arena?240:road?225:205;
   PT.zoomK+=(want-PT.zoomK)*Math.min(1,PT.zoomK<100?1:dt*2.5);
   let s=Math.min(W,H)/PT.zoomK; // css px per world unit
   s=Math.min(s,3.4);
@@ -54,6 +54,9 @@ function ptViewTick(dt){
   let t=me;if(me.dead){const a=G.players.filter(p=>!p.dead);if(a.length)t=a.reduce((m,p)=>dist2(p.x,p.y,me.x,me.y)<dist2(m.x,m.y,me.x,me.y)?p:m);}
   let x=t.x,y=t.y;
   const A=G.arena||G.camLock,B=G.boss&&!G.boss.dead?G.boss:null;
+  if(road){ // look ahead down THE ROAD: the light, or the grave you are walking round
+    const dx=road.x-x,dy=road.y-y,d=Math.hypot(dx,dy)||1,k=Math.min(1,d/160);x+=dx/d*v.w*0.2*k;y+=dy/d*v.h*0.1*k;
+  }
   if(arena&&A){
     if(B){ // lean toward the boss, never so far that you leave your own screen
       x+=clamp((B.x-x)*0.45,-v.w*0.27,v.w*0.27);y+=clamp((B.y-y)*0.45,-v.h*0.2,v.h*0.2);
@@ -82,6 +85,14 @@ spawnPoint=function(){
   G.cam={x:c.x,y:c.y,w:2*Math.max(c.w/2,Math.abs(v.x-c.x)+v.w/2-14),h:2*Math.max(c.h/2,Math.abs(v.y-c.y)+v.h/2-14)};
   try{return ptSpawn0();}finally{G.cam=c;}
 };
+if(typeof roadSpawnPt!=='undefined'){
+  const road0=roadSpawnPt;
+  roadSpawnPt=function(){
+    const q=road0(),v=PT.view;if(!q||Math.abs(q.x-v.x)>v.w/2+12||Math.abs(q.y-v.y)>v.h/2+12)return q;
+    const a=Math.atan2(q.y-v.y,q.x-v.x),k=Math.min((v.w/2+20)/Math.max(0.001,Math.abs(Math.cos(a))),(v.h/2+20)/Math.max(0.001,Math.abs(Math.sin(a)))),x=v.x+Math.cos(a)*k,y=v.y+Math.sin(a)*k;
+    return solidAt(x,y)||roadMolten(x,y)?null:{x,y};
+  };
+}
 // The game's rule is that spells only reach what is on the screen (0.55 of the TV frame's
 // height). A phone held upright is narrower than that, so in the open the same rule reads its window
 const ptNearest0=nearestEnemy;
@@ -124,7 +135,7 @@ function ptWrap(g,str,x,y,size,col,maxW,lines,back){
   if(back){const w=Math.max(...f.lines.map(l=>uiTextW(l,f.size)))+12;g.fillStyle='rgba(18,12,24,0.55)';g.fillRect(x-w/2,y-2,w,f.lines.length*(f.size+3)+1);}
   f.lines.forEach((l,i)=>ptLine(g,l,x,y+i*(f.size+3),f.size,col,maxW));return f.lines.length*(f.size+3);
 }
-const ptWhere=()=>G.mode==='endless'?ptL('HORDE','HORDA'):tr((G.mode==='rush'?'BOSS ':'WAVE ')+G.wave+'/'+waveCount());
+const ptWhere=()=>G.road?tr(ROAD_PLACES[G.road.pi].name):G.mode==='endless'?ptL('HORDE','HORDA'):tr((G.mode==='rush'?'BOSS ':'WAVE ')+G.wave+'/'+waveCount());
 renderHUD=function(){
   const g=sctx,W=innerWidth,H=innerHeight,I=ptInset,tall=H>W;
   g.save();g.setTransform(screenC.width/W,0,0,screenC.height/H,0,0);
@@ -141,7 +152,10 @@ renderHUD=function(){
   text(g,lv,cx+barW/2,y+20,12,'#c9a4ff','right');
   y+=42;
   if(bk.banked>0&&G.mode==='classic')y+=ptWrap(g,ptL('+'+bk.banked+' LEVEL-UP'+(bk.banked>1?'S':'')+' AFTER THE WAVE','+'+bk.banked+' MEJORA'+(bk.banked>1?'S':'')+' TRAS LA OLEADA'),cx,y,12,'#ffd23e',W-24,1,1);
-  if(isCampaign()&&G.waveState==='fight'){
+  if(G.road){
+    const R=G.road,L=R.place==='ford'?R.piers:R.graves,n=L.filter(q=>q.done).length;
+    if(R.place!=='slagmaw')y+=ptWrap(g,(R.place==='ford'?ptL('ISLANDS BUILT ','ISLAS HECHAS '):ptL('GRAVES SHUT ','TUMBAS CERRADAS '))+n+'/'+L.length,cx,y,12,'#fff2c0',W-24,1,1);
+  }else if(isCampaign()&&G.waveState==='fight'){
     if(G.objective)y+=ptWrap(g,G.objective,cx,y,12,G.objectiveCol||'#57e86b',Math.min(420,W-24),2,1);
     y+=ptWrap(g,((G.waveQuota-G.waveSpawned)+G.enemies.length)+' LEFT',cx,y,12,'#d8c9a3',W-24,1,1);
   }else if(G.waveState==='inter'){
@@ -197,7 +211,7 @@ renderHUD=function(){
   if(G.slotChest)edge(G.slotChest.x,G.slotChest.y,'#ffd23e',11);
   // banners
   const fy=Math.max(H*0.27,y+8,tall?py+6:0);
-  if(isCampaign()&&(G.waveState==='pre'||G.waveState==='clear')){
+  if(isCampaign()&&!G.road&&(G.waveState==='pre'||G.waveState==='clear')){
     const by=fy;
     if(G.waveState==='pre'){
       ptLine(g,(G.mode==='rush'?'BOSS ':'WAVE ')+G.wave+' / '+waveCount(),cx,by,28,boss?'#ff5a5a':'#ffe94a',W-30);
@@ -206,6 +220,8 @@ renderHUD=function(){
     }else ptLine(g,G.mode==='rush'?'BOSS '+G.wave+' DOWN':'WAVE '+G.wave+' CLEAR',cx,by,26,'#ffd23e',W-30);
   }else if(G.flashT>0&&G.flashMsg){g.globalAlpha=Math.min(1,G.flashT);ptWrap(g,G.flashMsg,cx,fy,18,'#ffe94a',Math.min(520,W-30),2);g.globalAlpha=1;}
   if(G.subFlashT>0&&G.subFlash){g.globalAlpha=Math.min(1,G.subFlashT);ptWrap(g,G.subFlash,cx,fy+(G.flashT>0||G.waveState==='pre'?58:0),14,'#57e86b',Math.min(520,W-40),3);g.globalAlpha=1;}
+  if(PT.roadTip&&G.state==='play'&&!(me0&&me0.dead))ptWrap(g,PT.roadTip,cx,fy+(G.flashT>0?52:0),15,'#ffffff',Math.min(420,W-40),3,1);
+  if(me0&&me0.dead&&G.state==='play')ptWrap(g,me0.reviveP>0?ptL('GETTING YOU UP...','TE ESTÁN LEVANTANDO...'):ptL('YOU ARE DOWN. A FRIEND IS COMING.','HAS CAÍDO. UN AMIGO VA HACIA TI.'),cx,H*0.62,16,'#ffffff',Math.min(420,W-40),2,1);
   if(PT.hint>0&&G.state==='play'){g.globalAlpha=Math.min(1,PT.hint);ptWrap(g,PT.hintMsg,cx,H-I.b-120,15,'#ffffff',Math.min(420,W-50),3);g.globalAlpha=1;}
   g.restore();
 };
@@ -246,6 +262,26 @@ function ptDanger(f,x,y,pr,p){
   }return 0;
 }
 const ptNear=(list,x,y)=>{let b=null,bd=1e18;for(const o of list){const d=dist2(o.x,o.y,x,y);if(d<bd){bd=d;b=o;}}return b;};
+// Two-player spells: a couple whose spark is lit meets, holds till the spell goes off, then parts.
+// One friend at a time comes to you; the ones left over meet each other. After it they step
+// away past the split distance (up and down first: a phone held upright is narrow).
+const ptDuo=(p,q)=>{const a=p.idx<q.idx?p:q,b=a===p?q:p;return a.duo&&a.duo[b.idx];};
+const ptLit=(p,q)=>{const s=!p.dead&&!q.dead&&p!==q&&ptDuo(p,q);return s&&s.next&&s.split&&s.rest<=0.4&&!(p.duBreath>0.4)&&!(q.duBreath>0.4)?s:null;};
+function ptMeet(p,ai,me){
+  if(typeof DUETS==='undefined'||!p.school)return null;
+  const ford=G.road&&G.road.lava;
+  const al=G.players.filter(q=>!q.dead);
+  // who is first in line for you: a thread already winding, then whoever sang longest ago
+  let first=null,fs=1e18;for(const q of al){const s=q!==me&&ptLit(q,me);if(s){const v=s.k>0?-1:(s.at||0)+q.idx*0.01;if(v<fs){fs=v;first=q;}}}
+  if(first===p){const a=Math.atan2(p.y-me.y,p.x-me.x);return [me.x+Math.cos(a)*24,me.y+Math.sin(a)*24,8,1.5];}
+  if(p!==me)for(const q of al)if(q!==me&&q!==first&&ptLit(p,q)&&dist2(p.x,p.y,q.x,q.y)<300*300)return [(p.x+q.x)/2,(p.y+q.y)/2,10,1.2];
+  if(ford)return null; // on the lava nobody walks off alone
+  // part from whoever we have just sung with
+  for(const q of al){const s=q!==p&&ptDuo(p,q);if(s&&s.next&&!s.split&&(q===me||p.idx>q.idx)){
+    const tall=PT.view.h>PT.view.w,n=Math.max(1,ptMates.length),a=(tall?Math.PI/2:0)+ai.slot*TAU/n+Math.sin(G.time*0.3+ai.slot)*0.35;
+    return [me.x+Math.cos(a)*138,me.y+Math.sin(a)*138,6,1.3];}}
+  return null;
+}
 // [x, y, how close is close enough, how badly] for one friend, or null
 function ptGoal(p,ai){
   const me=G.players[0],al=G.players.filter(q=>!q.dead),B=G.enemies.find(e=>e.boss&&!e.dead),mine=al.indexOf(p);
@@ -278,25 +314,32 @@ function ptGoal(p,ai){
     if(dist2(p.x,p.y,ai.lx,ai.ly)<0.3){if(++ai.stuck>4){ai.dir=-ai.dir;ai.stuck=0;}}else ai.stuck=0;ai.lx=p.x;ai.ly=p.y;
     const need=me.dead?false:me.hp<me.maxhp*0.35&&far>90;
     if(need)return [me.x,me.y,40,1.2];
+    const duo=ptMeet(p,ai,me);if(duo)return [duo[0],duo[1],duo[2],1.05];
     const R=({hulk:138,star:165,blade:155}[B.def&&B.def.id]||90)+ai.slot*8,rad=(R-d)/40,ux=-dy/d*ai.dir+dx/d*rad,uy=dx/d*ai.dir+dy/d*rad,l=Math.hypot(ux,uy)||1;
     return [p.x+ux/l*60,p.y+uy/l*60,1,1];
   }
+  if(G.road&&G.road.lava&&!me.dead&&(roadMolten(me.x,me.y)||G.road.channels.some(c=>me.x>c.a-14&&me.x<c.b+14))){
+    // on the lava: abreast of you, so the road you choose is a wide one and stays. You steer.
+    const l=Math.hypot(me.faceX,me.faceY)||1,s=(ai.slot&1?-1:1)*(ai.slot>1?46:24),still=G.time-(me.stepT||0)>0.3,a=G.time*2.2+ai.slot*2;
+    return still?[me.x+Math.cos(a)*24,me.y+Math.sin(a)*24,2,1.6]:[me.x-me.faceY/l*s+me.faceX/l*6,me.y+me.faceX/l*s+me.faceY/l*6,2,1.8];
+  }
+  const duo=me.dead||far>190?null:ptMeet(p,ai,me);if(duo)return duo;
   if(!me.dead&&far>(me.hp<me.maxhp*0.4?50:100))return [me.x,me.y,44,1.6];
   const prize=ptNear(G.pickups.filter(k=>k.type!=='heart'&&!k.dead&&dist2(k.x,k.y,me.x,me.y)<170*170),p.x,p.y);
   if(prize&&ptNear(al,prize.x,prize.y)===p)return [prize.x,prize.y,3,1.2];
   const job=G.enemies.filter(e=>!e.dead&&(e.forgeTarget&&e.vulnMul!==0||e.augurTarget||e.shed));
   if(job.length){const e=ptNear(job,p.x,p.y);if(dist2(e.x,e.y,me.x,me.y)<260*260)return [e.x,e.y,e.r+44,1.1];}
   // a loose escort: a slot round you, pulled toward gems nobody is standing on.
-  // Two-player spells need company, so once the game has them the escort walks closer.
-  const pack=typeof DUETS!=='undefined'?34:50,a=ai.slot*TAU/Math.max(1,ptMates.length)+G.time*0.12+0.8;
+  const pack=50,a=ai.slot*TAU/Math.max(1,ptMates.length)+G.time*0.12+0.8;
   const gem=ptNear(G.gems.filter((q,i)=>(i&3)===(ai.slot&3)&&dist2(q.x,q.y,me.x,me.y)<120*120),p.x,p.y);
-  if(gem&&typeof DUETS==='undefined')return [gem.x,gem.y,p.magnet*0.7,1];
+  if(gem)return [gem.x,gem.y,p.magnet*0.7,1];
   return [me.x+Math.cos(a)*pack,me.y+Math.sin(a)*pack,14,1];
 }
 const ptBox=[];
 function ptThink(p,ai){
   const goal=ptGoal(p,ai);let ux=0,uy=0,w=1;
   if(goal){const gx=goal[0]-p.x,gy=goal[1]-p.y,d=Math.hypot(gx,gy);w=goal[3];if(d>goal[2]){ux=gx/d;uy=gy/d;}}
+  const wade=G.road&&G.road.lava; // rock forms under every foot here
   const spd=p.speed*p.speedMul,A=G.arena||G.camLock,C=G.cam;
   const fx=G.fx.filter(f=>f.t>0&&PT_BAD[f.kind]&&(f.dur===undefined||f.dur-f.t>0.25||f.kind==='pool'));
   const foes=ptBox;foes.length=0;for(const e of G.enemies)if(!e.dead&&!e.noTouch&&!(e.iceT>0)&&Math.abs(e.x-p.x)<110&&Math.abs(e.y-p.y)<110)foes.push(e);
@@ -308,10 +351,10 @@ function ptThink(p,ai){
     for(const T of[0.12,0.35,0.7]){
       const x=p.x+vx*spd*T,y=p.y+vy*spd*T;
       for(const f of fx)v-=3*ptDanger(f,x,y,p.r,p);
-      if(A){if(Math.abs(x-A.x)>A.w/2-14||Math.abs(y-A.y)>A.h/2-14)v-=1.5;}
+      if(A){if(w<1.2&&(Math.abs(x-A.x)>A.w/2-14||Math.abs(y-A.y)>A.h/2-14))v-=1.5;} // no hugging the wall, unless the errand is there
       else if(Math.abs(x-C.x)>C.w/2-12||Math.abs(y-C.y)>C.h/2-14)v-=0.6;
-      if(T<0.5){const hz=hazardAt(x,y);if(hz&&hz!=='mud')v-=2;else if(hz)v-=0.4;if(solidAt(x,y))v-=1.2;
-        if(G.lava&&G.lava.has(Math.floor(x/TILE)+','+Math.floor(y/TILE)))v-=2;}
+      if(T<0.5){const hz=hazardAt(x,y);if(hz&&hz!=='mud')v-=wade?0.15:2;else if(hz)v-=0.4;if(solidAt(x,y))v-=1.2;
+        if(G.lava&&G.lava.has(Math.floor(x/TILE)+','+Math.floor(y/TILE)))v-=wade?0.1:G.mode==='endless'?0.4:2;}
       for(const e of foes){const q=e.boss?e.r+22:e.r+13,dx=e.x-x,dy=e.y-y,d2=dx*dx+dy*dy;
         if(d2<q*q)v-=(e.boss?3:1.2)*(1.3-Math.sqrt(d2)/q);
         else if(e.fuse>=0&&d2<56*56)v-=1.5;}
@@ -321,12 +364,36 @@ function ptThink(p,ai){
   }
   ai.mx=mx;ai.my=my;
 }
+// THE ROAD: the shared road bots (road-bots.js) do the footwork, but only once you have begun it.
+// Graves and lava are yours: a friend takes the other half of a circle you have started.
+const ptCirc={g:null,a:0,turn:0};
+function ptRoadWatch(){
+  const R=G.road,me=G.players[0],c=ptCirc;PT.roadTip=null;if(!R||!me||me.dead)return;
+  const g=R.lines?ptNear(R.graves.filter(q=>!q.done),me.x,me.y):null,d=g?Math.hypot(me.x-g.x,me.y-g.y):1e9;
+  if(!g||d>g.r+60){c.g=null;c.turn=0;}
+  else{const a=Math.atan2(me.y-g.y,me.x-g.x);if(c.g!==g){c.g=g;c.turn=0;}else{const q=a-c.a;c.turn=c.turn*0.997+Math.atan2(Math.sin(q),Math.cos(q));}c.a=a;}
+  // one line of help the first time each verb is needed, gone once it has been done
+  if(R.place==='barrow'&&!R.stats.seal&&d<170)PT.roadTip=ptL('WALK A FULL CIRCLE AROUND THE GRAVE TO SHUT IT','CAMINA EN CÍRCULO ALREDEDOR DE LA TUMBA PARA CERRARLA');
+  else if(R.place==='ford'){
+    const q=ptNear(R.piers.filter(t=>!t.done),me.x,me.y),ch=R.channels.some(k=>me.x>k.a-120&&me.x<k.b);
+    if(q&&!R.stats.pier&&dist2(q.x,q.y,me.x,me.y)<75*75)PT.roadTip=ptL('WALK ALL OVER THE STONE RING WITH YOUR FRIEND: IT BECOMES AN ISLAND','PISAD TODO EL ANILLO DE PIEDRAS JUNTOS: SERÁ UNA ISLA');
+    else if(ch&&R.stats.drown<6)PT.roadTip=ptL('WALK ONTO THE LAVA. IT COOLS UNDER YOU AND SINKS BEHIND YOU, WITH THEM ON IT','CAMINA SOBRE LA LAVA. SE ENFRÍA BAJO TUS PIES Y SE HUNDE DETRÁS, CON ELLOS ENCIMA');
+  }
+}
+function ptRoad(p,ai){
+  const R=G.road,me=G.players[0],m=ai.mem||(ai.mem={});if(!R||G.players.some(q=>q.dead))return null;
+  if(G.waveState==='boss')return ROADBOTS.play(G,p,m,{style:R.flood||ai.slot===0?'verb':'kite'});
+  if(ptCirc.g&&Math.abs(ptCirc.turn)>0.8&&ptNear(G.players.filter(q=>q!==me),ptCirc.g.x,ptCirc.g.y)===p)
+    return ROADBOTS.verbs.circle(Object.assign(Object.create(G),{players:ptCirc.turn>0?[me,p]:[p,me],road:{targets:[ptCirc.g],goal:R.goal}}),p,m,{style:'verb'});
+  return null;
+}
 function ptDrive(dt){
+  ptRoadWatch();
   for(const b of ptMates){
     const p=G.players.find(q=>q.padIndex===b.index),ai=b.ai;if(!p)continue;
     if(p.dead){b.axes[0]=b.axes[1]=0;continue;}
     ai.t-=dt;
-    if(ai.t<=0){ai.t=0.11+ai.slot*0.004;ptThink(p,ai);}
+    if(ai.t<=0){ai.t=0.11+ai.slot*0.004;const s=G.road?ptRoad(p,ai):null;if(s){ai.t=0.05;ai.mx=s.x;ai.my=s.y;}else ptThink(p,ai);}
     b.axes[0]=ai.mx;b.axes[1]=ai.my;
   }
 }
@@ -352,7 +419,9 @@ function ptWish(p){
   const pl=PT.plan[p.idx]||(PT.plan[p.idx]=[]),i=p.school?1:0;
   if(pl[i]&&pl[i]!==p.school&&SCHOOL_IDS.indexOf(pl[i])>=0)return pl[i];
   const n=id=>G.players.reduce((s,q)=>s+(q.school===id?2:0)+(q.school2===id?1:0),0)+Object.keys(PT.plan).reduce((s,k)=>s+(+k!==p.idx&&PT.plan[k][0]===id&&!(G.players[k]&&G.players[k].school)?2:0),0);
-  const open=shuffle(SCHOOL_IDS.filter(id=>id!==p.school));let b=open[0];for(const id of open)if(n(id)<n(b))b=id;
+  let ids=SCHOOL_IDS.filter(id=>id!==p.school);
+  if(PT.last&&PT.last.sc.id==='duet'){const f=ids.filter(id=>id!==PT.myPath&&DUETS[duetKey(id,PT.myPath)]);if(f.length)ids=f;}
+  const open=shuffle(ids);let b=open[0];for(const id of open)if(n(id)<n(b))b=id;
   return pl[i]=b;
 }
 const ptName=o=>{
@@ -411,13 +480,18 @@ startLevelup=function(free){
 };
 function ptQuiet(){G.texts.length=0;G.particles.length=0;G.flashMsg=null;G.flashT=0;G.subFlash=null;G.subFlashT=0;G.subQueue=[];}
 const PT_SCENES=[
-  // Two-player spells: shows itself the day the game has a DUETS table. The start is the
-  // boss-tested one (two grown paths each, friends staying close); change `go` freely.
+  // THE ROAD: connected places from the first one, dressed and ready to walk
+  {id:'road',big:1,need:()=>typeof startRoad!=='undefined',name:['The Road','El Camino'],
+    d:['Walk toward the light. Circle graves to shut them, cool lava with your feet. What you do is still standing when you reach the boss.','Camina hacia la luz. Rodea tumbas para cerrarlas, enfría la lava con los pies. Lo que hagas seguirá en pie al llegar al jefe.'],soon:['Coming next','Próximamente'],
+    go(){startRoad('barrow',{level:3,school:['destro','frost','necro','illusion']});}},
+  // Two-player spells: shows itself when the game has a DUETS table. Everyone walks one path, all
+  // different, so each couple has one spell of its own and it is plain whose it is.
   {id:'duet',need:()=>typeof DUETS!=='undefined',name:['Two-player spells','Hechizos a dúo'],
-    d:['Spells that only fire when two of you stand together. Your friends stay close.','Hechizos que solo saltan cuando dos estáis juntos. Tus amigos se quedan cerca.'],soon:['Coming next','Próximamente'],
-    ask:'path',askT:['Pick your path','Elige tu camino'],
-    go(){ptHorde(330,18,{bossKills:1,path2:1,charms:3});}},
-  {id:'second',first:1,name:['Second path','Segundo camino'],d:['The first boss just fell. You have a grown build. Choose a second path and see what the pair does.','El primer jefe acaba de caer. Ya tienes un buen equipo. Elige un segundo camino y mira qué hace la pareja.'],
+    d:['Meet a friend and the two of you cast something bigger together. Then split up and do it again.','Júntate con un amigo y lanzáis algo más grande entre los dos. Luego separaos y repetid.'],soon:['Coming next','Próximamente'],
+    ask:'path',askT:['Pick your path','Elige tu camino'],only:id=>DUET_LIST.some(d=>d.of.indexOf(id)>=0),
+    tip:['ARROW BESIDE YOU: A FRIEND IS READY. STAND TOGETHER FOR A SECOND, THEN SPLIT UP.','FLECHA A TU LADO: UN AMIGO ESTÁ LISTO. JUNTAOS UN SEGUNDO Y LUEGO SEPARAOS.'],
+    go(){ptHorde(300,14,{bossKills:1,charms:3});}},
+  {id:'second',name:['Second path','Segundo camino'],d:['The first boss just fell. You have a grown build. Choose a second path and see what the pair does.','El primer jefe acaba de caer. Ya tienes un buen equipo. Elige un segundo camino y mira qué hace la pareja.'],
     ask:'path',askT:['Which path did you walk first?','¿Qué camino llevabas?'],
     go(){
       ptHorde(300,13,{bossKills:1,charms:3});
@@ -449,6 +523,7 @@ function ptStart(sc){
   resize();ptJoin(PT.mates);sc.go();
   PT.snap=true;PT.zoomK=1;G.cam.x=G.cam.y=0;ptViewTick(0.016);
   PT.hint=7;PT.hintMsg=ptL('PUT YOUR THUMB ANYWHERE AND SLIDE. SPELLS CAST THEMSELVES.','PON EL PULGAR DONDE QUIERAS Y DESLIZA. LOS HECHIZOS SALTAN SOLOS.');
+  PT.tip=sc.tip?ptL(sc.tip[0],sc.tip[1]):null;PT.hold=false;
   ptStickEnd();ptShow(null);
 }
 
@@ -465,7 +540,8 @@ update=function(dt){
   }catch(e){ // one bad frame must not end the session: note it, show it in the menu, go on
     PT.err=String(e&&e.message||e);if(PT.errors.length<50)PT.errors.push(String(e&&e.stack||e).slice(0,400));
   }
-  if(PT.hint>0){PT.hint-=dt;if(PT.stick.id!==null)PT.hint=Math.min(PT.hint,1.2);}
+  if(PT.hint>0){PT.hint-=dt;if(PT.stick.id!==null&&!PT.hold)PT.hint=Math.min(PT.hint,1.2);}
+  else if(PT.tip){PT.hintMsg=PT.tip;PT.tip=null;PT.hold=true;PT.hint=9;}
   for(const f of PT.feed)f.t-=G.state==='play'?dt:0;PT.feed=PT.feed.filter(f=>f.t>0);
   ptViewTick(dt);ptSync();
   PT.busyMs+=(performance.now()-t0-PT.busyMs)*0.05;
@@ -543,7 +619,7 @@ const PT_UI={
     box.appendChild(ptEl('p',null,ptL('One thumb moves you. Spells cast themselves. Pick what you want to see:','Un pulgar te mueve. Los hechizos saltan solos. Elige qué quieres ver:')));
     const cs=ptEl('div','cards menu');
     for(const sc of PT_SCENES){
-      const ready=!sc.need||sc.need(),b=ptEl('button','card'+(sc.first&&!PT_SCENES[0].need()||sc.id==='duet'&&ready?' first':'')),tx=ptEl('span','tx');
+      const ready=!sc.need||sc.need(),b=ptEl('button','card'+(ready&&sc.big?' first big':'')),tx=ptEl('span','tx');
       tx.append(ptEl('b',null,ptL(...sc.name)),ptEl('span','d',ready?ptL(...sc.d):ptL(...sc.soon)));b.appendChild(tx);
       if(ready)ptTap(b,()=>{PT.scene=sc;if(sc.ask)ptShow(sc.ask);else{PT.myPath=null;ptStart(sc);}});else b.disabled=true;
       ready?cs.appendChild(b):PT.late=b;
@@ -557,7 +633,7 @@ const PT_UI={
       const s=ptEl('div','seg');s.style.alignSelf='flex-start';
       [ptL('First spells','Primeros hechizos'),ptL('Full power','Todo el poder')].forEach((t,i)=>s.appendChild(ptTap(ptEl('button',PT.power===i?'on':'',t),()=>{PT.power=i;ptShow('path');})));box.appendChild(s);
     }
-    const cs=ptEl('div','cards'+(SCHOOL_IDS.length>4?' paths9':''));for(const id of SCHOOL_IDS)cs.appendChild(ptPathCard(id,0,()=>{PT.myPath=id;ptStart(sc);}));
+    const cs=ptEl('div','cards'+(SCHOOL_IDS.length>4?' paths9':''));for(const id of SCHOOL_IDS)if(!sc.only||sc.only(id))cs.appendChild(ptPathCard(id,0,()=>{PT.myPath=id;ptStart(sc);}));
     box.appendChild(cs);
   },
   boss(box){
@@ -594,7 +670,7 @@ const PT_UI={
     box.appendChild(ptTap(ptEl('button','btn go',ptL('Keep playing','Seguir jugando')),()=>ptShow(null)));
     box.appendChild(ptTap(ptEl('button','btn',ptL('Try something else','Probar otra cosa')),ptHome));
     box.appendChild(ptTap(ptEl('button','btn',ptL('Start this one again','Empezar de nuevo')),ptAgain));
-    if(!isBossWave(G.wave)&&G.state==='play'){
+    if(!G.boss&&!G.road&&!isBossWave(G.wave)&&G.state==='play'){
       box.appendChild(ptTap(ptEl('button','btn',ptL('Give everyone 3 level-ups now','Dar 3 mejoras a todos ahora')),()=>{grantLevels(3);ptShow(null);}));
       box.appendChild(ptEl('p','small',ptL('Test shortcut, not in the real game.','Atajo de prueba, no existe en el juego.')));
     }
@@ -612,7 +688,7 @@ const PT_UI={
 function ptMark(pk){if(PT.sel===pk.sel&&PT.selHand===pk.offers)return;PT.sel=pk.sel;PT.selHand=pk.offers;[...ptPanel.querySelectorAll('.cards .card')].forEach((c,i)=>c.classList.toggle('sel',ptKeys&&i===pk.sel));}
 let ptKeys=false;addEventListener('keydown',()=>{ptKeys=true;PT.sel=-1;});
 function ptAgain(){const L=PT.last;if(!L)return ptHome();PT.myPath=L.path;PT.boss=L.boss;PT.power=L.power;ptStart(L.sc);}
-function ptHome(){G.state='title';G.players=[];G.enemies=[];G.fx=[];G.bullets=[];G.ebullets=[];G.particles=[];G.texts=[];G.boss=null;G.arena=null;ptMates=[];setBiome('surface');ptShow('start');}
+function ptHome(){G.state='title';G.players=[];G.enemies=[];G.fx=[];G.bullets=[];G.ebullets=[];G.particles=[];G.texts=[];G.boss=null;G.arena=null;G.road=null;PT.roadTip=null;ptMates=[];setBiome('surface');ptShow('start');}
 // numbers a level buys, from the spell's own formula
 function ptGain(p,id){
   const d=spellDef(id),w=p.weapons[id];if(!d||!w)return '';

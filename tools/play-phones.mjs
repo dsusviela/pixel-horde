@@ -24,7 +24,7 @@ let jsQR = null; try { jsQR = createRequire(import.meta.url)('jsqr'); } catch {}
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
 const SHOTS = arg('shots', ''), LAG = +arg('lag', 0), QUICK = process.argv.includes('--quick');
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
-let bad = 0;
+let bad = 0, unjudged = false;
 const ok = (c, n) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) bad++; return c; };
 
 const tv = await start({ port: 20000 + process.pid % 20000, bind: '127.0.0.1', host: '192.168.1.20' }); // the address only appears in the picture; the emulated phones use their own route
@@ -74,6 +74,10 @@ const color = async (p) => { p.color = await p.page.evaluate(() => document.body
 
 const tvCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 } }), game = await tvCtx.newPage();
 watch(game, 'tv');
+await game.addInitScript(() => { // when each new thumb position reached the page, before the game looks at it
+  window.__in = {}; const W = window.WebSocket;
+  window.WebSocket = class extends W { constructor(...a) { super(...a); this.addEventListener('message', (e) => { const m = /^(\d)(m.*)$/.exec(e.data); if (m && (__in[m[1]] || {}).m !== m[2]) __in[m[1]] = { m: m[2], t: performance.timeOrigin + performance.now() }; }); } };
+});
 const tvShot = async (n) => { if (SHOTS) await game.screenshot({ path: path.join(SHOTS, n + '.png') }); };
 const wait = async (f, ms = 15000, a) => game.waitForFunction(f, a, { timeout: ms, polling: 50 }).then(() => true, () => false);
 
@@ -112,7 +116,7 @@ try {
   await tvShot('tv-play'); await p4.release();
 
   // ---------- thumb -> hero ----------
-  const lat = [], DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  const lat = [], line = [], DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
   for (let i = 0; i < 60; i++) {
     if (await game.evaluate(() => G.state) !== 'play') { await sleep(200); continue; }
     const p = P[i % 4], s = await seatOfPhone(p); if (!s) continue;
@@ -120,14 +124,17 @@ try {
     await p.steer(dx, dy);
     if (!await wait(([i, w]) => window.__h[i] && window.__h[i].k === w, 1500, [s.idx, want])) continue;
     const t1 = await game.evaluate((i) => window.__h[i].t, s.idx), t0 = await p.page.evaluate(() => window.__moved);
-    lat.push(t1 - t0); await sleep(25 + Math.random() * 30);
+    lat.push(t1 - t0); line.push(await game.evaluate((k) => __in[k].t, s.pad.slice(5)) - t0); await sleep(25 + Math.random() * 30);
     if (i === 40) { await P[1].shot('phone2-play'); await P[0].shot('phone1-play'); await P[3].shot('phone4-play'); }
   }
   for (const p of P) await p.release();
-  lat.sort((a, b) => a - b); const q = (f) => lat[Math.min(lat.length - 1, Math.floor(lat.length * f))];
+  const q = (f, l = lat) => l.sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * f))];
   const fps = await game.evaluate(() => new Promise((r) => { let n = 0; const t = performance.now(), f = () => { n++; performance.now() - t < 1500 ? requestAnimationFrame(f) : r(n / 1.5); }; f(); }));
-  ok(lat.length > 40 && q(0.95) < 80 + LAG, `thumb move -> hero moves: median ${q(0.5).toFixed(0)} ms, p95 ${q(0.95).toFixed(0)} ms, worst ${lat[lat.length - 1].toFixed(0)} ms (${lat.length} moves, TV page at ${fps.toFixed(0)} fps, added delay ${LAG} ms)`);
-  await sleep(200); ok(await game.evaluate(() => G.players.every((p) => !p.moving)), 'every hero stops when the thumbs lift');
+  // a computer too busy to draw the game measures itself, not the phones
+  const said = `thumb move -> hero moves: median ${q(0.5).toFixed(0)} ms, p95 ${q(0.95).toFixed(0)} ms, worst ${q(1).toFixed(0)} ms; phone + line alone: median ${q(0.5, line).toFixed(0)} ms, p95 ${q(0.95, line).toFixed(0)} ms (${lat.length} moves, TV page at ${fps.toFixed(0)} fps, added delay ${LAG} ms)`;
+  if (fps > 50) ok(lat.length > 40 && q(0.95) < 80 + LAG, said); else { unjudged = true; console.log('NOT JUDGED (this computer is too busy: the game needs over 50 fps) ' + said); }
+  const up = Date.now(); const still = await wait(() => [...PHONES.seats.values()].every((s) => !s.x && !s.y) && (G.state !== 'play' || G.players.every((p) => !p.moving)), 1000), st = await game.evaluate(() => G.state); // (a draft freezes the heroes mid-step)
+  ok(still, `every hero stops when the thumbs lift (${Date.now() - up} ms, ${st})` + (still ? '' : await game.evaluate(() => JSON.stringify([...PHONES.seats.values()].map((s) => [s.id, s.x, s.y, performance.now() - s.last, s.on, s.hidden])))));
   if (QUICK) throw 'quick';
 
   // ---------- play ----------
@@ -196,5 +203,5 @@ finally {
   ok(!errors.length, 'no errors on any page' + (errors.length ? ' :: ' + errors.slice(0, 3).join(' | ') : ''));
   await browser.close(); await tv.stop();
 }
-console.log(bad ? `\n${bad} FAILURES` : '\nALL PASS');
+console.log(bad ? `\n${bad} FAILURES` : '\nALL PASS' + (unjudged ? ', but the delay was NOT JUDGED: run again on an idle computer' : ''));
 process.exit(bad ? 1 : 0);

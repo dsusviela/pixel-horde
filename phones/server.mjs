@@ -240,7 +240,7 @@ export async function start({ port = 8470, host = null, code = pickCode(), bind 
   await findAddress();
   return {
     server, code, key, seats, get port() { return PORT(); }, get addr() { return best; }, get list() { return list; },
-    get link() { return `http://${best}:${PORT()}/${code}`; }, get game() { return `http://localhost:${PORT()}/`; },
+    get link() { return `http://${best}:${PORT()}/${code}`; }, get game() { return `http://127.0.0.1:${PORT()}/`; /* not "localhost": Windows tries IPv6 first and loses seconds */ },
     get tv() { return !!tv; }, get everTv() { return everTv; }, get phones() { return [...seats.values()].filter((s) => s.ws).length; },
     stop() { clearInterval(beat); clearInterval(look); if (tv) tv.terminate(); for (const s of seats.values()) if (s.ws) s.ws.terminate(); server.closeAllConnections(); return new Promise((r) => server.close(r)); }
   };

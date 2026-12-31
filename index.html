@@ -1764,7 +1764,7 @@ function seamAt(tx,ty){
   for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)if(tileAt(tx+dx,ty+dy)===T_LAVA)return false;
   return true;
 }
-const chunkCanvases=new Map();
+const chunkCanvases=new Map();let chunkAhead=0;
 // ground palettes: the surface meadow, and the volcano interior the party
 // descends into after wave 1 (basalt dither, ember flecks, glowing cracks)
 const BIOME_PAL={
@@ -4185,14 +4185,19 @@ definePath('frost',{
 // or a ring (rings are boss tells) and never the Illusion rainbow.
 const STORM={lit:'#eef4ff',body:'#9dbcff',mid:'#4f7bff',deep:'#2438b0'};
 // a jagged bolt; re-jitters 14 times a second from `seed`
-function stBolt(g,x1,y1,x2,y2,seed,w,amp){
-  const dx=x2-x1,dy=y2-y1,d=Math.hypot(dx,dy)||1,n=Math.max(2,Math.min(12,Math.round(d/13))),s=(seed||0)+Math.floor(G.time*14)*7,nx=-dy/d,ny=dx/d;
+function stBolt(g,x1,y1,x2,y2,seed,w,amp){stBolts(g,[[x1,y1,x2,y2,seed]],w,amp);}
+// many bolts of one width in two strokes: a stroke is dear, a longer path is not
+function stBolts(g,list,w,amp){
   for(let pass=0;pass<2;pass++){
     g.strokeStyle=pass?STORM.lit:STORM.mid;g.lineWidth=pass?Math.max(1,w*0.4):w+1;
-    g.beginPath();g.moveTo(x1,y1);
-    for(let i=1;i<n;i++){const t=i/n,o=(h2(i,s,3)*2-1)*(amp||5);g.lineTo(x1+dx*t+nx*o,y1+dy*t+ny*o);}
-    g.lineTo(x2,y2);g.stroke();
+    g.beginPath();for(const b of list)stPath(g,b[0],b[1],b[2],b[3],b[4],amp);g.stroke();
   }
+}
+function stPath(g,x1,y1,x2,y2,seed,amp){
+  const dx=x2-x1,dy=y2-y1,d=Math.hypot(dx,dy)||1,n=Math.max(2,Math.min(12,Math.round(d/13))),s=(seed||0)+Math.floor(G.time*14)*7,nx=-dy/d,ny=dx/d;
+  g.moveTo(x1,y1);
+  for(let i=1;i<n;i++){const t=i/n,o=(h2(i,s,3)*2-1)*(amp||5);g.lineTo(x1+dx*t+nx*o,y1+dy*t+ny*o);}
+  g.lineTo(x2,y2);
 }
 function stFx(x1,y1,x2,y2,w){if(fxRoom())G.fx.push({kind:'stbolt',x:x1,y:y1,x1,y1,x2,y2,w,seed:(x2|0)&63,t:0.2,dur:0.2});}
 // every living foe within w px of a segment, once each
@@ -4335,7 +4340,7 @@ definePath('storm',{
         const a=W(f.x1,f.y1),b=W(f.x2,f.y2),dx=b[0]-a[0],dy=b[1]-a[1],n=Math.max(3,Math.round(Math.hypot(dx,dy)/18));
         g.globalAlpha=Math.min(1,k*2);
         stBolt(g,a[0],a[1],b[0],b[1],f.seed,1+3*k,f.w*0.5);
-        if(k>0.3)for(let i=0;i<=n;i++){const t=i/n,h=(14+22*h2(i,f.seed,1))*k,X=a[0]+dx*t,Y=a[1]+dy*t;stBolt(g,X,Y,X+(h2(i,f.seed,2)*2-1)*f.w,Y-h,f.seed+i*5,1,4);}
+        if(k>0.3){const L=[];for(let i=0;i<=n;i++){const t=i/n,h=(14+22*h2(i,f.seed,1))*k,X=a[0]+dx*t,Y=a[1]+dy*t;L.push([X,Y,X+(h2(i,f.seed,2)*2-1)*f.w,Y-h,f.seed+i*5]);}stBolts(g,L,1,4);}
         g.globalAlpha=1;},
       glow(f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],f.w*1.4,STORM.mid,0.4*k);}
     },
@@ -4346,8 +4351,9 @@ definePath('storm',{
     },
     stclap:{ // forks bursting out of the runner; no ring
       draw(g,f,x,y,k){const n=11,e=Math.min(1,(1-k)*3.2);g.globalAlpha=Math.min(1,k*2);
-        for(let i=0;i<n;i++){const a=i*TAU/n+f.seed+h2(i,f.seed,1)*0.4,r=f.r*e*(0.7+0.3*h2(i,f.seed,2)),r0=f.r*0.55*(1-k);
-          stBolt(g,x+Math.cos(a)*r0,y+Math.sin(a)*r0,x+Math.cos(a)*r,y+Math.sin(a)*r,f.seed+i*9,i&1?1:2,7);}
+        const L=[[],[]];for(let i=0;i<n;i++){const a=i*TAU/n+f.seed+h2(i,f.seed,1)*0.4,r=f.r*e*(0.7+0.3*h2(i,f.seed,2)),r0=f.r*0.55*(1-k);
+          L[i&1].push([x+Math.cos(a)*r0,y+Math.sin(a)*r0,x+Math.cos(a)*r,y+Math.sin(a)*r,f.seed+i*9]);}
+        stBolts(g,L[0],2,7);stBolts(g,L[1],1,7);
         g.globalAlpha=1;},
       glow(f,x,y,k){glow(x,y,f.r*0.9,STORM.mid,0.42*k);}
     },
@@ -14816,7 +14822,7 @@ let LIGHT_ON=Q.get('light')!=='0'&&!LITE,LIGHT_MAX=600,lightN=0;
 const LIGHT_GAIN=0.9,LIGHT_OP='screen';           // 'lighter' clips to white with 4 heroes + lava
 let lavaVisN=0;                                   // lava tiles drawn last frame (picks the glow stride)
 const glowCache=new Map();
-function glowSprite(col,r){ // r bucketed 4,6,8,12,16,24,32; 8 concentric arc fills, quadratic falloff; arc-only so headless/pixcanvas render it
+function glowSprite(col,r){ // r whole up to 16, then bucketed 24,32; 8 concentric arc fills, quadratic falloff; arc-only so headless/pixcanvas render it
   const k=col+'|'+r;let c=glowCache.get(k);if(c)return c;
   const px=Math.max(4,Math.round(r*2*LD));c=document.createElement('canvas');c.width=c.height=px;
   const g=c.getContext('2d'),rgb=hexRgb(col),N=8;
@@ -14824,7 +14830,28 @@ function glowSprite(col,r){ // r bucketed 4,6,8,12,16,24,32; 8 concentric arc fi
   glowCache.set(k,c);return c;}
 const GLOW_R=[4,6,8,12,16,24,32];const bucket=r=>GLOW_R.find(b=>b>=r)||32;
 function glow(x,y,r,col,a){ if(!LIGHT_ON||lightN>=LIGHT_MAX)return; if(x<-r||y<-r||x>lightC.width/LD+r||y>lightC.height/LD+r)return;
-  lightN++;const b=bucket(r);lctx.globalAlpha=Math.min(0.45,a);lctx.drawImage(glowSprite(col,b),x-r,y-r,r*2,r*2);}
+  lightN++;lctx.globalAlpha=Math.min(0.45,a);
+  // small ones (nearly all) are stamped 1:1 on whole light pixels: half the price of a scaled, shifted stamp
+  if(r<=16){r=Math.max(2,Math.round(r));x=Math.round(x-r)+r;y=Math.round(y-r)+r;lctx.drawImage(glowSprite(col,r),x-r,y-r,r*2,r*2);}
+  else lctx.drawImage(glowSprite(col,bucket(r)),x-r,y-r,r*2,r*2);
+  lightMark(x-r,y-r,x+r,y+r);}
+// The blend over the whole window was up to 40% of a frame's drawing (cost.mjs), mostly over
+// ground no light touches. So the layer remembers which LC-unit cells were lit, and only those are blended.
+const LC=32;let litW=0,litH=0,lit=new Uint8Array(0);
+function lightReset(vw,vh){litW=Math.ceil(vw/LC);litH=Math.ceil(vh/LC);if(lit.length<litW*litH)lit=new Uint8Array(litW*litH);lit.fill(0);}
+function lightMark(x0,y0,x1,y1){ // one unit of margin: the upscale blurs that far
+  const a=Math.max(0,Math.floor((x0-1)/LC)),b=Math.min(litW-1,Math.floor((x1+1)/LC)),d=Math.min(litH-1,Math.floor((y1+1)/LC));
+  for(let j=Math.max(0,Math.floor((y0-1)/LC));j<=d;j++)for(let i=a;i<=b;i++)lit[j*litW+i]=1;}
+function lightBlend(vw,vh){
+  for(let j=0;j<litH;j++)for(let i=0;i<litW;i++){
+    if(!lit[j*litW+i])continue;
+    let i1=i+1,j1=j+1;while(i1<litW&&lit[j*litW+i1])i1++;
+    grow:while(j1<litH){for(let k=i;k<i1;k++)if(!lit[j1*litW+k])break grow;j1++;}
+    for(let q=j;q<j1;q++)lit.fill(0,q*litW+i,q*litW+i1);
+    const x=i*LC,y=j*LC,w=Math.min(vw,i1*LC)-x,h=Math.min(vh,j1*LC)-y;
+    ctx.drawImage(lightC,x*LD,y*LD,w*LD,h*LD,x,y,w,h);
+  }
+}
 function glowLine(x1,y1,x2,y2,r,col,a){const d=Math.hypot(x2-x1,y2-y1),n=Math.max(1,Math.ceil(d/r));for(let i=0;i<=n;i++)glow(x1+(x2-x1)*i/n,y1+(y2-y1)*i/n,r,col,a);}
 // per-kind fx emitters, run at drawFx entry (kinds not listed — every boss telegraph — emit nothing)
 const FX_GLOW={
@@ -14856,12 +14883,14 @@ function stripes(g,x,y,w,h,col,phase){
   }
   g.restore();
 }
+const FX_ROUND={tel:1,scorch:1,boom:1,rburn:1,rot:1,sbloom:1,sring:1,mzone:1}; // drawn inside their own radius
 function drawFx(f,W2V,g){
   const pt=W2V(f.x||0,f.y||0),x=pt[0],y=pt[1];
   const k=clamp(f.t/(f.dur||0.3),0,1);
   const PF=PATH_FX[f.kind];
   if(LIGHT_ON&&g===ctx){const lg=FX_GLOW[f.kind]||(PF&&PF.glow);if(lg)lg(f,x,y,k,W2V);}
   if(PF){if(PF.draw)PF.draw(g,f,x,y,k,W2V);return;}
+  if(g===ctx&&FX_ROUND[f.kind]&&f.r&&(x<-f.r-40||y<-f.r-40||x>view.width/DEN+f.r+40||y>view.height/DEN+f.r+40))return; // wholly off the window
   switch(f.kind){
     case 'tel':{
       const rgb=hexRgb(f.col);
@@ -15500,7 +15529,7 @@ function render(){
   ctx.setTransform(DEN,0,0,DEN,0,0);ctx.imageSmoothingEnabled=false; // re-applied every frame: a resize resets context state
   if(LIGHT_ON){
     if(lightC.width!==vw*LD||lightC.height!==vh*LD){lightC.width=vw*LD;lightC.height=vh*LD;}
-    lctx.setTransform(LD,0,0,LD,0,0);lctx.imageSmoothingEnabled=true;lctx.clearRect(0,0,vw,vh);
+    lctx.setTransform(LD,0,0,LD,0,0);lctx.imageSmoothingEnabled=true;lctx.clearRect(0,0,vw,vh);lightReset(vw,vh);
   }
   lightN=0;
   if(PERF_HUD)perfS.calls={};
@@ -15518,8 +15547,14 @@ function render(){
   const vis=[]; // the chunks on screen this frame (their props are drawn after the crates)
   for(let cy=c0y;cy<=c1y;cy++)for(let cx=c0x;cx<=c1x;cx++){
     const cc=chunkCanvas(cx,cy);ctx.drawImage(cc,cx*CHPX-ox,cy*CHPX-oy,CHPX,CHPX);vis.push(cc);
-    if(LIGHT_ON&&cc.glow){lctx.globalAlpha=0.6+0.25*Math.sin(G.time*1.7+h2(cx,cy,3)*6);lctx.drawImage(cc.glow,cx*CHPX-ox,cy*CHPX-oy,CHPX,CHPX);lctx.globalAlpha=1;}
+    if(LIGHT_ON&&cc.glow){lctx.globalAlpha=0.6+0.25*Math.sin(G.time*1.7+h2(cx,cy,3)*6);lctx.drawImage(cc.glow,cx*CHPX-ox,cy*CHPX-oy,CHPX,CHPX);lctx.globalAlpha=1;lightMark(cx*CHPX-ox,cy*CHPX-oy,(cx+1)*CHPX-ox,(cy+1)*CHPX-oy);}
     if(G.state!=='title'&&G.state!=='modesel')ensureChunkEntities(cx,cy);
+  }
+  // Ground is baked a chunk at a time and a step over a line used to need a whole row at once, a
+  // hitch every few seconds of walking. Bake what lies just ahead of the window, one every few frames.
+  if(G.state==='play'&&G.terrain!=='pressure'&&(chunkAhead=(chunkAhead+1)%4)===0){
+    const m=110;ahead:for(let cy=Math.floor((oy-m)/CHPX);cy<=Math.floor((oy+vh+m)/CHPX);cy++)for(let cx=Math.floor((ox-m)/CHPX);cx<=Math.floor((ox+vw+m)/CHPX);cx++)
+      if(!chunkCanvases.has(cx+','+cy)){chunkCanvas(cx,cy);break ahead;}
   }
   // embers drift up through the volcano interior
   if(G.biome==='volcano'&&G.state==='play'&&G.particles.length<900&&Math.random()<0.6){
@@ -15823,14 +15858,14 @@ function render(){
           ctx.stroke();
         }
       }
-      for(let i=Math.max(1,tail+1);i<n;i++){
+      for(let i=Math.max(1,tail+1);i<n;i+=2){ // two samples (under 5 px) to a stroke
         const f=i/n; // 0 at the oldest sample, 1 at the bolt
         const a=f*f*[0.10,0.25,0.7][pass];
         if(a<0.02)continue;
         ctx.strokeStyle=pass===2?'rgba(255,255,255,'+a.toFixed(3)+')'
           :'rgba('+hexRgb(b.prism?prismCol(b.prism+i*0.7+G.time*11):(b.trailCol||b.col))+','+a.toFixed(3)+')';
-        const p0=W2V(w[(i-1)*2],w[(i-1)*2+1]),p1=W2V(w[i*2],w[i*2+1]);
-        ctx.beginPath();ctx.moveTo(p0[0],p0[1]);ctx.lineTo(p1[0],p1[1]);ctx.stroke();
+        const j=Math.min(n-1,i+1),p0=W2V(w[(i-1)*2],w[(i-1)*2+1]),p1=W2V(w[i*2],w[i*2+1]);
+        ctx.beginPath();ctx.moveTo(p0[0],p0[1]);ctx.lineTo(p1[0],p1[1]);if(j>i){const p2=W2V(w[j*2],w[j*2+1]);ctx.lineTo(p2[0],p2[1]);}ctx.stroke();
       }
     }
     ctx.lineWidth=1;
@@ -15949,7 +15984,7 @@ function render(){
   if(G.road)roadDrawOver(ctx,W2V,sx,sy,w,h);
   // light layer: every glow of this frame in one composite (under the fade,
   // so the cave blackout wins; before blit, so the HUD is untouched)
-  if(LIGHT_ON){ctx.globalCompositeOperation=LIGHT_OP;ctx.imageSmoothingEnabled=true;ctx.globalAlpha=LIGHT_GAIN;ctx.drawImage(lightC,0,0,vw,vh);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.imageSmoothingEnabled=false;}
+  if(LIGHT_ON){ctx.globalCompositeOperation=LIGHT_OP;ctx.imageSmoothingEnabled=true;ctx.globalAlpha=LIGHT_GAIN;lightBlend(vw,vh);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.imageSmoothingEnabled=false;}
   // the cave walk's blackout sits over the world, under the HUD
   if(G.fade>0){ctx.fillStyle='rgba(0,0,0,'+Math.min(1,G.fade).toFixed(3)+')';ctx.fillRect(0,0,vw,vh);}
   blit(sx,sy,w,h);

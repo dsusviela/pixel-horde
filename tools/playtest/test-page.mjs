@@ -33,9 +33,10 @@ const shot=n=>pg.screenshot({path:path.join(OUT,tag+'-'+n+'.png')});
 const tapEl=async l=>{const b=await l.boundingBox();if(!b)throw new Error('nothing to tap');await pg.touchscreen.tap(b.x+b.width/2,b.y+Math.min(b.height/2,40));};
 await pg.waitForTimeout(400);await shot('0-menu');
 await tapEl(fr.locator('.row .seg button').nth(+A.mates-1));
-const NAMES={second:'Second path',path:'Try a path',power:'Try a path',boss:'Boss fight',full:'Full run',duet:'Two-player',road:'The Road'};
-await tapEl(fr.locator('.card',{hasText:NAMES[A.scene]}));
-if(A.scene==='power')await tapEl(fr.locator('.seg button').nth(1));
+if(A.lang){await tapEl(fr.locator('.seg button',{hasText:A.lang.toUpperCase()}).first());await pg.waitForTimeout(200);await shot('0-menu');}
+const HOME=/Try something else|Probar otra cosa/;let again=0;
+{const c=fr.locator('.cards.menu .card').nth(await ev(id=>PT_SCENES.findIndex(s=>s.id===id),A.scene==='power'?'path':A.scene));await c.scrollIntoViewIfNeeded();await tapEl(c);}
+if(A.scene==='power'){await pg.waitForTimeout(150);await tapEl(fr.locator('.seg button').nth(1));}
 if(A.scene!=='full'&&A.scene!=='road'){
   await pg.waitForTimeout(200);await shot('1-pick');
   const ids=await ev(()=>SCHOOL_IDS.slice()),pi=A.path?ids.indexOf(A.path):+A.seed%ids.length;
@@ -57,7 +58,7 @@ while(Date.now()-t0<+A.seconds*1000){
     const c=fr.locator('.cards .card'),n=await c.count();if(n){await tapEl(c.nth((drafts*7+ +A.seed)%Math.min(n,3))).catch(()=>{});drafts++;}
     await pg.waitForTimeout(200);continue;
   }
-  if(s.scr==='end'){res=s.st;await shot('end');break;}
+  if(s.scr==='end'){res=s.st;if(!again)await shot('end');again++;if(Date.now()-t0>+A.seconds*900)break;if(down){await touch('touchEnd');down=false;}await tapEl(fr.locator('.btn.go'));await pg.waitForTimeout(400);continue;}
   if(s.st==='slot'){if(down){await touch('touchEnd');down=false;}if(!log.slot){await shot('slot');log.slot=1;}await pg.touchscreen.tap(W/2,H/2);await pg.waitForTimeout(300);continue;}
   if(A.scene==='duet'&&shots<8){const du=await ev(()=>{const f=G.fx.find(f=>/^du_/.test(f.kind)&&!/ready|flash/.test(f.kind)&&f.dur-f.t>(f.kind==='du_thread'?-1:0.5));return f?f.kind:'';});if(du&&!log[du+shots]&&!log[du]){log[du]=1;await shot('sing-'+du);}}
   // a plain human: run from the closest foe, otherwise wander; go to a fallen friend
@@ -83,8 +84,8 @@ for(let i=0;i<24&&!home;i++){
   const w=await ev(()=>PT.screen);
   if(w==='draft')await tapEl(fr.locator('.cards .card').first()).catch(()=>{});
   else if(w===null)await tapEl(fr.locator('#ptMenu')).catch(()=>{});
-  else{if(w==='pause'&&!seen){seen=true;await shot('pause');}await tapEl(fr.locator('.btn',{hasText:'Try something else'})).catch(()=>{});}
+  else{if(w==='pause'&&!seen){seen=true;await shot('pause');}await tapEl(fr.locator('.btn',{hasText:HOME})).catch(()=>{});}
   await pg.waitForTimeout(500);home=await ev(()=>PT.screen==='start'&&G.players.length===0);
 }
-console.log(JSON.stringify({tag,res,same:!!A.same,cpu:+A.cpu,drafts,moved,home,...f,pageErrors:errs,outside:reqs}));
+console.log(JSON.stringify({tag,res,ends:again,same:!!A.same,cpu:+A.cpu,drafts,moved,home,...f,pageErrors:errs,outside:reqs}));
 await br.close();srv.close();

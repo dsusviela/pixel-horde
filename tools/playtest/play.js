@@ -38,6 +38,9 @@ pollPads=function(){
 };
 
 // ---------- the window on the world ----------
+// World units across the short side: open ground, THE ROAD, a boss arena. Upright this is about as
+// close as it goes: narrower, and friends and the boss's own body start to fall off the sides.
+PT.zoom={tall:[165,180,215],wide:[175,185,215]};PT.lean=0.32;
 // The game's own camera stays TV-shaped (SIM_ASPECT): it owns the leash, the spawns and
 // the arenas. What the phone shows is a second camera that follows you, and that one is
 // put in place only while drawing.
@@ -45,7 +48,7 @@ function ptMode(){return isCampaign()&&(G.arena||G.camLock)?'arena':'open';}
 function ptViewTick(dt){
   const W=innerWidth,H=innerHeight,v=PT.view,arena=ptMode()==='arena';
   // world units across the short side of the screen
-  const road=G.road&&!arena?G.road.goal:null,want=arena?240:road?225:205;
+  const road=G.road&&!arena?G.road.goal:null,want=PT.zoom[W<H?'tall':'wide'][arena?2:road?1:0];
   PT.zoomK+=(want-PT.zoomK)*Math.min(1,PT.zoomK<100?1:dt*2.5);
   let s=Math.min(W,H)/PT.zoomK; // css px per world unit
   s=Math.min(s,3.4);
@@ -59,7 +62,7 @@ function ptViewTick(dt){
   }
   if(arena&&A){
     if(B){ // lean toward the boss, never so far that you leave your own screen
-      x+=clamp((B.x-x)*0.45,-v.w*0.27,v.w*0.27);y+=clamp((B.y-y)*0.45,-v.h*0.2,v.h*0.2);
+      x+=clamp((B.x-x)*0.5,-v.w*PT.lean,v.w*PT.lean);y+=clamp((B.y-y)*0.45,-v.h*0.2,v.h*0.2);
     }
     const mx=Math.max(0,A.w/2-v.w/2+24),my=Math.max(0,A.h/2-v.h/2+24);
     // the bars at the top cover part of an upright screen: let the view rise past the arena's edge
@@ -73,9 +76,10 @@ const ptRender0=render;
 render=function(){
   if(PT.screen==='start'||PT.screen==='path'||PT.screen==='boss'){if(PT.still++%40)return;} // a still picture behind the menu
   if((PT.screen==='pause'||PT.screen==='end')&&PT.still++%15)return;
-  const c=G.cam,all=G.particles,thin=PT.q>1&&all.length>220;G.cam=PT.view;
+  const c=G.cam,all=G.particles,thin=PT.q>0&&all.length>220;G.cam=PT.view;
   if(thin)G.particles=all.filter((p,i)=>i&1);
   const n=G.particles.length;
+  for(const t of G.texts)if(t.big&&!t.pt){t.pt=1;t.size=(t.size||7)*0.72;} // the closer camera blows the numbers up too
   try{ptRender0();}finally{G.cam=c;if(thin){for(let i=n;i<G.particles.length;i++)all.push(G.particles[i]);G.particles=all;}}
 };
 // foes walk in from outside BOTH cameras, or a tall phone would see them appear
@@ -94,19 +98,19 @@ if(typeof roadSpawnPt!=='undefined'){
   };
 }
 // The game's rule is that spells only reach what is on the screen (0.55 of the TV frame's
-// height). A phone held upright is narrower than that, so in the open the same rule reads its window
+// height). A phone held upright is narrower than that, so in the open the reach is cut to about what it shows
 const ptNearest0=nearestEnemy;
-nearestEnemy=function(x,y,maxR){return ptNearest0(x,y,G.aimScale&&!G.arena?Math.min(maxR,0.62*Math.min(PT.view.w,PT.view.h)/G.aimScale):maxR);};
+nearestEnemy=function(x,y,maxR){return ptNearest0(x,y,G.aimScale&&!G.arena?Math.min(maxR,118/G.aimScale):maxR);};
 // screen buffer: css px times PT.res, lowered by the frame governor
 PT.res=Math.min(window.devicePixelRatio||1,2);
 resize=function(){
   screenC.width=Math.max(1,Math.floor(innerWidth*PT.res));screenC.height=Math.max(1,Math.floor(innerHeight*PT.res));PT.still=0;
 };
 addEventListener('resize',()=>resize());addEventListener('orientationchange',()=>setTimeout(()=>resize(),250));resize();
-// If the picture cannot keep up, drop quality in steps, the dearest thing first (measured: the
-// light layer is up to half the drawing). A phone that caps ALL pages at 30 (low power mode)
+// If the picture cannot keep up, drop quality in steps: first the halos of the smallest sparks
+// (they are stamped last), then the light layer, a quarter to a third of the drawing (cost.mjs). A phone that caps ALL pages at 30 (low power mode)
 // shows the same gap on the idle menu, and then there is nothing to win.
-const PT_STEPS=[()=>{LIGHT_ON=false;},()=>{PT.res=Math.min(PT.res,1.5);resize();},()=>{PT.res=1;DEN=1;autoDropped=true;chunkCanvases.clear();resize();}];
+const PT_STEPS=[()=>{LIGHT_MAX=160;},()=>{LIGHT_ON=false;},()=>{PT.res=Math.min(PT.res,1.5);resize();},()=>{PT.res=1;DEN=1;autoDropped=true;chunkCanvases.clear();resize();}];
 let ptHot=0,ptPrev=0;
 function ptGovern(){
   const now=performance.now(),gap=now-ptPrev;ptPrev=now;
@@ -674,6 +678,7 @@ const PT_UI={
       box.appendChild(ptTap(ptEl('button','btn',ptL('Give everyone 3 level-ups now','Dar 3 mejoras a todos ahora')),()=>{grantLevels(3);ptShow(null);}));
       box.appendChild(ptEl('p','small',ptL('Test shortcut, not in the real game.','Atajo de prueba, no existe en el juego.')));
     }
+    box.appendChild(ptEl('p','small',ptL('Speed on this device: ','Velocidad en este aparato: ')+Math.round(1000/PT.gapMs)+ptL(' pictures a second',' imágenes por segundo')+' · '+(PT.q?ptL('picture simplified, step ','imagen simplificada, paso ')+PT.q+'/'+PT_STEPS.length:ptL('full picture','imagen completa'))));
     if(PT.err)box.appendChild(ptEl('p','small',ptL('Something broke: ','Algo falló: ')+PT.err));
   },
   end(box){

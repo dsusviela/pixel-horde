@@ -1,0 +1,4 @@
+# The Windows launcher needs Windows line endings, also in a downloaded ZIP;
+# the Mac/Linux one must never get them. Nothing else is listed on purpose.
+play-tv.bat text eol=crlf
+play-tv.command text eol=lf

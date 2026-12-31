@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pixel Horde</title>
+<!-- viewport-fit=cover: draw under the notch, then keep clear of it with safe-area insets -->
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0710">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="phone.css">
+</head>
+<body>
+<canvas id="stone"></canvas>
+<div id="glow"></div>
+<div id="who"><canvas id="hero" width="1" height="1"></canvas><b id="num"></b></div>
+<div id="hint"></div>
+<div id="ring"></div><div id="knob"></div>
+<main id="view" data-ui></main>
+<button id="more" data-ui aria-label="menu"><i></i><i></i><i></i></button>
+<section id="sheet" data-ui hidden></section>
+<section id="veil" data-ui hidden></section>
+<script src="awake.js"></script>
+<script src="phone.js"></script>
+</body>
+</html>

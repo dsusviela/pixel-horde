@@ -1541,6 +1541,8 @@ function pollPads(){
   out.push(keyboardPad());
   // online guests appear as one virtual pad each (net.js; inert when NET is off)
   if(typeof NET!=='undefined'&&NET.virtualPads)for(const vp of NET.virtualPads())out.push(vp);
+  // phones too (phones/tv.js, only there when play-tv.mjs serves the page)
+  if(typeof PHONES!=='undefined')for(const vp of PHONES.virtualPads())out.push(vp);
   reloadChord(out);
   return out;
 }
@@ -9953,7 +9955,7 @@ function update(dt){
   }
 
   rebuildGrid();
-  const alive=G.players.filter(p=>!p.dead);
+  const alive=G.players.filter(p=>!p.dead&&!p.away); // away: warded while its phone is gone (phones/tv.js)
 
   // ---- players ----
   for(const p of G.players){
@@ -10036,7 +10038,7 @@ function update(dt){
     if(!dp.dead)continue;
     let helper=null;
     for(const p of G.players){
-      if(p.dead)continue;
+      if(p.dead||p.away)continue;
       if(dist2(p.x,p.y,dp.x,dp.y)<20*20){helper=p;break;}
     }
     if(helper){
@@ -10659,7 +10661,7 @@ function updateCamera(dt){
     return;
   }
   // corpses must not hold the camera hostage — track the living, fall back to everyone
-  let targets=G.players.filter(p=>!p.dead);
+  let targets=G.players.filter(p=>!p.dead&&!p.away);
   if(!targets.length)targets=G.players;
   if(!targets.length)return;
   let minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;
@@ -12226,6 +12228,7 @@ function renderLevelup(vw,vh){
         if(o.kind==='new'){name=(wd.ult?'ULTIMATE: ':'NEW: ')+wd.name;desc=wd.desc;}
         else{name=wd.name+' LV'+(p.weapons[o.id].lv+1);desc='upgrade!';}
       }
+      o.card={name,desc,col}; // phones show the same words (phones/tv.js)
       ctx.fillStyle=selected?'rgba(255,233,74,0.14)':'rgba(255,255,255,0.05)';
       ctx.fillRect(x,y,cardW,rowH-8*k);
       // evolutions and ultimates glint gold even when the cursor is elsewhere
@@ -12376,7 +12379,7 @@ function renderPadRoster(vw,vh){
     let label;
     if(p.index===KB_INDEX)label='KEYBOARD';
     else{
-      realPads++;label='PAD '+(p.index+1);
+      realPads++;label=p.label||'PAD '+(p.index+1);
       if(p.mapping!=='standard'){label+=' !';anyNonStd=true;}
     }
     const pl=G.players.find(q=>q.padIndex===p.index);

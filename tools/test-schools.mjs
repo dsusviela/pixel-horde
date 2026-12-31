@@ -2,14 +2,24 @@
 // One directed bot per school plays CLASSIC for three simulated minutes,
 // always drafting into its school; invariants are checked at every draft.
 // Then targeted checks for each passive/status mechanic via the vm handle.
+//
+// Driven by the game's own path list: a new definePath() block is covered as
+// soon as it is `ready`. While you build one:  node tools/test-schools.mjs frost
+// tests just that path, ready or not.
 import {boot} from './headless.mjs';
 
 let fail=0;
 const OG=['spread','orbit','tesla','flame','rocket'];
 const say=(ok,msg)=>{console.log((ok?'PASS ':'FAIL ')+msg);if(!ok)fail=1;};
 
-for(const school of ['destro','illusion','necro']){
-  const g=boot(11);
+const ONLY=process.argv.slice(2);
+const PATHS=ONLY.length?ONLY:[...boot(1).ev('SCHOOL_IDS')];
+// boot with the paths under test open even if their block is not `ready` yet
+const bootP=seed=>{const g=boot(seed);for(const id of PATHS){if(!g.ev('SCHOOLS')[id])throw new Error('no such path '+id);g.ev('SCHOOLS')[id].ready=1;}g.ev('refreshPaths')();return g;};
+const solo=(seed,mode='classic',n=1)=>{const g=bootP(seed);for(let i=0;i<n;i++)g.addPad();g.G.state='title';for(let i=0;i<n;i++)g.ev('joinPlayer')(i,0);g.ev('startRun')(mode);return g;};
+
+for(const school of PATHS){
+  const g=bootP(11);
   g.addPad();g.G.state='title';g.ev('joinPlayer')(0,0);g.ev('startRun')('classic');
   const dt=1/60;
   let sawSchoolDraft=false,badOffer=null,gotFirstActive=false;
@@ -72,6 +82,90 @@ for(const school of ['destro','illusion','necro']){
   const after=seen(30);
   say(!before.has(ult),school+': ultimate locked before first boss kill');
   say(after.has(ult),school+': ultimate offered after first boss kill');
+}
+
+// ---- the drafts: nine tabs, a second path after the first boss, forks ----
+{
+  const press=(g,b,pad=0)=>{g.press(pad,b);g.step(1/60);g.release(pad,b);g.step(1/60);};
+  const arm=g=>{for(let i=0;i<40;i++)g.step(1/60);};
+  const ids=[...bootP(1).ev('SCHOOL_IDS')],n=ids.length;
+  // pad: the row holds every ready path, wraps both ways, takes what is lit
+  {
+    const g=solo(3),G=g.G;G.freeLevels=0;g.ev('startLevelup')(true);
+    const pk=G.levelupPicks[0];
+    say(pk.offers.length===n&&pk.offers.every((o,i)=>o.kind==='school'&&o.id===ids[i]),'path row: all '+n+' ready paths, in order');
+    pk.sel=0;press(g,14);const left=pk.sel;press(g,15);const back=pk.sel;
+    for(let i=0;i<n;i++)press(g,15);
+    say(left===n-1&&back===0&&pk.sel===0,'path row: wraps left and right');
+    g.render();pk.sel=n-1;arm(g);press(g,0);
+    say(G.players[0].school===ids[n-1]&&pk.chain===1&&pk.offers.every(o=>o.kind==='new'&&g.ev('WEAPONS')[o.id].school===ids[n-1]),'path row: confirm takes the lit path, then its starters');
+    g.render();
+  }
+  // a pad that died gets a path and a spell, and four of them get different paths
+  {
+    const g=solo(4,'classic',4),G=g.G;G.freeLevels=0;g.ev('startLevelup')(true);
+    g.pads.length=0;
+    for(let i=0;i<60*20&&G.state==='levelup';i++)g.step(1/60);
+    const S=G.players.map(p=>p.school);
+    say(G.state==='play'&&S.every(Boolean)&&G.players.every(p=>Object.keys(p.weapons).length===2),'lost pads: auto-pick took a path and a spell ('+S+')');
+    say(new Set(S).size===Math.min(4,n),'lost pads: everyone lands on a different path');
+  }
+  // second path, every mode: kill the first boss with one player down
+  for(const mode of ['classic','endless','rush']){
+    const g=solo(5,mode,2),G=g.G;G.freeLevels=0;G.pickups.length=0;
+    const [a,b]=G.players;a.school=ids[0];b.school=ids[1%n];
+    if(mode==='endless')g.ev('spawnBoss')();else{G.waveState='boss';g.ev('spawnClassicBoss')(0);}
+    b.dead=true;b.hp=0;
+    const e=G.boss||G.enemies.find(q=>q.boss);e.vulnMul=1;
+    g.ev('damageEnemy')(e,1e12,a);
+    for(let i=0;i<30&&G.state!=='levelup';i++)g.step(1/60);
+    const rows=G.levelupPicks||[];
+    say(G.path2&&rows.length===2&&rows.every(pk=>pk.offers.length===n-1&&pk.offers.every(o=>o.kind==='school'&&o.id!==pk.p.school)),
+      mode+': first boss down, both players (one of them fallen) are offered a second path, never their own');
+    g.render();
+    for(const pk of rows)g.ev('takeOffer')(pk,false);
+    say(rows.every(pk=>pk.chain===1&&pk.offers.every(o=>g.ev('WEAPONS')[o.id].school===pk.p.school2)),mode+': then a starter of the second path');
+    for(const pk of rows)g.ev('takeOffer')(pk,false);
+    say(rows.every(pk=>pk.done&&pk.p.school2&&pk.p.school2!==pk.p.school),mode+': both paths held ('+G.players.map(p=>p.school+'+'+p.school2)+')');
+    // someone who joins now gets two path drafts in a row
+    g.ev('finishLevelup')();g.addPad();const late=g.ev('joinPlayer')(2,0);
+    say(g.ev('buildOffers')(late).every(o=>o.kind==='school'),mode+': a late joiner starts with a path');
+    late.school=ids[0];
+    say(g.ev('buildOffers')(late).every(o=>o.kind==='school'&&o.id!==ids[0]),mode+': ...and gets the second one next');
+  }
+  // a skip start owes the second path the skipped boss would have opened
+  {
+    const g=bootP(6);g.addPad();g.G.state='title';g.ev('joinPlayer')(0,0);g.G.rushStart=6;g.ev('startRun')('rush');
+    const G=g.G,p=G.players[0];
+    for(let i=0;i<60*30&&!(p.school2&&G.freeLevels===0&&G.state==='play');i++){
+      if(G.state==='levelup'){for(const pk of G.levelupPicks){let k=0;while(!pk.done&&k++<4)g.ev('takeOffer')(pk,false);}g.ev('finishLevelup')();continue;}
+      g.step(1/60);
+    }
+    say(p.school&&p.school2,'rush skip start: arrives with two paths ('+p.school+'+'+p.school2+')');
+  }
+  // lock and fork, over every pair
+  {
+    const g=solo(7),G=g.G,p=G.players[0];let bad=null,forks=0,evs=0,both=0,seen=0;
+    G.bossKills=1;G.path2=true;
+    const W=g.ev('WEAPONS'),P=g.ev('PASSIVES');
+    for(const A of ids)for(const B of ids){
+      if(A===B)continue;
+      p.school=A;p.school2=B;p.weapons={blaster:{lv:1,t:0,ang:0}};p.pas={};
+      for(let i=0;i<70;i++){
+        const of=g.ev('buildOffers')(p);
+        if(of.length!==3)bad=A+'+'+B+' dealt '+of.length;
+        const own=of.map(o=>o.id&&(o.kind==='pas'?P[o.id]:W[o.id]).school).filter(Boolean);
+        if(own.some(q=>q!==A&&q!==B))bad=A+'+'+B+' saw '+own;
+        const ev=of.filter(o=>o.kind==='evo');
+        if(ev.length){evs++;if(of.some(o=>o.kind==='evob'&&o.id===ev[0].id))forks++;}
+        else if(i<20){seen++;if(own.indexOf(A)>=0&&own.indexOf(B)>=0)both++;}
+        g.ev('applyOffer')(p,of[(i*7)%3]);
+      }
+    }
+    say(!bad,'lock: every pair only ever sees its own two paths'+(bad?' ('+bad+')':''));
+    say(evs>0&&forks===evs,'fork: every evolution shows both forms side by side ('+evs+')');
+    say(both===seen,'board: both paths on it while both have cards ('+both+'/'+seen+')');
+  }
 }
 
 // ---- boss rush: schools are in there too ----
@@ -193,29 +287,133 @@ for(const school of ['destro','illusion','necro']){
       ' (dmg '+(echo===null?'none':echo.toFixed(2))+')');
   }
 }
-// ---- every spell fires, ticks and draws (ultimates included) ----
-{
-  const ALL=['blaster','lavaray','meteor','cflame','evocation','arcmissile','eblast',
-    'shocking','mirage','assassin','shadowb','decay','plague','inflict','souls'];
-  for(const id of ALL){
-    const g=boot(5);
-    g.addPad();g.G.state='title';g.ev('joinPlayer')(0,0);g.ev('startRun')('classic');
-    const G=g.G,me=G.players[0];
-    me.weapons={};me.weapons[id]={lv:4,t:0,ang:0};
+// ---- every spell of every path: fires, hits, draws — plain, both forms, mirrored ----
+const T=boot(1),W0=T.ev('WEAPONS'),S0=T.ev('SCHOOLS'),P0=T.ev('PASSIVES'),ES=T.ev('ES');
+const spellsOf=id=>[...S0[id].actives,S0[id].ult];
+// what the renderer (and a guest across the net) reads must be plain data
+function plainFx(G){
+  for(const f of G.fx)for(const k in f)if(k[0]!=='_'&&typeof f[k]==='function')return f.kind+'.'+k;
+  for(const p of G.players)for(const k in p)if(typeof p[k]==='function')return 'player.'+k;
+  for(const e of G.enemies)for(const k in e)if(k!=='spr'&&typeof e[k]==='function')return 'enemy.'+k;
+  return null;
+}
+// immortal ring of dummies: damage dealt in `sec` seconds by one spell
+function output(id,w,pas,sec=12,seed=21){
+  const g=solo(seed),G=g.G,me=G.players[0];
+  me.weapons={[id]:Object.assign({t:0,ang:0},w)};me.pas=pas||{};me.school=W0[id].school||PATHS[0];
+  const ds=[];for(let i=0;i<8;i++){const e=g.ev('spawnEnemy')('chaser',me.x+Math.cos(i*0.785)*40,me.y+Math.sin(i*0.785)*40);e.hp=e.maxhp=1e8;e.sp=0;e.dmg=0;ds.push(e);}
+  const at=ds.map(e=>[e.x,e.y]);let minHp=1e9,maxPlants=0;
+  for(let i=0;i<60*sec;i++){
+    G.xp=0;G.spawnT=9;G.enemies=G.enemies.filter(e=>ds.indexOf(e)>=0);ds.forEach((e,j)=>{e.x=at[j][0];e.y=at[j][1];});
+    me.hp=me.maxhp;me.invuln=1;me.weapons[id].lv=w.lv; // paid health shows as hp below max right after the step
+    g.step(1/60);minHp=Math.min(minHp,me.hp);
+    maxPlants=Math.max(maxPlants,G.fx.filter(f=>f.plant).length);
+  }
+  return {dealt:ds.reduce((s,e)=>s+1e8-e.hp,0),minHp,maxPlants};
+}
+for(const [path,ids] of [[null,['blaster']],...PATHS.map(id=>[id,spellsOf(id)])])for(const id of ids){
+  const forms=[['lv4',{lv:4}]];
+  if(!W0[id].ult){forms.push(['A',{lv:6,evo:true}],['B',{lv:6,evo:2}]);}
+  const out=[];let err=null;
+  for(const [name,w] of forms){
+    const g=solo(5),G=g.G,me=G.players[0];
+    if(path)me.school=path;
+    me.weapons={};me.weapons[id]=Object.assign({t:0,ang:0},w);
     for(let i=0;i<5;i++)g.ev('spawnEnemy')('chaser',me.x+30+i*14,me.y+(i-2)*12);
     g.ev('rebuildGrid')();
-    const hp0=G.enemies.reduce((s,e)=>s+e.hp,0);
+    const hp0=G.enemies.reduce((s,e)=>s+e.hp,0);let hurt=false;
     try{
       for(let i=0;i<60*6;i++){ // six seconds: DoTs, hazards and echoes get to land
         for(const p of G.players){p.hp=p.maxhp;p.invuln=1;}
         if(G.state==='levelup'){for(const pk of G.levelupPicks)if(!pk.done)g.ev('takeOffer')(pk,true);g.ev('finishLevelup')();continue;}
+        if(G.time%2<1/60&&g.pads[0])g.pads[0].axes[0]=G.time%4<2?0.6:-0.6; // a little walking, for spells that feed on it
         g.step(1/60);
-        if(i%7===0)g.render();
+        if(i%7===0){g.render();const f=plainFx(G);if(f)err='not plain data: '+f;}
       }
-      const hurt=G.enemies.reduce((s,e)=>s+e.hp,0)<hp0||G.kills>0;
-      say(hurt,id+': fired, ticked and drew ('+G.kills+' kills)');
-    }catch(err){say(false,id+' THREW: '+err.message);}
+      hurt=G.enemies.reduce((s,e)=>s+e.hp,0)<hp0||G.kills>0;
+    }catch(e){err=name+' THREW: '+e.message;}
+    out.push(name+':'+(hurt?G.kills+' kills':'NOTHING'));if(!hurt&&!err)err=name+' never hurt anything';
   }
+  say(!err,id+': fired, hit and drew ('+out.join(', ')+')'+(err?' — '+err:''));
+  if(!W0[id].ult)say(!!(W0[id].alt&&W0[id].alt.name),id+': its evolution is a fork of two');
+  // MIRROR FRIEND at full rank adds 64% + 32% of the UN-evolved spell, however
+  // far the owner evolved it; it only keeps the owner's cadence, which is `rate`
+  // faster once evolved (25% slack: a mirror stands 13px off and may aim better)
+  const rate=W0[id].ult?1:1/(0.8*Math.pow(id==='blaster'?0.9:W0[id].sp.r,2));
+  const base={lv:W0[id].max},w=W0[id].ult?base:{lv:W0[id].max,evo:true};
+  const solo1=output(id,w,{}),plain=output(id,base,{}),mir=output(id,w,{mirror:4});
+  say(mir.dealt<=(solo1.dealt+0.96*plain.dealt*rate)*1.25&&mir.minHp>=solo1.minHp-1&&mir.maxPlants<=solo1.maxPlants,
+    id+': mirrors bounded (x'+(mir.dealt/Math.max(1,solo1.dealt)).toFixed(2)+', no extra price or plants)');
+}
+
+// ---- every passive changes something ----
+// The same ten seeded seconds — the path's three starters, an ally beside you,
+// foes that bite — with and without the passive at full rank.
+for(const path of PATHS)for(const pid of S0[path].passives){
+  const trace=rank=>{
+    const g=solo(31,'classic',2),G=g.G,[me,ally]=G.players;
+    me.school=path;me.weapons={};for(const id of S0[path].first)me.weapons[id]={lv:4,t:0,ang:0};
+    if(rank)me.pas[pid]=rank;
+    G.level=6;ally.weapons={blaster:{lv:4,t:0,ang:0}};
+    const out=[];
+    for(let i=0;i<600;i++){
+      G.xp=0;me.invuln=ally.invuln=0;if(me.hp<30)me.hp=60;if(ally.hp<30)ally.hp=60;
+      if(i%60===0)for(let k=0;k<6;k++)g.ev('spawnEnemy')('chaser',me.x+Math.cos(k+i)*50,me.y+Math.sin(k+i)*50);
+      ally.x=me.x+20;ally.y=me.y;g.pads[0].axes[0]=i%120<60?0.8:-0.8;
+      g.step(1/60);
+      if(i%60===59)out.push(G.kills,Math.round(me.hp),Math.round(ally.hp),Math.round(me.shield),Math.round(me.dmgTotal+ally.dmgTotal));
+    }
+    return out.join();
+  };
+  let ok=false,why='';
+  try{ok=trace(0)!==trace(P0[pid].ranks);}catch(e){why=' THREW: '+e.message;}
+  say(ok&&P0[pid].desc.length===P0[pid].ranks,pid+' ('+path+'): the passive does something, one line per rank'+why);
+}
+
+// ---- path kit: the house rules ----
+{
+  const g=solo(8,'classic',2),G=g.G,[a,b]=G.players,ev=g.ev;
+  const boss=ev('spawnEnemy')('chaser',200,0);boss.boss=true;boss.slow=1;
+  ev('freezeFoe')(boss,3);ev('knockFoe')(boss,0,50);
+  say(!(boss.iceT>0)&&boss.slow===1&&!(boss._kT>0)&&boss.chillT>0,'kit: a boss is marked cold, never frozen, slowed or shoved');
+  boss.boss=false;boss.dead=true;
+  const e=ev('spawnEnemy')('chaser',220,0);e.hp=e.maxhp=1e6;
+  say(ev('freezeFoe')(e,1)&&e.iceT===1,'kit: a foe freezes');
+  e.iceT=0;say(!ev('freezeFoe')(e,1)&&e.slow<1,'kit: ...and cannot be frozen again straight after thawing, only chilled');
+  const cast=ev('spawnEnemy')('chaser',240,0);cast.sm={st:'cast'};
+  say(!ev('freezeFoe')(cast,1),'kit: nothing freezes mid-attack (its telegraph is already down)');cast.sm=null;
+  a.hp=a.maxhp;let paid=0;for(let i=0;i<100;i++)paid+=ev('payHealth')(a,0.1);
+  say(a.hp>=a.maxhp*0.15-0.01&&!a.dead&&ev('payHealth')(a,0.1)===0,'kit: paying health stops at 15% ('+a.hp.toFixed(1)+' hp) and never kills');
+  ev('giveShield')(a,20,5);ev('giveShield')(a,15,5);
+  say(a.shield===20,'kit: two shields are the bigger one, not the sum');
+  a.invuln=0;a.hurtCd=0;const h0=a.hp;ev('hurtPlayer')(a,12);
+  say(a.hp===h0&&a.shield===8,'kit: a shield takes the hit first');
+  a.hurtCd=0;a.hp=a.maxhp;ev('bossHit')(a,0.1);
+  say(a.shield===0&&a.hp<a.maxhp&&a.hp>a.maxhp*0.88,'kit: ...boss mechanics too, and the rest goes through');
+  a.hp=1;let healed=0;for(let i=0;i<50;i++)healed+=ev('healPlayer')(a,5);
+  say(healed<=6+0.02*a.maxhp+0.01,'kit: path healing is capped per player per second ('+healed.toFixed(1)+')');
+  for(let i=0;i<9;i++)ev('plant')(a,{kind:'zz',x:i,y:0,r:5,t:9},3);
+  say(G.fx.filter(f=>f.kind==='zz'&&f.t>0.3).length===3,'kit: planted objects keep to their cap, oldest withers');G.fx.length=0;
+  // no chains: 30 chilled one-hp foes in a heap, SHATTER may only fire once per killing blow
+  if(PATHS.indexOf('frost')>=0){
+    a.school='frost';b.school='frost';a.pas.shatter=b.pas.shatter=3;
+    const heap=[];for(let i=0;i<30;i++){const q=ev('spawnEnemy')('chaser',400+i%6*4,400+i%5*4);q.hp=q.maxhp=1e5;q.chillT=9;heap.push(q);}
+    heap[0].hp=heap[1].hp=1;ev('rebuildGrid')();
+    ev('damageEnemy')(heap[0],2,a);
+    const per=ev('PASSIVES').shatter.vals[2]*(9+1.3*G.level);
+    say(heap[0].dead&&heap[1].dead&&Math.abs(1e5-heap[5].hp-per)<0.01,'shatter: one burst per corpse, not one per frost mage, and no chain ('+(1e5-heap[5].hp).toFixed(1)+')');
+  }
+}
+
+// ---- Spanish: every string a path can put on screen ----
+{
+  const miss=[];const need=(s,w)=>{if(s&&!(s in ES))miss.push(w+': '+s);};
+  for(const id of PATHS){
+    const s=S0[id];need(s.name,id);need(s.short,id);need(s.desc,id);need(s.how,id);need(s.tag,id);
+    for(const w of spellsOf(id)){const d=W0[w];for(const t of [d.name,d.desc,d.evoName,d.evoDesc,d.alt&&d.alt.name,d.alt&&d.alt.desc])need(t,w);}
+    for(const q of s.passives){need(P0[q].name,q);P0[q].desc.forEach(t=>need(t,q));}
+  }
+  say(!miss.length,'spanish: '+(miss.length?miss.length+' strings missing, first: '+miss.slice(0,3).join(' | '):'every path, spell, evolution and passive'));
 }
 console.log(fail?'\nSCHOOLS: FAIL':'\nSCHOOLS: ALL PASS');
 process.exit(fail);

@@ -176,7 +176,6 @@ const playerSpritesBlood=heroSet('blood');
 const playerSpritesGrove=heroSet('grove');
 const playerSpritesDawn=heroSet('dawn');
 const HERO_SCHOOL={destro:playerSpritesDestro,illusion:playerSpritesIllusion,necro:playerSpritesNecro,frost:playerSpritesFrost,storm:playerSpritesStorm,stone:playerSpritesStone,blood:playerSpritesBlood,grove:playerSpritesGrove,dawn:playerSpritesDawn};
-const HERO_GLOW={destro:['#ff9040',0.12],illusion:['#c9a4ff',0.12],necro:['#9fe84a',0.1],frost:['#a8f0ff',0.12],storm:['#4f7bff',0.14],stone:['#c49a6c',0.12],blood:['#d6246e',0.12],grove:['#2fd39a',0.1],dawn:['#fff0b0',0.1]}; // light under the feet per path: [colour, alpha]
 const heroFrame=p=>{const S=((p.school&&HERO_SCHOOL[p.school])||playerSprites)[p.col],fx=p.faceX||0,fy=p.faceY===undefined?1:p.faceY;if(p.moving)return sheetFrame(S,fx,fy,(p.anim||0)*4);const d=Math.abs(fx)>Math.abs(fy)?(fx<0?2:3):(fy<0?1:0);return S.idle[d][Math.floor(G.time*3+(p.idx||0))&3];}; // walk while moving (facing = last movement), idle at 3 fps when standing
 const corpseSprite=makeSprite(["........................","........................","........................","........................","........................","........................",".....KKKKK..............","...KKPPPPPKK............","..KPPPPPPPPPKKKKKKKKK...",".KPPPOOOOOOPPPPPPPPPPPK.",".KPPOOWWWWWOOPPPGGPPPSSK",".KPPOOWKKWKKWOPPGGPPPSSK",".KPPOOWWWWWWWOPPPPPSSSSK",".KPPPOOOOOOOOPPPSPPSKSSK","..KPPPPPPPPPPSSSSSSSKKKK","...KKKKKKKKKKKKKKKKKK...","........................","........................","........................","........................","........................","........................","........................","........................"],{"P":"#6a7078","S":"#484d54","W":"#b8bec6","K":"#20242a","G":"#8a8046","O":"#15171c","H":"#d8dee8"},2); // 24x24 den 2, fallen on its side, centred at (x,y)
 const ACCENT_DESTRO=makeSprite(["........................","........................","........................","...........H............","..........MLML..........",".........M....L.........","........M......L........",".......M........L.......","......M.................","......L.................","......M.................","......L.................",".......L................","........D...............",".........DDDDDD.........","........................","........................","........................","...HM..............MH...","...MD..............DM...","...D................D...","......D...D...D...D.....","....DKDDKDDDKDDKDDKDD...","......KK.........KK....."],MAT.ember,2); // overlay at (x,y-2+bobY): ember hood rim, scorched hem, coal hands
@@ -813,6 +812,7 @@ function sfx(name){
     case 'plaguecast':noiseHit(0.12,0.10,700);beep(240,0.14,'triangle',-90,0.07);break;
     case 'inflict':beep(140,0.3,'sawtooth',-70,0.13);beep(520,0.12,'square',-260,0.06);break;
     case 'souls':beep(70,0.9,'sine',240,0.16);noiseHit(0.5,0.12,800);break;
+    default:if(PATH_SFX[name])PATH_SFX[name](); // sounds a path brings with it (definePath)
   }
 }
 
@@ -1177,7 +1177,6 @@ const ES={
   'CHOOSE YOUR QUEST':'ELIGE TU GESTA',
   // the PATH (school) screen
   'CHOOSE YOUR PATH':'ELIGE TU SENDA','PICK YOUR FIRST SPELL':'ELIGE TU PRIMER HECHIZO',
-  'PERMANENT FOR THIS RUN — EVERY SPELL YOU FIND COMES FROM YOUR PATH':'PERMANENTE EN ESTA PARTIDA — TODOS LOS HECHIZOS QUE ENCUENTRES SERÁN DE TU SENDA',
   'YOU WILL FIND THE OTHER TWO LATER':'LOS OTROS DOS LOS ENCONTRARÁS MÁS ADELANTE',
   'PATH OF DESTRUCTION':'SENDA DE LA DESTRUCCIÓN','PATH OF ILLUSION':'SENDA DE LA ILUSIÓN','PATH OF NECROMANCY':'SENDA DE LA NIGROMANCIA',
   'heavy fire — easy to start, hard to stop':'fuego pesado — fácil de empezar, difícil de parar',
@@ -1187,6 +1186,63 @@ const ES={
   'HOMING BOLTS AND MIRROR CLONES. KEEP MOVING, THEY HUNT.':'PROYECTILES GUIADOS Y CLONES ESPEJO. SIGUE MOVIÉNDOTE, ELLOS CAZAN.',
   'POISON AND SOUL DRAIN. SLOW DAMAGE THAT HEALS YOU.':'VENENO Y DRENAJE DE ALMAS. DAÑO LENTO QUE TE CURA.',
   'GOOD FIRST PICK':'BUENA PRIMERA ELECCIÓN','STARTS WITH':'EMPIEZA CON',
+  'CHOOSE A SECOND PATH':'ELIGE UNA SEGUNDA SENDA',
+  'IT JOINS THE FIRST — BOTH PATHS NOW FILL YOUR DRAFTS':'SE UNE A LA PRIMERA — AHORA AMBAS SENDAS LLENAN TUS MEJORAS',
+  'YOUR SPELLS COME FROM THIS PATH — A SECOND ONE OPENS WHEN THE FIRST BOSS FALLS':'TUS HECHIZOS SALEN DE ESTA SENDA — SE ABRE OTRA AL CAER EL PRIMER JEFE',
+  'ULTIMATE SPELLS UNLOCKED':'HECHIZOS DEFINITIVOS DESBLOQUEADOS','they will appear in your next drafts':'aparecerán en tus próximas mejoras',
+  // the three first paths, card by card
+  'DESTRUCTION':'DESTRUCCIÓN','ILLUSION':'ILUSIÓN','NECROMANCY':'NIGROMANCIA',
+  'ARCANE SIEGE':'ASEDIO ARCANO','fewer bolts, each a battering ram':'menos proyectiles, cada uno un ariete',
+  'LAVA RAY':'RAYO DE LAVA','a molten ray that burns through the rank':'un rayo fundido que atraviesa las filas',
+  'CORE LANCE':'LANZA DEL NÚCLEO','a ray from the world’s heart':'un rayo del corazón del mundo',
+  'TWIN RAYS':'RAYOS GEMELOS','a second ray follows every ray':'un segundo rayo sigue a cada rayo',
+  'METEOR SHOWER':'LLUVIA DE METEOROS','stones of fire fall on the horde':'piedras de fuego caen sobre la horda',
+  'EXTINCTION RAIN':'LLUVIA DE EXTINCIÓN','the sky simply falls':'el cielo, sin más, se cae',
+  'WORLD HAMMER':'MARTILLO DEL MUNDO','few stones, each one enormous':'pocas piedras, todas enormes',
+  'CONSTANT FLAME':'LLAMA CONSTANTE','a fan of fire that never gutters':'un abanico de fuego que nunca se apaga',
+  'WILDFIRE MANTLE':'MANTO DE FUEGO SALVAJE','the fan becomes a firestorm':'el abanico se vuelve tormenta de fuego',
+  'DRAGON THROAT':'GARGANTA DE DRAGÓN','the fan narrows into a long, fierce jet':'el abanico se cierra en un chorro largo y feroz',
+  'INFERNAL EVOCATION':'EVOCACIÓN INFERNAL','your steps leave rivers of lava':'tus pasos dejan ríos de lava',
+  'BURNING AFFLICTION':'AFLICCIÓN ARDIENTE','your spells set foes ablaze: +18% spell damage':'tus hechizos incendian: +18% de daño de hechizo',
+  'deeper burns: +32% spell damage':'quemaduras más hondas: +32% de daño de hechizo','everything burns: +45% spell damage':'todo arde: +45% de daño de hechizo',
+  'HOT HEADED':'CABEZA CALIENTE','8% chance a cast CRITS for double damage':'8% de que un hechizo haga daño doble',
+  '16% chance to crit for double':'16% de daño doble','25% chance to crit for double':'25% de daño doble',
+  'CINDER RUSH':'ÍMPETU DE CENIZA','a kill makes your next spell instant (every 5s)':'una baja hace instantáneo tu próximo hechizo (cada 5s)',
+  'a kill makes your next spell instant (every 3.5s)':'una baja hace instantáneo tu próximo hechizo (cada 3,5s)',
+  'a kill makes your next spell instant (every 2.5s)':'una baja hace instantáneo tu próximo hechizo (cada 2,5s)',
+  'ARCANE MISSILE':'PROYECTIL ARCANO','seeking bolts of pure starlight':'proyectiles buscadores de pura luz de estrellas',
+  'PRISMATIC SWARM':'ENJAMBRE PRISMÁTICO','a sky full of seeking light':'un cielo lleno de luz que busca',
+  'LONE COMET':'COMETA SOLITARIO','one huge seeking star instead of a swarm':'una enorme estrella buscadora en vez de un enjambre',
+  'ENERGY BLAST':'DESCARGA DE ENERGÍA','starbursts bloom across the thickest knot':'estallidos de estrellas florecen en el grupo más denso',
+  'MANA DETONATION':'DETONACIÓN DE MANÁ','the burst becomes a detonation':'el estallido se vuelve detonación',
+  'SUPERNOVA':'SUPERNOVA','a single vast bloom swallows the knot':'una sola flor inmensa se traga al grupo',
+  'SHOCKING CURRENT':'CORRIENTE ELÉCTRICA','prismatic lightning that leaps foe to foe':'rayo prismático que salta de enemigo en enemigo',
+  'TEMPEST COIL':'ESPIRAL TEMPESTUOSA','the current never grounds':'la corriente nunca toca tierra',
+  'THUNDERHEAD':'NUBE DE TRUENO','fewer leaps, far heavier ones':'menos saltos, mucho más fuertes',
+  'BIZARRE MIRAGE':'ESPEJISMO EXTRAÑO','a dream that dazes and devours — dazed foes take +30% from EVERYONE':'un sueño que aturde y devora — los aturdidos sufren +30% de TODOS',
+  'ENDLESS MIRAGE':'ESPEJISMO SIN FIN','the dream widens and lingers':'el sueño se ensancha y perdura',
+  'WAKING NIGHTMARE':'PESADILLA DESPIERTA','a small, cruel dream that bites twice as deep':'un sueño pequeño y cruel que muerde el doble',
+  'PHANTASMAL ASSASSIN':'ASESINO FANTASMAL','a copied foe turned on its own kind':'un enemigo copiado, vuelto contra los suyos',
+  'MIRROR FRIEND':'AMIGO ESPEJO','a mirror of you casts your spells at 36% power':'un reflejo tuyo lanza tus hechizos al 36%',
+  'your mirror grows: 50% power':'tu reflejo crece: 50% de poder','your mirror grows: 64% power':'tu reflejo crece: 64% de poder',
+  'a second, dimmer mirror joins in':'se une un segundo reflejo, más tenue',
+  'KNOWLEDGE AURA':'AURA DE SABER','a ring of insight: you and allies inside cast 16% faster':'un anillo de saber: tú y los aliados dentro lanzáis un 16% más rápido',
+  'the ring sharpens: 26% faster':'el anillo se afila: 26% más rápido',
+  'SHADOW BULLETS':'BALAS DE SOMBRA','bolts of grave-cold shadow':'proyectiles de sombra fría como la tumba',
+  'GRAVE VOLLEY':'ANDANADA SEPULCRAL','the dead lend their fingers':'los muertos prestan sus dedos',
+  'GRAVE LANCE':'LANZA SEPULCRAL','the volley closes into two heavy bolts':'la andanada se cierra en dos proyectiles pesados',
+  'DECAYING PRESENCE':'PRESENCIA PÚTRIDA','everything near you rots':'todo se pudre cerca de ti',
+  'ENTROPIC FIELD':'CAMPO ENTRÓPICO','rot becomes law':'la podredumbre se hace ley',
+  'HEART OF ROT':'CORAZÓN PODRIDO','the rot draws in close and doubles its hunger':'la podredumbre se encoge y dobla su hambre',
+  'PLAGUE':'PLAGA','BLACK PLAGUE':'PESTE NEGRA','TWIN FEVER':'FIEBRE GEMELA','every infection is thrown twice':'cada infección se lanza dos veces',
+  'INFLICT PAIN':'INFLIGIR DOLOR','a lance of agony for the biggest foe':'una lanza de agonía para el enemigo más grande',
+  'AGONY':'AGONÍA','pain beyond language':'dolor más allá de las palabras','TORMENT':'TORMENTO','the agony strikes a second time':'la agonía golpea una segunda vez',
+  'VACUUMING SOULS':'ASPIRAR ALMAS','a maw that drinks the horde and feeds the party':'una fauce que bebe a la horda y alimenta al grupo',
+  'LEECHED GIFT':'DON SANGUIJUELA','heal you + nearby allies for 4% of your damage':'te cura a ti y a los aliados cercanos un 4% de tu daño',
+  'heal for 6% of damage dealt':'cura un 6% del daño hecho','heal for 8% of damage dealt':'cura un 8% del daño hecho',
+  'DEATH TOUCH':'TOQUE DE MUERTE',
+  'your DECAYING PRESENCE ring becomes a death aura: anyone inside has a 5% chance per hit to kill a non-boss outright, once every 5s each':'tu anillo de PRESENCIA PUTREFACTA se vuelve aura de muerte: quien esté dentro tiene un 5% por golpe de matar en el acto (no jefes), cada 5s por jugador',
+  'the touch quickens: once every 4s per player':'el toque se acelera: cada 4s por jugador','the touch quickens: once every 3s per player':'el toque se acelera: cada 3s por jugador',
   'infect one foe; its death spreads twice':'infecta a un enemigo; su muerte se propaga dos veces',
   'a stronger, wider death chain':'una cadena de muerte más fuerte y amplia',
   'CLASSIC':'CLÁSICO','ENDLESS':'SIN FIN','BOSS RUSH':'ASALTO DE JEFES',
@@ -1441,7 +1497,7 @@ const ES={
   '24 BOSSES, BACK TO BACK':'24 JEFES, UNO TRAS OTRO'
 };
 const ES_RX=[
-  [/^P(\d) WALKS THE PATH OF (\w+)$/,m=>'P'+m[1]+' SIGUE LA '+tr('PATH OF '+m[2])],
+  [/^P(\d) WALKS THE PATH OF (.+)$/,m=>'P'+m[1]+' SIGUE LA '+tr('PATH OF '+m[2])],
   [/^FUSED! \+(\d+)% DMG$/,m=>'¡FUSIONADO! +'+m[1]+'% DAÑO'],
   [/^INTERCEPT THEM — EACH ONE FUSED IS \+(\d+)% DAMAGE$/,m=>'INTERCEPTADLAS — CADA UNA FUSIONADA ES +'+m[1]+'% DE DAÑO'],
   [/^P(\d) JOINED!$/,m=>'¡P'+m[1]+' SE UNE!'],
@@ -1473,6 +1529,8 @@ const ES_RX=[
   [/^(.+) AWAKENS$/,m=>tr(m[1])+' DESPIERTA'],
   [/^(.+)  PHASE (\d)$/,m=>tr(m[1])+'  FASE '+m[2]],
   [/^NEW: (.+)$/,m=>'NUEVO: '+tr(m[1])],
+  [/^ULTIMATE: (.+)$/,m=>'DEFINITIVO: '+tr(m[1])],
+  [/^(.+) (I|II|III|IV)$/,m=>tr(m[1])+' '+m[2]],
   [/^EVOLVE: (.+)$/,m=>'EVOLUCIONA: '+tr(m[1])],
   [/^(.+) LV(\d+)$/,m=>tr(m[1])+' NV'+m[2]],
   [/^LV (\d+)$/,m=>'NV '+m[1]],
@@ -1983,23 +2041,28 @@ Object.assign(WEAPONS,SCHOOL_SPELLS); // draft cards, HUD dots and run records r
 // `how` is what the player will actually DO — the card copy new players
 // read (desc is the flavour line). `tag` marks the safe first pick.
 const SCHOOLS={
-  destro:{name:'PATH OF DESTRUCTION',col:'#ff5a3d',
+  destro:{name:'PATH OF DESTRUCTION',short:'DESTRUCTION',ready:1,light:['#ff9040',0.12],col:'#ff5a3d',
     desc:'heavy fire — easy to start, hard to stop',
     how:'BIG AREA FIRE. STAND YOUR GROUND AND BURN CROWDS.',tag:'GOOD FIRST PICK',
     actives:['lavaray','meteor','cflame'],first:['lavaray','meteor','cflame'],
     passives:['ba','hh','cr'],ult:'evocation'},
-  illusion:{name:'PATH OF ILLUSION',col:'#c9a4ff',
+  illusion:{name:'PATH OF ILLUSION',short:'ILLUSION',ready:1,light:['#c9a4ff',0.12],col:'#c9a4ff',
     desc:'starlight, mirrors and stolen time',
     how:'HOMING BOLTS AND MIRROR CLONES. KEEP MOVING, THEY HUNT.',
     actives:['arcmissile','eblast','shocking','mirage'],first:['arcmissile','eblast','shocking'],
     passives:['mirror','ka'],ult:'assassin'},
-  necro:{name:'PATH OF NECROMANCY',col:'#9fe84a',
+  necro:{name:'PATH OF NECROMANCY',short:'NECROMANCY',ready:1,light:['#9fe84a',0.10],col:'#9fe84a',
     desc:'rot and souls — damage that sustains',
     how:'POISON AND SOUL DRAIN. SLOW DAMAGE THAT HEALS YOU.',
     actives:['shadowb','decay','plague','inflict'],first:['shadowb','decay','plague'],
     passives:['leech','dtouch'],ult:'souls'}
 };
-const SCHOOL_IDS=Object.keys(SCHOOLS);
+// the nine, in the order the PATH screen shows them. SCHOOL_IDS holds only the
+// ones a player may pick today (`ready`); definePath() refreshes it.
+const PATH_ORDER=['destro','illusion','necro','frost','storm','stone','blood','grove','dawn'];
+const SCHOOL_IDS=[];
+const refreshPaths=()=>{SCHOOL_IDS.length=0;for(const id of PATH_ORDER)if(SCHOOLS[id]&&SCHOOLS[id].ready)SCHOOL_IDS.push(id);};
+refreshPaths();
 const PASSIVES={
   ba:{name:'BURNING AFFLICTION',school:'destro',col:'#ff7a1a',ranks:3,vals:[1.18,1.32,1.45],
     desc:['your spells set foes ablaze: +18% spell damage','deeper burns: +32% spell damage','everything burns: +45% spell damage']},
@@ -2028,9 +2091,10 @@ const PASSIVES={
 const DT_CHANCE=0.05;
 // DEATH TOUCH ring: DECAYING PRESENCE's hitbox (evolution included), or the
 // level-1 disc if the necromancer hasn't drafted it yet
-function dtRad(q){const w=q.weapons.decay;return auraRad('decay',w?Math.min(w.lv,6)+(w.evo?2:0):1);}
+function dtRad(q){const w=q.weapons.decay;return w?weaponAuraRad('decay',w):auraRad('decay',1);}
 // best DEATH TOUCH rank whose ring covers p — same rule as kaHaste: the best
 // necromancer wins, two do not stack
+const weaponAuraRad=(id,w)=>{const m=evoMod(id,w);return auraRad(id,Math.min(w.lv,6)+m.lv)*m.size;};
 function dtRank(p){
   let best=0;
   for(const q of G.players){
@@ -2045,6 +2109,212 @@ function dtRank(p){
 // each boss off the party's measured dps, the school kits self-balance there
 const schoolsOn=()=>true;
 const KA_RADIUS=80;
+
+// ---------- path kit ----------
+// Everything a spell path needs from the engine, so that a path is ONE block of
+// code: one definePath() call further down (docs/PATHS.md is the how-to, PATH
+// OF WINTER the worked example). House rules the kit enforces:
+//  - bosses are never frozen, slowed or shoved: their scripts must not desync.
+//    They only wear the mark (chillT), which bonuses may key off.
+//  - party auras never stack: slows, shields, armour and hastes take the best
+//    source, they never add up.
+//  - a mirror (MIRROR FRIEND) casts the UN-evolved spell and its casts arrive
+//    with c.echo set: an echo deals damage, but pays no health, plants nothing
+//    that lasts (plant()) and heals, shields or charges nobody. That keeps clones x evolution bounded.
+//  - damage dealt inside a hit/kill hook fires no further hooks: no chains.
+//  - what the renderer needs is plain data on players, enemies and G.fx.
+//    Fields starting with _ are host-only scratch and are never drawn from.
+const PATHS={},PATH_CAST={},PATH_FX={},PATH_SFX={},FOE_DRAW=[],FOE_TIMERS=[];
+function definePath(id,d){
+  PATHS[id]=d;
+  for(const sid in d.spells){d.spells[sid].school=id;WEAPONS[sid]=d.spells[sid];}
+  for(const pid in d.pas){d.pas[pid].school=id;PASSIVES[pid]=d.pas[pid];}
+  SCHOOLS[id]={name:d.name,short:d.short,col:d.col,light:d.light,desc:d.desc,how:d.how,tag:d.tag,ready:d.ready,
+    actives:d.actives,first:d.first,passives:Object.keys(d.pas),ult:d.ult};
+  Object.assign(PATH_CAST,d.cast);Object.assign(PATH_FX,d.fx);
+  for(const n in d.snd){SFX_GAP[n]=d.snd[n][0];PATH_SFX[n]=d.snd[n][1];}
+  if(d.foeDraw)FOE_DRAW.push(d.foeDraw);
+  if(d.foeTimers)FOE_TIMERS.push(...d.foeTimers); // e.<name> counts down to 0 on every foe
+  for(const k in d.es)if(!(k in ES))ES[k]=d.es[k];
+  refreshPaths();
+}
+const pathsOf=p=>p.school?(p.school2?[p.school,p.school2]:[p.school]):[];
+const hasPath=(p,id)=>p.school===id||p.school2===id;
+// -- hooks (all optional, in d.hooks). p is the player walking the path:
+//   tick(p,dt)              every frame alive        move(p,px,dt)   px walked by the stick
+//   cast(p,spell)           one of p's own casts     hurt(p,dmg)     return the new damage
+//   hit(p,e,dmg)  kill(p,e) p's damage               mul(p,e)        p's damage x this
+//   partyHit(p,e,dmg,who)  partyKill(p,e,who)        anybody's damage
+//   power(p,spell)          spell damage x this      haste(p)        fraction off cooldowns
+let inHook=0;
+function hookOf(p,i,name){const id=i?p.school2:p.school,P=id&&PATHS[id];return P&&P.hooks&&P.hooks[name];}
+function pathHook(p,name,a,b,c){
+  if(inHook)return;
+  for(let i=0;i<2;i++){const h=hookOf(p,i,name);if(h){inHook++;try{h(p,a,b,c);}finally{inHook--;}}}
+}
+function partyHook(name,a,b,c){for(const q of G.players)if(!q.dead)pathHook(q,name,a,b,c);}
+function pathMul(p,name,a){let m=1;for(let i=0;i<2;i++){const h=hookOf(p,i,name);if(h)m*=h(p,a);}return m;}
+function pathMax(p,name){let m=0;for(let i=0;i<2;i++){const h=hookOf(p,i,name);if(h)m=Math.max(m,h(p));}return m;}
+function tickPaths(p,dt,walked){
+  p.walk+=walked;
+  if(p.shieldT>0){p.shieldT-=dt;if(p.shieldT<=0)p.shield=0;}
+  if(p.armT>0){p.armT-=dt;if(p.armT<=0)p.armV=0;}
+  for(let i=0;i<2;i++){
+    const t=hookOf(p,i,'tick'),m=hookOf(p,i,'move');
+    if(t)t(p,dt);if(m&&walked>0)m(p,walked,dt);
+  }
+}
+// drawn over the hero: the shield skin, then whatever each path wears
+function drawPaths(g,p,x,y){
+  if(p.shield>0){
+    const a=0.35+0.45*Math.min(1,p.shield/(p.maxhp*SHIELD_CAP));
+    g.fillStyle='rgba(232,240,255,'+a.toFixed(2)+')'; // four plates turning round the body, not a circle: circles are boss tells
+    for(let i=0;i<8;i++){const t=G.time*1.4+i*TAU/8,o=i&1?2:4;g.fillRect(Math.round(x+Math.cos(t)*12)-o/2,Math.round(y-2+Math.sin(t)*13)-1,o,2);}
+  }
+  for(const id of pathsOf(p)){const P=PATHS[id];if(P&&P.draw)P.draw(g,p,x,y);}
+}
+// best rank of passive `pid` whose ring (r px round its owner) covers p
+function auraRank(p,pid,r){
+  let best=0;
+  for(const q of G.players)if(!q.dead&&q.pas[pid]&&(q===p||dist2(p.x,p.y,q.x,q.y)<r*r))best=Math.max(best,q.pas[pid]);
+  return best;
+}
+// -- players: shield, armour, healing, health as a price --
+const SHIELD_CAP=0.35,ARMOUR_CAP=0.4;
+// absorb: the bigger shield wins, two never add up. False when it changed nothing.
+function giveShield(p,amt,dur){
+  amt=Math.min(amt,p.maxhp*SHIELD_CAP);
+  if(p.dead||amt<p.shield)return false;
+  p.shield=amt;p.shieldT=Math.max(p.shieldT,dur);return true;
+}
+// damage reduction as a fraction, best source wins
+function giveArmour(p,frac,dur){if(!p.dead&&frac>=p.armV){p.armV=Math.min(ARMOUR_CAP,frac);p.armT=Math.max(p.armT,dur);}}
+// every hit a player takes passes here, boss mechanics included; returns what gets through
+function guardHit(p,dmg){
+  for(let i=0;i<2;i++){const h=hookOf(p,i,'hurt');if(h){const v=h(p,dmg);if(v!==undefined)dmg=v;}}
+  dmg*=1-p.armV;
+  if(p.shield>0){
+    const a=Math.min(p.shield,dmg);p.shield-=a;dmg-=a;
+    addSparkles(p.x,p.y-4,'#e8f0ff',4,60);
+    if(p.shield<=0){p.shield=0;p.shieldT=0;}
+    if(dmg<=0)sfx('hit');
+  }
+  return dmg;
+}
+// healing from path spells. The cap is on the RECEIVER (6 + 2% max hp a second),
+// so four healers keep a friend up, they do not make them immortal.
+function healPlayer(p,amt){
+  if(p.dead||amt<=0)return 0;
+  if(G.time>p.healWin){p.healWin=G.time+1;p.healAcc=0;}
+  const h=Math.min(amt,6+0.02*p.maxhp-p.healAcc,p.maxhp-p.hp);
+  if(h<=0)return 0;
+  p.healAcc+=h;p.hp+=h;return h;
+}
+// pay health for power: takes frac of max hp but never below 15% of it, so a
+// spell can never kill its caster. Returns what was really paid (0 = refuse).
+function payHealth(p,frac){
+  const c=Math.min(p.maxhp*frac,p.hp-p.maxhp*0.15);
+  if(c<=0)return 0;
+  p.hp-=c;return c;
+}
+// -- foes: cold, shoves --
+const FROZEN_MUL=1.2,THAW_IMMUNE=2.5;
+const isCold=e=>e.chillT>0||e.iceT>0;
+// slow a foe to `mul` of its speed. The strongest slow wins; bosses take the mark only.
+function chillFoe(e,mul,dur){
+  if(e.dead||e.vulnMul===0)return;
+  e.chillT=Math.max(e.chillT||0,dur);
+  if(e.boss)return;
+  if(e.elite)mul=Math.max(mul,0.7);
+  e.slow=e.slowT>0?Math.min(e.slow,mul):mul;e.slowT=Math.max(e.slowT||0,dur);
+}
+// props, formations, bodies in the air and anything halfway through an attack
+// keep moving: their telegraph is already on the floor and must stay true
+const canFreeze=e=>!e.dead&&!e.boss&&e.vulnMul!==0&&!e.air&&!e.shed&&!e.circ&&!e.flow&&!e.slug&&!e.offering
+  &&!e.forge&&!e.volcano&&!e.behemoth&&!e.augurTarget&&!(e.fuse>=0)
+  &&!(e.jump&&e.jump.st!=='ground')&&!(e.sm&&e.sm.st==='cast');
+// stop a foe dead. Elites for half as long, nobody again within THAW_IMMUNE of
+// thawing, and what cannot freeze is chilled instead. True when it froze.
+function freezeFoe(e,dur){
+  if(!canFreeze(e)||G.time<(e._iceCd||0)){chillFoe(e,0.6,dur);return false;}
+  if(e.elite)dur*=0.5;
+  e.iceT=dur;e.chillT=Math.max(e.chillT||0,dur+0.6);e._iceCd=G.time+dur+THAW_IMMUNE;
+  return true;
+}
+// shove a foe px pixels along ang: a short slide that stops at walls. Not
+// bosses, props or formations, nor a smasher whose disc is already down.
+function knockFoe(e,ang,px){
+  if(!canFreeze(e))return false;
+  if(e.elite)px*=0.5;
+  e._kx=Math.cos(ang)*px*6;e._ky=Math.sin(ang)*px*6;e._kT=0.4;return true;
+}
+// per-foe upkeep; true = frozen, skip its whole turn
+function tickFoeStatus(e,dt){
+  if(e.chillT>0)e.chillT-=dt;
+  for(const n of FOE_TIMERS)if(e[n]>0)e[n]-=dt;
+  if(e._kT>0){
+    e._kT-=dt;moveCollide(e,e._kx*dt,e._ky*dt);
+    const f=Math.max(0,1-dt*6);e._kx*=f;e._ky*=f;
+  }
+  if(!(e.iceT>0))return false;
+  e.iceT-=dt;
+  return true;
+}
+// frost at the feet of a chilled foe; a block of ice round a frozen one
+function drawCold(g,e,x,y){
+  const r=Math.min(e.r,20),n=e.boss?8:3,id=e.id||0;
+  g.fillStyle='#a8f0ff';
+  for(let i=0;i<n;i++){const a=i*TAU/n+id;g.fillRect(Math.round(x+Math.cos(a)*r)-1,Math.round(y+r*0.7+Math.sin(a)*r*0.4),2,1);}
+  if(!(e.iceT>0))return;
+  const h=r*2.4,w=r*1.25,shake=e.iceT<0.35&&(G.time*30&1)?1:0,X=Math.round(x)+shake,Y=Math.round(y+r*0.9);
+  g.fillStyle='rgba(120,200,235,0.42)';
+  g.beginPath();g.moveTo(X-w,Y);g.lineTo(X-w*0.9,Y-h*0.6);g.lineTo(X-w*0.25,Y-h);g.lineTo(X+w*0.6,Y-h*0.85);g.lineTo(X+w,Y-h*0.4);g.lineTo(X+w*0.8,Y);g.closePath();g.fill();
+  g.fillStyle='rgba(242,253,255,0.85)';
+  g.fillRect(X-w*0.7,Y-h*0.62,1,h*0.4);g.fillRect(X-w*0.2,Y-h*0.92,w*0.5,0.5);g.fillRect(X+w*0.4,Y-h*0.6,0.5,h*0.3);
+  g.fillStyle='rgba(47,111,154,0.7)';g.fillRect(X-w,Y-1,w*1.8,1);
+}
+// -- the ground: things a path plants --
+// push `f` into G.fx as a ground object of p's. At `cap` of the same kind the
+// oldest withers. f needs kind,x,y,r,t; its behaviour is d.fx[kind].
+function plant(p,f,cap){
+  f.own=p;f.ground=1;f.plant=1;f.dur=f.dur||f.t;
+  let n=0,old=null;
+  for(const o of G.fx)if(o.plant&&o.kind===f.kind&&o.own===p&&o.t>0.3){n++;if(!old)old=o;}
+  if(n>=cap&&old)old.t=0.3;
+  G.fx.push(f);return f;
+}
+// run cb on every living foe / player touching a disc
+function foesIn(x,y,r,cb){queryEnemies(x,y,r,e=>{if(!e.dead&&dist2(x,y,e.x,e.y)<(r+e.r)*(r+e.r))cb(e);});}
+function friendsIn(x,y,r,cb){for(const q of G.players)if(!q.dead&&dist2(x,y,q.x,q.y)<r*r)cb(q);}
+// -- evolutions are a fork --
+// 'evo' (w.evo===true) is the first form: +2 levels, cooldown x0.8. 'evob'
+// (w.evo===2) takes the same and then WEAPONS[id].alt on top: dmg, cd and size
+// multiply, hits adds, again:0.5 repeats the cast at half power. A path's own
+// cast code may read c.alt for anything richer.
+const EVO_NONE={lv:0,cd:1,dmg:1,hits:0,size:1},EVO_A={lv:2,cd:0.8,dmg:1,hits:0,size:1},EVO_B={};
+function evoMod(id,w){
+  if(!w.evo)return EVO_NONE;
+  const alt=w.evo===2&&WEAPONS[id]&&WEAPONS[id].alt;
+  if(!alt)return EVO_A;
+  return EVO_B[id]||(EVO_B[id]=Object.assign({},EVO_A,alt,{cd:0.8*(alt.cd||1),alt:1}));
+}
+// second forms of the three old paths and the Missile
+const EVO_ALTS={
+  blaster:{name:'ARCANE SIEGE',desc:'fewer bolts, each a battering ram',hits:-2,dmg:1.45},
+  lavaray:{name:'TWIN RAYS',desc:'a second ray follows every ray',again:0.55,dmg:0.75},
+  meteor:{name:'WORLD HAMMER',desc:'few stones, each one enormous',hits:-4,dmg:1.35,size:1.7},
+  cflame:{name:'DRAGON THROAT',desc:'the fan narrows into a long, fierce jet',size:1.45,dmg:1.1},
+  arcmissile:{name:'LONE COMET',desc:'one huge seeking star instead of a swarm',hits:-3,dmg:4},
+  eblast:{name:'SUPERNOVA',desc:'a single vast bloom swallows the knot',hits:-3,dmg:2.2,size:1.8},
+  shocking:{name:'THUNDERHEAD',desc:'fewer leaps, far heavier ones',hits:-4,dmg:2},
+  mirage:{name:'WAKING NIGHTMARE',desc:'a small, cruel dream that bites twice as deep',size:0.75,dmg:2},
+  shadowb:{name:'GRAVE LANCE',desc:'the volley closes into two heavy bolts',hits:-2,dmg:2},
+  decay:{name:'HEART OF ROT',desc:'the rot draws in close and doubles its hunger',size:0.72,dmg:1.3},
+  plague:{name:'TWIN FEVER',desc:'every infection is thrown twice',again:0.7,dmg:0.85},
+  inflict:{name:'TORMENT',desc:'the agony strikes a second time',again:0.55,dmg:0.75}
+};
+for(const id in EVO_ALTS)WEAPONS[id].alt=EVO_ALTS[id];
+
 
 // ---------- signature spells (BOSS RUSH) ----------
 // the four raid-tier capstones (Slagmaw, Geminox, Pyraxis, the Worldeater)
@@ -2141,6 +2411,7 @@ const G={
   slotChest:null, reel:null, lastJack:false, vacuumT:0,
   arena:null, tileOverride:new Map(), creep:null,
   deaths:0, bossKills:0, bossTimes:[], buffTally:{},
+  path2:false, // true once the first boss is down: every player's next draft is a second path
   bossDmgAcc:0, bossVulnT:0, lastBossDPS:0, plagueSeq:0
 };
 // the starting-boss pick survives sessions, like controller colours do
@@ -2220,7 +2491,10 @@ function makePlayer(idx,padIndex,x,y){
     hurtCd:0, invuln:2, acidT:0, faceX:1, faceY:0, anim:0,
     weapons:{blaster:{lv:1,t:0.3,ang:Math.random()*TAU}},
     relics:{},
-    school:null, pas:{}, crReady:0, dtReady:0, leechWin:0, leechAcc:0,
+    school:null, school2:null, // first and second path (see G.path2)
+    shield:0, shieldT:0, armV:0, armT:0, walk:0, chg:0, pv:{}, // path kit: absorb, armour, px walked, 0..1 gauge, path scratch numbers
+    healWin:0, healAcc:0,
+    pas:{}, crReady:0, dtReady:0, leechWin:0, leechAcc:0,
     kills:0, revives:0, flash:0, dpsLog:[], dpsAcc:0, dmgTotal:0, dps:0, dpsPeak:0,
     brandT:0, stillT:0, stillX:0, stillY:0, poolT:0, mark:null, arrow:null,
     prison:null, pole:0
@@ -2280,7 +2554,7 @@ function startRun(mode){
   G.spawnedChunks=new Set();
   G.cam={x:0,y:0,w:680,h:400,tw:680};
   G.mode=mode;
-  G.deaths=0;G.bossKills=0;G.bossTimes=[];G.buffTally={};G.runLogged=false;
+  G.deaths=0;G.bossKills=0;G.path2=false;G.bossTimes=[];G.buffTally={};G.runLogged=false;
   G.bossDmgAcc=0;G.bossVulnT=0;G.lastBossDPS=0;
   G.arena=null;G.creep=null;G.voidTiles=null;G.cleanT=0;G.wavePat=null;
   G.lava=null;G.descent=null;G.fade=0;G.smCasting=0;G.biome='surface';G.camLock=null;G.preVolc=null;G.rumbleT=0;
@@ -2336,6 +2610,8 @@ function startRun(mode){
     // the levels a real run would have banked on the way here, paid as picks:
     // the party drafts them before the boss walks in
     grantLevels(Math.max(1,rushSkipLevel(S)-G.level-G.freeLevels));
+    // the skipped first boss would have opened the second path and paid its draft
+    if(S>1){G.path2=true;grantLevels(1);}
     G.podEvery=G.freeLevels/Math.max(1,G.podDebt);
     const t=['speed','regen','maxhp','damage','magnet'];
     for(let i=0;i<RUSH_CHARMS;i++)
@@ -2757,6 +3033,8 @@ function damageEnemy(e,dmg,owner){
   // Bizarre Mirage: a dazed foe takes +30% from the WHOLE party — the
   // Illusion school's collaboration window
   if(e.stunT>0)dmg*=1.3;
+  if(e.iceT>0)dmg*=FROZEN_MUL; // ice is brittle for the WHOLE party (path kit)
+  if(owner&&owner.pas)dmg*=pathMul(owner,'mul',e);
   // the campaign prices the next boss off the party's measured output on this
   // one (overkill excluded, adds excluded — only the health bar that gates
   // the wave). Rush always did this; classic now uses the same reading.
@@ -2804,6 +3082,11 @@ function damageEnemy(e,dmg,owner){
       if(Math.random()<0.25)addSparkles(owner.x,owner.y-6,'#8ef0a0',1,26);
     }
   }
+  // path hooks: the hitter's own paths, then every path in the party. A hook
+  // may finish the foe itself, and then the kill below is already paid.
+  if(owner&&owner.pas)pathHook(owner,'hit',e,dmg);
+  partyHook('partyHit',e,dmg,owner);
+  if(e.dead)return;
   if(e.hp<=0){
     e.dead=true;
     if(owner)owner.kills++;
@@ -2814,7 +3097,7 @@ function damageEnemy(e,dmg,owner){
     // fires for the whole school and brightens when the passive is held.
     // one wisp per kill, two while LEECHED GIFT is paying out: this fires on
     // EVERY death, so it is the single hottest emitter in a necro run
-    if(owner&&owner.school==='necro'&&G.particles.length<780){
+    if(owner&&hasPath(owner,'necro')&&G.particles.length<780){
       const n=owner.pas&&owner.pas.leech?2:1;
       for(let i=0;i<n;i++){
         const dx=owner.x-e.x,dy=owner.y-e.y-8,dd=Math.hypot(dx,dy)||1;
@@ -2840,6 +3123,8 @@ function damageEnemy(e,dmg,owner){
         sfx('emberpop');
       }
     }
+    if(owner&&owner.pas)pathHook(owner,'kill',e);
+    partyHook('partyKill',e,owner);
     // Plague is a travelling death wave, not quadratic screen deletion.
     // One cast has one lineage id: each enemy can take that lineage's burst
     // once, and the sickness travels only two generations beyond the first
@@ -2888,8 +3173,12 @@ function damageEnemy(e,dmg,owner){
       if(!isCampaign())G.bossKills++;
       // classic and rush increment bossKills further down (def bosses) — at
       // this line their first kill still reads 0; endless just counted to 1
-      if(schoolsOn()&&G.bossKills===(G.mode==='endless'?1:0))
+      if(schoolsOn()&&G.bossKills===(G.mode==='endless'?1:0)){
         after(1.4,()=>{flash('ULTIMATE SPELLS UNLOCKED');subFlash('they will appear in your next drafts',3);sfx('levelup');});
+        // the first boss also opens the SECOND PATH: a free draft for everyone,
+        // the fallen included, right here in the lull (like the first path's)
+        if(!G.path2){G.path2=true;if(G.players.some(p=>p.school&&!p.school2))grantLevels(1);}
+      }
       if(isCampaign()&&e.def){
         if(e.def.onDeath)e.def.onDeath(e);
         G.bossKills++;G.bossTimes.push(G.time);
@@ -2966,9 +3255,9 @@ function recordRun(outcome){
       p:p.idx+1,maxhp:Math.round(p.maxhp),dmgMul:+p.dmgMul.toFixed(2),
       speedMul:+p.speedMul.toFixed(2),regen:+p.regen.toFixed(1),magnet:Math.round(p.magnet),
       kills:p.kills,revives:p.revives,
-      school:p.school||undefined,
+      school:p.school||undefined,school2:p.school2||undefined,
       passives:Object.keys(p.pas).length?Object.keys(p.pas).map(id=>id+':'+p.pas[id]).join(' '):undefined,
-      weapons:Object.keys(p.weapons).map(id=>id+':'+p.weapons[id].lv+(p.weapons[id].evo?'*':'')).join(' ')
+      weapons:Object.keys(p.weapons).map(id=>id+':'+p.weapons[id].lv+(p.weapons[id].evo?(p.weapons[id].evo===2?'*b':'*'):'')).join(' ')
     }))
   };
   try{
@@ -2981,7 +3270,7 @@ function recordRun(outcome){
 }
 function killPlayer(p){
   if(p.dead)return;
-  p.hp=0;p.dead=true;p.reviveP=0;p.mark=null;p.arrow=null;p.brandT=0;p.stillT=0;p.pole=0;
+  p.hp=0;p.dead=true;p.reviveP=0;p.shield=0;p.chg=0;p.mark=null;p.arrow=null;p.brandT=0;p.stillT=0;p.pole=0;
   if(p.prison){p.prison.dead=true;p.prison=null;}
   if(isCampaign())G.deaths++;
   sfx('die');
@@ -2991,6 +3280,8 @@ function killPlayer(p){
 }
 function hurtPlayer(p,dmg){
   if(p.dead||p.invuln>0||p.hurtCd>0)return;
+  dmg=guardHit(p,dmg);
+  if(dmg<=0){p.hurtCd=0.5;return;} // a shield took all of it
   p.hp-=dmg;p.hurtCd=0.5;p.flash=0.15;
   sfx('hurt');
   G.shake=Math.max(G.shake,2);
@@ -3015,7 +3306,9 @@ function bossHit(p,pct){
   // pct 0 telegraphs (armSlam/armLeap let the boss resolve the hit itself)
   // must not fire the hurt flash/sfx as a phantom hit
   if(pct<=0||p.dead||p.invuln>0)return;
-  p.hp-=p.maxhp*pct*BOSS_DMG_MUL*bossFury();p.flash=0.15;sfx('hurt');
+  const dmg=guardHit(p,p.maxhp*pct*BOSS_DMG_MUL*bossFury());
+  if(dmg<=0)return;
+  p.hp-=dmg;p.flash=0.15;sfx('hurt');
   G.shake=Math.max(G.shake,2);
   if(p.hp<=0)killPlayer(p);
 }
@@ -3178,7 +3471,7 @@ function metImpact(mx,my,r){
 }
 function spellDmg(p,id,lv,mul){
   const d=spellDef(id);
-  let dmg=(d.a+d.b*lv)*p.dmgMul*mul;
+  let dmg=(d.a+d.b*lv)*p.dmgMul*mul*pathMul(p,'power',id);
   if(p.pas.ba)dmg*=PASSIVES.ba.vals[p.pas.ba-1];
   let crit=false;
   if(p.pas.hh&&Math.random()<PASSIVES.hh.vals[p.pas.hh-1]){dmg*=2;crit=true;}
@@ -3188,12 +3481,16 @@ function fireSpell(p,id,w,dt){
   w.t-=dt;
   if(w.t>0)return;
   const cap=WEAPONS[id]?WEAPONS[id].max:6;
-  const lv=Math.min(w.lv,cap)+(w.evo?2:0);
+  const m=evoMod(id,w),lv=Math.min(w.lv,cap)+m.lv;
   const d=spellDef(id);
-  let cd=d.c*Math.pow(d.r,lv-1)*(w.evo?0.8:1);
-  cd*=1-kaHaste(p);
-  if(!castSpell(p,id,lv,p.x,p.y,1,false)){w.t=0.22;return;} // nothing in reach — re-check soon, keep the cooldown
+  let cd=d.c*Math.pow(d.r,lv-1)*m.cd;
+  cd*=1-Math.max(kaHaste(p),pathMax(p,'haste')); // hastes never add up: the best one counts
+  if(!castSpell(p,id,lv,p.x,p.y,1,false,m)){w.t=0.22;return;} // nothing in reach — re-check soon, keep the cooldown
   w.t=cd;
+  // evolutions that strike twice: the second cast is weaker and flagged as an
+  // echo, so it plants nothing, costs nothing and never repeats itself
+  if(m.again)after(0.3,()=>{if(!p.dead)castSpell(p,id,lv,p.x,p.y,m.again,true,m);});
+  pathHook(p,'cast',id);
   // the mirror learned the spell, not your mastery: clones echo the
   // UN-evolved version — the rule that keeps clone x evolution bounded
   const mr=p.pas.mirror;
@@ -3206,15 +3503,18 @@ function fireSpell(p,id,w,dt){
 }
 // Returns false when a spell that needs a target found none (the cooldown is
 // then held). ox/oy is the cast origin — the player, or their mirror.
-function castSpell(p,id,lv,ox,oy,mul,echo){
-  const d=spellDef(id),col=id==='blaster'?'#ffe94a':WEAPONS[id].col;
-  const {dmg,crit}=spellDmg(p,id,lv,mul);
+// `mod` is the evolution's fork (evoMod); mirrors cast the un-evolved spell and
+// pass none.
+function castSpell(p,id,lv,ox,oy,mul,echo,mod){
+  const d=spellDef(id),col=id==='blaster'?'#ffe94a':WEAPONS[id].col,M=mod||EVO_NONE;
+  const {dmg,crit}=spellDmg(p,id,lv,mul*M.dmg);
+  const hits=Math.max(1,spellHits(id,lv)+M.hits);
   const crText=(x,y)=>{if(crit&&!echo)addText(x,y-12,'CRIT!','#ffd23e');};
   switch(d.fx){
     case 'seek':{ // magic missile / shadow bullets
       const tgt=nearestEnemy(ox,oy,340);
       if(!tgt)return false;
-      const n=spellHits(id,lv);
+      const n=hits;
       const ang=Math.atan2(tgt.y-oy,tgt.x-ox);
       // MAGIC MISSILE stays a dumb straight fan on purpose — it is the shared
       // baseline every school starts from, and the school starters only feel
@@ -3246,7 +3546,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo){
       // then re-acquires, so a volley sweeps a crowd instead of dogpiling.
       const tgt=nearestEnemy(ox,oy,340);
       if(!tgt)return false;
-      const n=spellHits(id,lv);
+      const n=hits;
       const ang=Math.atan2(tgt.y-oy,tgt.x-ox);
       // the volley blooms open: bolts alternate sides and widen with the index,
       // so the fan leaves the hand almost sideways and the bank back onto the
@@ -3284,7 +3584,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo){
         if(d<360*360)cands.push({e,d});
       }
       cands.sort((u,v)=>u.d-v.d);
-      const lenS=180+spellHits(id,lv)*42,WS=4+lv*1.1;
+      const lenS=180+hits*42,WS=(4+lv*1.1)*M.size;
       let tgt=near,bestScore=-1;
       for(const c of cands.slice(0,8)){
         const ca=Math.atan2(c.e.y-oy,c.e.x-ox),cx=Math.cos(ca),cy=Math.sin(ca);
@@ -3302,7 +3602,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo){
       // should spear a whole column front to back, not mow a swathe — so the
       // extra targets come from the line running further, and the beam itself
       // stays a thin molten thread.
-      const len=180+spellHits(id,lv)*42;
+      const len=180+hits*42;
       const ex=ox+Math.cos(a)*len,ey=oy+Math.sin(a)*len;
       // Narrow on purpose, and narrowest at rank 1. Widening this to a flat 22
       // did fix the card's numbers, but it bought them the wrong way — a fat
@@ -3310,7 +3610,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo){
       // the targets come from; the width is what GROWS, so the card starts as
       // a hairline that spears one file and ends as a bar that takes a rank
       // with it. lv1 5px -> lv6 11px -> 13px evolved.
-      const W=4+lv*1.1;
+      const W=(4+lv*1.1)*M.size;
       // the art is driven off the real hitbox so the beam can never look wider
       // than it hits — the old draw bloomed to 26px over a 16px box
       G.fx.push({kind:'lance',w:W,x1:ox,y1:oy,x2:ex,y2:ey,col:'#ff5a3d',col2:'#ffb62e',t:0.3,dur:0.3});
@@ -3346,7 +3646,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo){
     case 'meteor':{ // meteor shower: stones hurled by the caster
       const tgt=nearestEnemy(ox,oy,320);
       if(!tgt)return false;
-      const n=spellHits(id,lv);
+      const n=hits;
       sfx('cinder');
       // launched FROM the wizard, not called from the sky: the old version
       // dropped ground-ring markers drawn with the same sprite and telegraph
@@ -3360,7 +3660,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo){
         // close-range stone sails past its target before bursting
         const dx=mx-p.x,dy=my-p.y,dd=Math.hypot(dx,dy)||1,spd=340;
         G.bullets.push({x:p.x,y:p.y,vx:dx/dd*spd,vy:dy/dd*spd,r:4,dmg,
-          life:dd/spd,tx:mx,ty:my,owner:p,col,rocket:true,aoe:26+lv*2.5,
+          life:dd/spd,tx:mx,ty:my,owner:p,col,rocket:true,aoe:(26+lv*2.5)*M.size,
           ghost:1,met:1,trail:true,trailCol:i%2?'#ffb62e':'#ff5a3d',sparkTrail:true});
       });
       crText(tgt.x,tgt.y);
@@ -3372,11 +3672,11 @@ function castSpell(p,id,lv,ox,oy,mul,echo){
       // little faster than EMBER FAN throws them, and AIMED — the fan turns
       // onto the nearest foe instead of following the stick, so the card can
       // be held while you kite.
-      const g=coneGeom(lv);
+      const g=coneGeom(lv);g.len*=M.size;g.half/=M.size;
       const tgt=nearestEnemy(ox,oy,g.len+40);
       if(!tgt)return false;
       const a=Math.atan2(tgt.y-oy,tgt.x-ox);
-      const n=spellHits(id,lv);
+      const n=hits;
       // reach is coneGeom's len: pick the life from the speed so the sparks
       // burn out exactly where the old wedge ended
       const spd=250;
@@ -3399,7 +3699,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo){
       crText(ox,oy);
       break;}
     case 'aura':{ // decaying presence: the caster IS the weapon
-      const rad=auraRad(id,lv);
+      const rad=auraRad(id,lv)*M.size;
       queryEnemies(ox,oy,rad,e=>{
         if(dist2(ox,oy,e.x,e.y)<(rad+e.r)*(rad+e.r))damageEnemy(e,dmg,p);
       });
@@ -3444,7 +3744,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo){
       // stayed a single small pop at every level. It is now what the data always
       // said it was: `h + hp*(lv-1)` blooms walking the knot, and with that it
       // is Illusion's answer to FLAME SIGIL.
-      const R=28+lv*4,n=spellHits(id,lv);
+      const R=(28+lv*4)*M.size,n=hits;
       sfx('ablast');
       // the blooms are joined into a constellation once the last one lands, so
       // a big cast leaves a shape on the screen instead of n unrelated pops
@@ -3470,7 +3770,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo){
       const first=nearestEnemy(ox,oy,220);
       if(!first)return false;
       let cur=first,px=ox,py=oy;
-      const hitSet=new Set(),jumps=spellHits(id,lv),jr=160;
+      const hitSet=new Set(),jumps=hits,jr=160;
       const link=[ox,oy];
       for(let i=0;i<jumps&&cur;i++){
         // white-hot core under a coloured arc, each link a step further round
@@ -3503,7 +3803,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo){
       // re-dazing anything that wanders into it.
       const tgt=nearestEnemy(ox,oy,300);
       if(!tgt)return false;
-      const R=44+lv*4,stunDur=lv>6?2.0:1.5;
+      const R=(44+lv*4)*M.size,stunDur=lv>6?2.0:1.5;
       // the dream opens as a wide prismatic dome and then stays on the ground
       // for as long as the daze lasts, so you can see the window you bought
       if(fxRoom()){
@@ -3618,9 +3918,258 @@ function castSpell(p,id,lv,ox,oy,mul,echo){
       sfx('souls');
       if(!echo)addText(tgt.x,tgt.y-16,'THE MAW OPENS','#8ef0a0');
       break;}
+    default:{ // spells that live in a path block (definePath)
+      const f=PATH_CAST[d.fx];
+      if(f)return f(p,{id,lv,ox,oy,mul,echo:!!echo,dmg,crit,hits,col,mod:M,alt:M.alt||0,crText})!==false;}
   }
   return true;
 }
+
+// ============================================================
+// THE PATH BLOCKS — one definePath() per path, nothing of a path anywhere else
+// (docs/PATHS.md). The first three paths predate the kit and stay in the tables
+// and the castSpell switch above.
+// ============================================================
+
+// ---- frost ---- PATH OF WINTER: chill, freeze, shatter
+// The loop: anything of yours chills; NOVA and SPIKE freeze what is already
+// cold; frozen foes take +20% from EVERY friend and burst when they die.
+// Light: hard cyan-white facets on deep teal, square and still. Illusion's
+// white is a rainbow and moves; the frost boss draws rings, this never does.
+const FROST={lit:'#f2fdff',body:'#a8f0ff',mid:'#5fb8d8',deep:'#2f6f9a'};
+// one crystal standing at x,y, leaning by `a` (radians from upright)
+function iceSpike(g,x,y,a,len,w){
+  const ux=Math.sin(a),uy=-Math.cos(a),nx=-uy*w,ny=ux*w,tx=x+ux*len,ty=y+uy*len;
+  g.fillStyle=FROST.deep;g.beginPath();g.moveTo(x-nx-ux,y-ny-uy);g.lineTo(tx,ty);g.lineTo(x+nx,y+ny);g.closePath();g.fill();
+  g.fillStyle=FROST.body;g.beginPath();g.moveTo(x-nx*0.6,y-ny*0.6);g.lineTo(tx,ty);g.lineTo(x+nx*0.25,y+ny*0.25);g.closePath();g.fill();
+  g.fillStyle=FROST.lit;g.fillRect(x+ux*len*0.35-0.5,y+uy*len*0.35-0.5,1,Math.max(1,len*0.25));
+}
+function iceBits(x,y,n,sp){
+  if(G.particles.length>780)return;
+  for(let i=0;i<n;i++){const a=Math.random()*TAU,s=sp*(0.4+Math.random()*0.7);
+    G.particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-20,t:0.3+Math.random()*0.35,
+      col:i%3?FROST.body:(i&1?FROST.lit:FROST.mid),size:1+(Math.random()<0.35?1:0),drag:3});}
+}
+definePath('frost',{
+  name:'PATH OF WINTER',short:'WINTER',col:'#a8f0ff',light:['#a8f0ff',0.12],ready:1,
+  desc:'cold that slows, stops and breaks the horde',
+  how:'CHILL FOES, THEN FREEZE THEM. FROZEN FOES BREAK UNDER EVERYONE\u2019S HITS.',
+  actives:['icicle','fnova','blizzard','glacier'],first:['icicle','fnova','blizzard'],ult:'abszero',
+  spells:{
+    icicle:{name:'ICICLE VOLLEY',col:'#a8f0ff',max:6,desc:'a fan of ice that pierces and chills',
+      evoName:'HAILSTORM',evoDesc:'a wall of ice, shard after shard',
+      alt:{name:'WINTER\u2019S TEETH',desc:'few shards, but they run through everything',hits:-3,dmg:1.45},
+      sp:{a:15,b:4,c:1.0,r:0.92,h:2,hp:0.6,fx:'icicle'}},
+    fnova:{name:'FROST NOVA',col:'#5fb8d8',max:6,desc:'a cold burst that freezes chilled foes',
+      evoName:'FLASH FREEZE',evoDesc:'wider, and it freezes at first touch',
+      alt:{name:'AFTERSHOCK',desc:'every nova rings out twice',again:0.7,dmg:0.85},
+      sp:{a:20,b:10.5,c:2.3,r:0.93,h:1,hp:0,fx:'fnova'}},
+    blizzard:{name:'BLIZZARD',col:'#d8f6ff',max:6,desc:'a snowstorm settles on the thickest knot',
+      evoName:'WHITEOUT',evoDesc:'a storm as wide as the street',
+      alt:{name:'EYE OF THE STORM',desc:'the storm leaves its place and walks with you',dmg:1.15,size:0.8},
+      sp:{a:30,b:12,c:4.4,r:0.94,h:1,hp:0,fx:'blizzard'}},
+    glacier:{name:'GLACIAL SPIKE',col:'#2f9fd8',max:6,desc:'a spike of ice under the biggest foe — half again on the chilled',
+      evoName:'MOUNTAIN\u2019S FANG',evoDesc:'a spike that splits the sky',
+      alt:{name:'AVALANCHE',desc:'three smaller spikes, three victims',hits:2,dmg:0.6},
+      sp:{a:64,b:34,c:2.6,r:0.91,h:1,hp:0,fx:'glacier'}},
+    abszero:{name:'ABSOLUTE ZERO',col:'#f2fdff',max:4,ult:1,desc:'the whole field stops, then shatters',
+      evoName:'',evoDesc:'',sp:{a:150,b:60,c:10,r:0.92,h:1,hp:0,fx:'abszero'}}
+  },
+  pas:{
+    shatter:{name:'SHATTER',col:'#f2fdff',ranks:3,vals:[1,1.5,2],
+      desc:['a chilled foe that dies bursts into shards, whoever killed it','bigger shards: +50% burst damage','a storm of shards: double burst damage']},
+    deepcold:{name:'DEEP COLD',col:'#5fb8d8',ranks:3,vals:[1.12,1.21,1.3],
+      desc:['your spells hit chilled foes 12% harder, bosses too','21% harder on chilled foes','30% harder on chilled foes']},
+    bitter:{name:'BITTER WIND',col:'#a8f0ff',ranks:2,vals:[0.8,0.65],
+      desc:['foes near you walk 20% slower','foes near you walk 35% slower']}
+  },
+  cast:{
+    icicle(p,c){
+      const t=nearestEnemy(c.ox,c.oy,320);if(!t)return false;
+      const a0=Math.atan2(t.y-c.oy,t.x-c.ox),n=c.hits;
+      for(let i=0;i<n;i++){
+        const a=a0+(i-(n-1)/2)*0.075;
+        G.bullets.push({x:c.ox,y:c.oy,vx:Math.cos(a)*270,vy:Math.sin(a)*270,r:3,dmg:c.dmg,life:1.15,owner:p,col:c.col,
+          path:'frost',pierce:c.alt?99:1,glow:true,trail:true,trailCol:FROST.mid});
+      }
+      sfx('icebolt');c.crText(c.ox,c.oy);
+    },
+    fnova(p,c){
+      const R=(52+c.lv*5)*c.mod.size,flash=c.mod!==EVO_NONE&&!c.alt;let n=0;
+      foesIn(c.ox,c.oy,R,()=>{n++;});
+      if(!n)return false;
+      foesIn(c.ox,c.oy,R,e=>{
+        const cold=flash||isCold(e);
+        damageEnemy(e,c.dmg*(e.boss&&isCold(e)?1.5:1),p); // what cannot freeze cracks instead
+        if(!e.dead){if(cold)freezeFoe(e,0.8+c.lv*0.1);else chillFoe(e,0.6,1.8);}
+      });
+      if(fxRoom())G.fx.push({kind:'frnova',x:c.ox,y:c.oy,r:R,seed:(G.time*10)|0,t:0.45,dur:0.45});
+      iceBits(c.ox,c.oy,10,150);sfx('icenova');c.crText(c.ox,c.oy);
+    },
+    blizzard(p,c){
+      const t=nearestEnemy(c.ox,c.oy,300);if(!t)return false;
+      const R=(40+c.lv*4)*c.mod.size;
+      const f={kind:'frzone',x:c.alt?p.x:t.x,y:c.alt?p.y:t.y,r:R,dps:c.dmg,walk:c.alt?1:0,tick:0,t:3.2,dur:3.2,ground:1,own:p,seed:(G.time*7)|0};
+      if(c.echo)G.fx.push(f);else plant(p,f,2); // a mirror's thin storm never takes the place of a real one
+      sfx('icestorm');c.crText(t.x,t.y);
+    },
+    glacier(p,c){
+      const first=relicTarget(p,340);if(!first)return false;
+      const hit=[first];
+      for(let i=1;i<c.hits;i++){
+        let best=null,bd=130*130;
+        for(const e of G.enemies){if(e.dead||e.vulnMul===0||hit.indexOf(e)>=0)continue;const d=dist2(e.x,e.y,first.x,first.y);if(d<bd){bd=d;best=e;}}
+        if(best)hit.push(best);
+      }
+      for(const e of hit){
+        const cold=isCold(e);
+        if(fxRoom())G.fx.push({kind:'frspike',x:e.x,y:e.y+e.r*0.6,r:(c.alt?20:30)+c.lv*2,seed:(e.x|0)&7,t:0.6,dur:0.6});
+        iceBits(e.x,e.y,6,110);
+        damageEnemy(e,c.dmg*(cold?1.5:1),p);
+        if(!e.dead){if(cold)freezeFoe(e,1.2);else chillFoe(e,0.6,2);}
+      }
+      G.shake=Math.max(G.shake,2);sfx('icespike');c.crText(first.x,first.y);
+    },
+    abszero(p,c){
+      let n=0;foesIn(c.ox,c.oy,180,()=>{n++;});
+      if(!n)return false;
+      G.fx.push({kind:'frwinter',ground:1,own:p,x:c.ox,y:c.oy,r:180,dmg:c.dmg,hit:0,seed:(G.time*3)|0,t:1.8,dur:1.8});
+      foesIn(c.ox,c.oy,180,e=>{chillFoe(e,0.4,4);freezeFoe(e,1.9);});
+      if(!c.echo){pflash(0.45,'#a8f0ff');setSlow(0.1);addText(c.ox,c.oy-16,'ABSOLUTE ZERO',FROST.body);}
+      sfx('icenova');
+    }
+  },
+  bulletHit(b,e){if(!e.dead)chillFoe(e,0.6,1.6);iceBits(b.x,b.y,2,60);},
+  bulletDraw(g,b,x,y){const a=Math.atan2(b.vy,b.vx)+Math.PI/2;iceSpike(g,x-Math.sin(a)*4,y+Math.cos(a)*4,a,9,2);},
+  fx:{
+    frnova:{ // spikes thrown outward along the ground, then gone
+      draw(g,f,x,y,k){const e=1-k,n=14;g.globalAlpha=Math.min(1,k*2);
+        for(let i=0;i<n;i++){const a=i*TAU/n+f.seed,d=f.r*(0.25+0.65*Math.sqrt(e))*(i&1?1:0.8);
+          iceSpike(g,x+Math.cos(a)*d,y+Math.sin(a)*d,a+Math.PI/2,(i&1?9:13)*(0.5+k*0.5),2.5);}
+        g.globalAlpha=1;},
+      glow(f,x,y,k){glow(x,y,f.r*0.9,FROST.body,0.28*k);}
+    },
+    frzone:{ // the storm: chill and damage every 0.3s
+      tick(f,dt){
+        if(f.walk&&!f.own.dead){f.x=lerp(f.x,f.own.x,Math.min(1,dt*6));f.y=lerp(f.y,f.own.y,Math.min(1,dt*6));}
+        f.tick-=dt;
+        if(f.tick<=0){f.tick+=0.3;foesIn(f.x,f.y,f.r,e=>{damageEnemy(e,f.dps*0.3,f.own);if(!e.dead)chillFoe(e,0.5,0.9);});}
+      },
+      draw(g,f,x,y,k){ // rime on the floor, snow driven across it on a slant
+        const fade=Math.min(1,f.t/0.4,(f.dur-f.t)/0.25+0.2);
+        g.globalAlpha=fade*0.5;
+        for(let i=0;i<40;i++){const a=h2(i,f.seed,3)*TAU,d=f.r*Math.sqrt(h2(i,f.seed,5)),s=2+(i%4),rx=Math.round(x+Math.cos(a)*d),ry=Math.round(y+Math.sin(a)*d);
+          g.fillStyle=i&1?FROST.body:FROST.mid;g.fillRect(rx-s,ry,s*2+1,1);if(i%3===0)g.fillRect(rx-s+2,ry-1,s,1);}
+        g.globalAlpha=fade*0.95;
+        for(let i=0;i<56;i++){const u=(h2(i,f.seed,9)+G.time*(1.1+0.6*h2(i,2,f.seed)))%1,v=h2(i,f.seed,11)*2-1,w=Math.sqrt(1-v*v);
+          const fx=Math.round(x+(u*2-1)*f.r*w),fy=Math.round(y+v*f.r+(u-0.5)*22);
+          g.fillStyle=i%3?FROST.lit:FROST.body;g.fillRect(fx,fy,2,i%4?1:2);g.fillRect(fx-2-(i&1),fy-1,2+(i&1),1);}
+        g.globalAlpha=1;},
+      glow(f,x,y){glow(x,y,f.r,FROST.body,0.10);}
+    },
+    frspike:{ // three crystals punched up through the floor
+      draw(g,f,x,y,k){const up=Math.min(1,(1-k)*7),h=f.r*up;g.globalAlpha=Math.min(1,k*3);
+        iceSpike(g,x-6,y+1,-0.38,h*0.6,3);iceSpike(g,x+6,y+1,0.34,h*0.68,3);iceSpike(g,x,y+3,(f.seed-3)*0.02,h,4.5);
+        g.globalAlpha=1;},
+      glow(f,x,y,k){glow(x,y-f.r*0.4,f.r*0.8,FROST.body,0.4*k);}
+    },
+    frwinter:{ // the ultimate: the field holds its breath, then everything breaks
+      tick(f){
+        if(f.hit||f.t>0.35)return;
+        f.hit=1;
+        foesIn(f.x,f.y,f.r,e=>{iceBits(e.x,e.y,3,120);damageEnemy(e,f.dmg,f.own);});
+        G.shake=Math.max(G.shake,6);sfx('shatter');
+      },
+      draw(g,f,x,y,k){const e=Math.min(1,(1-k)*5),n=30; // frost ferns racing out from the caster
+        g.globalAlpha=f.hit?f.t/0.35:0.85;
+        for(let i=0;i<n;i++){const a=i*TAU/n+h2(i,f.seed,1)*0.2,L=f.r*e*(0.55+0.45*h2(i,f.seed,2));
+          for(let j=1;j<=6;j++){const d=L*j/6,px=Math.round(x+Math.cos(a)*d),py=Math.round(y+Math.sin(a)*d);
+            g.fillStyle=j>4?FROST.lit:(i&1?FROST.body:FROST.mid);g.fillRect(px-1,py,3,1);if(j&1)g.fillRect(px,py-1,1,3);}}
+        if(f.hit)for(let i=0;i<10;i++){const a=i*TAU/10+1,d=f.r*(1-f.t);iceSpike(g,x+Math.cos(a)*d,y+Math.sin(a)*d,a+Math.PI/2,12,3);}
+        g.globalAlpha=1;},
+      glow(f,x,y,k){glow(x,y,f.r*0.8,FROST.body,f.hit?0.35:0.16);}
+    }
+  },
+  hooks:{
+    // SHATTER: one burst per corpse whoever holds the passive (best rank), and
+    // a burst never sets off another — hooks do not nest
+    partyKill(p,e){
+      if(!p.pas.shatter||e._shat||!isCold(e))return;
+      for(const q of G.players)if(!q.dead&&(q.pas.shatter||0)>p.pas.shatter)return;
+      e._shat=1;
+      const dmg=(9+1.3*G.level)*PASSIVES.shatter.vals[p.pas.shatter-1]*p.dmgMul;
+      if(fxRoom())G.fx.push({kind:'frnova',x:e.x,y:e.y,r:36,seed:e.x|0,t:0.3,dur:0.3});
+      iceBits(e.x,e.y,5,130);sfx('icebreak');
+      foesIn(e.x,e.y,40,o=>{damageEnemy(o,dmg,p);});
+    },
+    mul:(p,e)=>p.pas.deepcold&&isCold(e)?PASSIVES.deepcold.vals[p.pas.deepcold-1]:1,
+    tick(p,dt){
+      if(!p.pas.bitter||(p.pv.bitter=(p.pv.bitter||0)-dt)>0)return;
+      p.pv.bitter=0.25;
+      const m=PASSIVES.bitter.vals[p.pas.bitter-1];
+      foesIn(p.x,p.y,72,e=>chillFoe(e,m,0.4));
+    }
+  },
+  draw(g,p,x,y){ // BITTER WIND: snow blown round the mage out to the ring's edge
+    if(!p.pas.bitter)return;
+    g.fillStyle=FROST.body;g.globalAlpha=0.55;
+    for(let i=0;i<14;i++){const a=G.time*(0.9+0.05*i)+i*2.4,d=72*(0.55+0.45*h2(i,p.idx,7));g.fillRect(Math.round(x+Math.cos(a)*d),Math.round(y+Math.sin(a)*d),i&1?2:1,1);}
+    g.globalAlpha=1;
+  },
+  snd:{
+    icebolt:[80,()=>{beep(1900,0.06,'triangle',-700,0.04);noiseHit(0.04,0.04,5200);}],
+    icenova:[140,()=>{noiseHit(0.3,0.14,4200);beep(1320,0.25,'triangle',-800,0.07);}],
+    icestorm:[200,()=>{noiseHit(0.8,0.08,1800);beep(660,0.4,'sine',-200,0.04);}],
+    icespike:[120,()=>{noiseHit(0.12,0.14,2600);beep(240,0.16,'square',320,0.07);}],
+    icebreak:[90,()=>{noiseHit(0.10,0.08,5000);beep(1560,0.08,'square',-500,0.035);}]
+  },
+  es:{
+    'PATH OF WINTER':'SENDA DEL INVIERNO','WINTER':'INVIERNO',
+    'cold that slows, stops and breaks the horde':'frío que frena, detiene y rompe a la horda',
+    'CHILL FOES, THEN FREEZE THEM. FROZEN FOES BREAK UNDER EVERYONE\u2019S HITS.':'ENFRÍA Y LUEGO CONGELA. LOS CONGELADOS SE ROMPEN CON LOS GOLPES DE TODOS.',
+    'ICICLE VOLLEY':'ANDANADA DE CARÁMBANOS','a fan of ice that pierces and chills':'un abanico de hielo que atraviesa y enfría',
+    'HAILSTORM':'GRANIZADA','a wall of ice, shard after shard':'un muro de hielo, esquirla tras esquirla',
+    'WINTER\u2019S TEETH':'DIENTES DEL INVIERNO','few shards, but they run through everything':'pocas esquirlas, pero lo atraviesan todo',
+    'FROST NOVA':'NOVA DE ESCARCHA','a cold burst that freezes chilled foes':'estallido que congela a los ya enfriados',
+    'FLASH FREEZE':'HELADA SÚBITA','wider, and it freezes at first touch':'más amplia, y congela al primer toque',
+    'AFTERSHOCK':'RÉPLICA','every nova rings out twice':'cada nova resuena dos veces',
+    'BLIZZARD':'VENTISCA','a snowstorm settles on the thickest knot':'una tormenta de nieve cae sobre el grupo más denso',
+    'WHITEOUT':'BLANCURA TOTAL','a storm as wide as the street':'una tormenta tan ancha como la calle',
+    'EYE OF THE STORM':'OJO DE LA TORMENTA','the storm leaves its place and walks with you':'la tormenta deja su sitio y camina contigo',
+    'GLACIAL SPIKE':'PÚA GLACIAL','a spike of ice under the biggest foe — half again on the chilled':'una púa de hielo bajo el enemigo más grande — la mitad más si está enfriado',
+    'MOUNTAIN\u2019S FANG':'COLMILLO DE LA MONTAÑA','a spike that splits the sky':'una púa que parte el cielo',
+    'AVALANCHE':'AVALANCHA','three smaller spikes, three victims':'tres púas menores, tres víctimas',
+    'ABSOLUTE ZERO':'CERO ABSOLUTO','the whole field stops, then shatters':'todo el campo se detiene y luego se hace añicos',
+    'SHATTER':'AÑICOS','a chilled foe that dies bursts into shards, whoever killed it':'un enemigo enfriado que muere estalla en esquirlas, lo mate quien lo mate',
+    'bigger shards: +50% burst damage':'esquirlas mayores: +50% de daño del estallido','a storm of shards: double burst damage':'tormenta de esquirlas: estallido con daño doble',
+    'DEEP COLD':'FRÍO PROFUNDO','your spells hit chilled foes 12% harder, bosses too':'tus hechizos dañan un 12% más a los enfriados, jefes incluidos',
+    '21% harder on chilled foes':'21% más a los enfriados','30% harder on chilled foes':'30% más a los enfriados',
+    'BITTER WIND':'VIENTO CRUDO','foes near you walk 20% slower':'los enemigos cercanos andan un 20% más lentos',
+    'foes near you walk 35% slower':'los enemigos cercanos andan un 35% más lentos'
+  }
+});
+// ---- end frost ----
+
+
+// ---- storm ---- PATH OF STORMS goes here
+// ---- end storm ----
+
+
+// ---- stone ---- PATH OF STONE goes here
+// ---- end stone ----
+
+
+// ---- blood ---- PATH OF BLOOD goes here
+// ---- end blood ----
+
+
+// ---- grove ---- PATH OF THE GROVE goes here
+// ---- end grove ----
+
+
+// ---- dawn ---- PATH OF DAWN goes here
+// ---- end dawn ----
+
 
 // ---------- signature spell casting ----------
 // relics exist to break bosses, so they aim at the boss whenever one is in
@@ -3770,29 +4319,15 @@ function fireRelic(p,id,r,dt){
 
 // ---------- level up ----------
 function buildOffers(p){
-  // the first draft of a school run IS the school choice — one card per path
-  if(schoolsOn()&&!p.school)return SCHOOL_IDS.map(id=>({kind:'school',id}));
+  // the first draft of a school run IS the school choice — one card per path —
+  // and so is the first one after the first boss falls (never the same path twice)
+  if(schoolsOn()&&(!p.school||(G.path2&&!p.school2))){
+    const open=SCHOOL_IDS.filter(id=>id!==p.school);
+    if(open.length)return open.map(id=>({kind:'school',id}));
+  }
+  if(schoolsOn())return buildPathOffers(p);
   const pool=[];
-  if(schoolsOn()){
-    // hard lock: your school's spells plus Magic Missile, nothing else.
-    // The ultimate joins the pool only after the party's first boss kill.
-    const sc=SCHOOLS[p.school];
-    const ids=['blaster',...sc.actives];
-    if(G.bossKills>0)ids.push(sc.ult);
-    for(const id of ids){
-      const w=p.weapons[id];
-      if(!w)pool.push({kind:'new',id});
-      else if(w.lv<WEAPONS[id].max)pool.push({kind:'up',id});
-      else if(!w.evo&&!WEAPONS[id].ult)pool.push({kind:'evo',id});
-    }
-    // passives are multipliers on a kit — a crit chance or a burn bonus on
-    // one lv1 spell is a dead pick, and drafting them early made the school
-    // feel sluggish. They join the board once two school spells are owned.
-    const owned=sc.actives.filter(id=>p.weapons[id]).length;
-    if(owned>=2)for(const pid of sc.passives){
-      if((p.pas[pid]||0)<PASSIVES[pid].ranks)pool.push({kind:'pas',id:pid});
-    }
-  }else for(const id of WEAPON_IDS){
+  for(const id of WEAPON_IDS){
     const w=p.weapons[id];
     if(!w)pool.push({kind:'new',id});
     else if(w.lv<WEAPONS[id].max)pool.push({kind:'up',id});
@@ -3803,12 +4338,66 @@ function buildOffers(p){
   // on the board, not lost to the shuffle
   const ei=pool.findIndex(o=>o.kind==='evo');
   if(ei>2)pool.unshift(pool.splice(ei,1)[0]);
-  const offers=pool.slice(0,3);
-  // exhausted pool: golden boons, not heal filler — late income keeps buying
-  // real power (a dead picker gets max hp, healing a corpse is wasted)
+  return goldFill(p,pool.slice(0,3));
+}
+// exhausted pool: golden boons, not heal filler — late income keeps buying
+// real power (a dead picker gets max hp, healing a corpse is wasted)
+function goldFill(p,offers){
   const gold=[{kind:'gdmg'},p.dead?{kind:'gmhp'}:{kind:'gheal'},{kind:'gspd'}];
   while(offers.length<3)offers.push(gold[offers.length%3]);
   return offers;
+}
+// what one path still has for this player
+function pathPool(p,sid){
+  const sc=SCHOOLS[sid],pool=[],ids=sc.actives.slice();
+  // the ultimate joins the pool only after the party's first boss kill
+  if(G.bossKills>0)ids.push(sc.ult);
+  for(const id of ids)pushSpellOffer(pool,p,id);
+  // passives are multipliers on a kit — a crit chance or a burn bonus on
+  // one lv1 spell is a dead pick, and drafting them early made the school
+  // feel sluggish. They join the board once two of the path's spells are owned.
+  const owned=sc.actives.filter(id=>p.weapons[id]).length;
+  if(owned>=2)for(const pid of sc.passives){
+    if((p.pas[pid]||0)<PASSIVES[pid].ranks)pool.push({kind:'pas',id:pid});
+  }
+  return pool;
+}
+// an evolution is a FORK: 'evo' is the first form, 'evob' the second (WEAPONS[id].alt)
+function pushSpellOffer(pool,p,id){
+  const w=p.weapons[id],d=WEAPONS[id];
+  if(!w)pool.push({kind:'new',id});
+  else if(w.lv<d.max)pool.push({kind:'up',id});
+  else if(!w.evo&&!d.ult){pool.push({kind:'evo',id});if(d.alt)pool.push({kind:'evob',id});}
+}
+// hard lock: your own two paths plus Magic Missile, nothing else. With two
+// paths the board always shows one card of each while both have any left, so
+// every draft asks "deeper or wider" — the third card is anyone's.
+// cards bought from one path so far
+function pathCards(p,sid){
+  let n=0;
+  for(const id in p.weapons)if(WEAPONS[id].school===sid)n+=p.weapons[id].lv+(p.weapons[id].evo?1:0);
+  for(const id in p.pas)if(PASSIVES[id].school===sid)n+=p.pas[id];
+  return n;
+}
+function buildPathOffers(p){
+  const decks=pathsOf(p).map(sid=>shuffle(pathPool(p,sid))),rest=[],offers=[];
+  pushSpellOffer(rest,p,'blaster');
+  // an evolution is the jackpot purchase — when one is eligible it must be on
+  // the board, both forms side by side, not lost to the shuffle
+  const evs=shuffle([...decks.flat(),...rest].filter(o=>o.kind==='evo'));
+  if(evs.length){
+    const id=evs[0].id;
+    offers.push(evs[0]);if(WEAPONS[id].alt)offers.push({kind:'evob',id});
+    const third=shuffle([...decks.flat(),...rest].filter(o=>o.kind!=='evo'&&o.kind!=='evob'))[0];
+    if(third)offers.push(third);
+    return goldFill(p,offers);
+  }
+  if(decks.length>1)for(const d of decks)if(d.length)offers.push(d.pop());
+  // ...and it leans to the second path until that has caught up with the first
+  if(decks.length>1&&decks[1].length&&pathCards(p,p.school2)<pathCards(p,p.school))offers.push(decks[1].pop());
+  const pool=shuffle([...decks.flat(),...rest]);
+  while(offers.length<3&&pool.length)offers.push(pool.pop());
+  return goldFill(p,shuffle(offers));
 }
 // seconds a card row must be visible before a confirm press is accepted
 const DRAFT_ARM=0.45;
@@ -3824,11 +4413,14 @@ function startLevelup(free){
   G.state='levelup';
   G.levelupT=0;
   G.levelupPicks=pickers.map(p=>({p,offers:buildOffers(p),sel:1,done:false,openT:0}));
+  // PATH rows start each player on a different path, so four people mashing A
+  // (or four dead pads) do not end up as four of the same mage
+  for(const pk of G.levelupPicks)if(pk.offers[0].kind==='school')pk.sel=pk.p.idx*Math.max(1,pk.offers.length>>2)%pk.offers.length;
   sfx('levelup');
 }
 function applyOffer(p,o){
   if(o.kind==='school'){
-    p.school=o.id;
+    if(p.school)p.school2=o.id;else p.school=o.id;
     const sc=SCHOOLS[o.id];
     flash('P'+(p.idx+1)+' WALKS THE '+sc.name);
     addSparkles(p.x,p.y-4,sc.col,26,90);
@@ -3850,10 +4442,10 @@ function applyOffer(p,o){
     }
   }
   else if(o.kind==='up')p.weapons[o.id].lv++;
-  else if(o.kind==='evo'){
-    p.weapons[o.id].evo=true;
+  else if(o.kind==='evo'||o.kind==='evob'){
+    p.weapons[o.id].evo=o.kind==='evob'?2:true;
     addSparkles(p.x,p.y,'#ffd23e',24,70);
-    flash(WEAPONS[o.id].evoName+' AWAKENS');
+    flash((o.kind==='evob'?WEAPONS[o.id].alt.name:WEAPONS[o.id].evoName)+' AWAKENS');
   }
   else if(o.kind==='gdmg')p.dmgMul+=0.12;
   else if(o.kind==='gspd')p.speedMul=Math.min(1.9,p.speedMul+0.08);
@@ -3865,13 +4457,13 @@ function applyOffer(p,o){
 // no choice is ever made while the game runs). forced (timeout / lost pad)
 // resolves the chain immediately with a random starter.
 function takeOffer(pick,forced){
-  const res=applyOffer(pick.p,pick.offers[pick.sel]);
+  const o=pick.offers[pick.sel],res=applyOffer(pick.p,o);
   if(res==='chain'){
-    const first=shuffle(SCHOOLS[pick.p.school].first.slice());
+    const first=shuffle(SCHOOLS[o.id].first.slice());
     pick.offers=first.slice(0,3).map(id=>({kind:'new',id}));
     pick.sel=1;pick.chain=1; // the render titles this row "PICK YOUR FIRST SPELL"
     pick.openT=0; // new cards: re-arm the confirm grace
-    G.levelupT=0; // ...and the hostage clock: the chained row is a NEW choice
+    if(!forced)G.levelupT=0; // ...and the hostage clock: the chained row is a NEW choice (four dead pads resolve together)
     if(forced){
       pick.done=true;
       applyOffer(pick.p,pick.offers[(Math.random()*pick.offers.length)|0]);
@@ -3905,10 +4497,10 @@ function applyBuff(p,type){
     // an arcane mote stolen from ARCANOMAGUS before it could drink it back
     case 'spark':p.dmgMul+=0.06;addText(p.x,p.y-12,'+ARCANE','#c9a4ff');addSparkles(p.x,p.y,'#c9a4ff',12,70);sfx('levelup');return;
     case 'pod':{
-      // school runs: the pod deals from your own school's deck (plus Magic
+      // school runs: the pod deals from your own paths' decks (plus Magic
       // Missile). Evolutions stay draft-only jackpots.
       if(schoolsOn()){
-        const ids=p.school?['blaster',...SCHOOLS[p.school].actives]:['blaster'];
+        const ids=['blaster'];for(const sid of pathsOf(p))ids.push(...SCHOOLS[sid].actives);
         const smiss=ids.filter(id=>!p.weapons[id]);
         if(smiss.length){
           const id=smiss[(Math.random()*smiss.length)|0];
@@ -4607,7 +5199,7 @@ function tickBossFx(dt,alive){
           G.shake=Math.max(G.shake,5);sfx('boom');
         }
         break;}
-      default: f.t-=dt;
+      default:{f.t-=dt;const T=PATH_FX[f.kind];if(T&&T.tick)T.tick(f,dt,alive);}
     }
   }
 }
@@ -9911,7 +10503,8 @@ function update(dt){
         continue;
       }
       const nx=navX(pad);
-      if(nx){pick.sel=clamp(pick.sel+nx,0,2);sfx('select');}
+      // the PATH row is a ring of nine: it wraps, so nothing is over 4 taps away
+      if(nx){const n=pick.offers.length;pick.sel=n>3?(pick.sel+nx+n)%n:clamp(pick.sel+nx,0,n-1);sfx('select');}
       // CLASSIC banks drafts and deals them back to back in the break; play
       // never reads the face buttons (auto-fire), so a reflex press landed on
       // the pre-highlighted card the frame it appeared — the pick was made for
@@ -10013,7 +10606,11 @@ function update(dt){
       if(p.lavaT>0.35){p.lavaT=0;bossHit(p,0.05);addParticles(p.x,p.y,VOLC.lava,2,30);}
     }else p.lavaT=0;
     if(p.dead)continue;
+    const wx=p.x,wy=p.y;
     moveCollide(p,mx*sp*dt,my*sp*dt);
+    // px really walked this frame: the stick into a wall, a shove or the camera
+    // leash earn nothing (see the `move` hook)
+    const walked=mx||my?Math.hypot(p.x-wx,p.y-wy):0;
     // a shove in flight: decaying slide, on top of the stick
     if(p.kbT>0){
       p.kbT-=dt;
@@ -10032,11 +10629,12 @@ function update(dt){
     G.aimScale=rangeMul();
     for(const id in p.weapons)fireWeapon(p,id,p.weapons[id],dt);
     for(const id in p.relics)fireRelic(p,id,p.relics[id],dt);
+    tickPaths(p,dt,walked);
     G.aimScale=0;
 
     queryEnemies(p.x,p.y,44,e=>{
       const rr=e.r+p.r;
-      if(!e.air&&dist2(p.x,p.y,e.x,e.y)<rr*rr){
+      if(!e.air&&!(e.iceT>0)&&dist2(p.x,p.y,e.x,e.y)<rr*rr){ // a frozen body cannot bite
         if(e.type==='bomber'){if(e.fuse<0)e.fuse=0.6;}
         // (burster v2: being shot no longer lights the fuse — the pop is an attack it chooses)
         // hugging a boss floors at 12% maxhp per tick for the same reason as
@@ -10088,6 +10686,7 @@ function update(dt){
     if(e.dead)continue;
     if(e.flash>0)e.flash-=dt;
     if(e.life>0){e.life-=dt;if(e.life<=0){e.dead=true;addParticles(e.x,e.y,'#d84343',6,60);continue;}}
+    if(tickFoeStatus(e,dt))continue; // frozen solid: it does nothing at all this frame
     let tgt=null,bd=1e9;
     for(const p of alive){
       const d=dist2(e.x,e.y,p.x,p.y);
@@ -10436,7 +11035,7 @@ function update(dt){
     if(b.met)continue;
     let hit=null;
     queryEnemies(b.x,b.y,b.r,e=>{
-      if(hit)return;
+      if(hit||(b._hits&&b._hits.indexOf(e)>=0))return;
       const rr=e.r+b.r;
       if(dist2(b.x,b.y,e.x,e.y)<rr*rr)hit=e;
     });
@@ -10457,6 +11056,11 @@ function update(dt){
       }
       else if(b.rocket){explode(b.x,b.y,b.aoe,b.dmg,b.owner);if(b.met)metImpact(b.x,b.y,b.aoe);}
       else damageEnemy(hit,b.dmg,b.owner);
+      // path bolts: b.path names the block that owns the bolt, b.pierce is how
+      // many more bodies it may pass through
+      const PB=b.path&&PATHS[b.path];
+      if(PB&&PB.bulletHit)PB.bulletHit(b,hit);
+      if(b.pierce>0){b.pierce--;(b._hits=b._hits||[]).push(hit);continue;}
       // a volley is many bolts: this fires once per bolt per impact, so it has
       // to stay cheap or a single cast pays for it n times over
       if(b.starHit)starHit(b.x,b.y,3);
@@ -10776,7 +11380,9 @@ function stripes(g,x,y,w,h,col,phase){
 function drawFx(f,W2V,g){
   const pt=W2V(f.x||0,f.y||0),x=pt[0],y=pt[1];
   const k=clamp(f.t/(f.dur||0.3),0,1);
-  if(LIGHT_ON&&g===ctx){const lg=FX_GLOW[f.kind];if(lg)lg(f,x,y,k,W2V);}
+  const PF=PATH_FX[f.kind];
+  if(LIGHT_ON&&g===ctx){const lg=FX_GLOW[f.kind]||(PF&&PF.glow);if(lg)lg(f,x,y,k,W2V);}
+  if(PF){if(PF.draw)PF.draw(g,f,x,y,k,W2V);return;}
   switch(f.kind){
     case 'tel':{
       const rgb=hexRgb(f.col);
@@ -11557,6 +12163,8 @@ function render(){
         ctx.beginPath();ctx.arc(x,y,e.r+3,0,TAU);ctx.stroke();
       }
     }
+    if(e.chillT>0||e.iceT>0)drawCold(ctx,e,x,y);
+    for(const D of FOE_DRAW)D(ctx,e,x,y);
     if(e.elite)drawSpriteC(ctx,eliteMarkSprite,x,y-e.r-8,1);
     if(e.hunted)drawSpriteC(ctx,huntMarkSprite,x,y-e.r-12,1);
     // A bounty must be legible BEFORE it pays. Four pulsing pixels preserve
@@ -11585,7 +12193,10 @@ function render(){
     if(p.flash>0){ctx.fillStyle='rgba(255,80,80,0.6)';ctx.fillRect(x-6,y-8,12,14);}
     drawSpriteC(ctx,heroFrame(p),x,y-2);
     // path accents: transparent 12x12 overlays on the bare hero (the robe colour never changes)
-    const hg=HERO_GLOW[p.school];if(hg)glow(x,y+5,6,hg[0],hg[1]);
+    // the first path lights the feet, the second the hat
+    {const a=p.school&&SCHOOLS[p.school],b=p.school2&&SCHOOLS[p.school2];
+    if(a)glow(x,y+5,6,a.light[0],a.light[1]);if(b)glow(x,y-8,5,b.light[0],b.light[1]);}
+    drawPaths(ctx,p,x,y);
     glow(x,y,14,PCOLORS[p.col],0.20);
     const fw=p.weapons.flame;
     if(fw){
@@ -11614,7 +12225,7 @@ function render(){
       const aw=p.weapons[aid];
       const dt=!!p.pas.dtouch;
       if(!aw&&!dt)continue;
-      const rad=aw?auraRad(aid,Math.min(aw.lv,6)+(aw.evo?2:0)):dtRad(p);
+      const rad=aw?weaponAuraRad(aid,aw):dtRad(p);
       const rot=aid==='decay';
       glow(x,y,rad,aw?(rot?MAT.rot.L:'#ffb62e'):MAT.grave.L,0.06);
       { // rim glow: rot-green stamps riding the rim (turning with the motes), grave violet when DEATH TOUCH is on it
@@ -11746,7 +12357,9 @@ function render(){
   for(const b of G.bullets){
     const q=W2V(b.x,b.y);
     if(b.glow||b.star||b.met||b.rocket)glow(q[0],q[1],b.r+5,b.prism?prismCol(b.prism+G.time*15):b.col,0.35);
-    if(b.met){
+    const PB=b.path&&PATHS[b.path];
+    if(PB&&PB.bulletDraw)PB.bulletDraw(ctx,b,q[0],q[1]);
+    else if(b.met){
       // a hurled stone: dark rock core in a bleed of fire. Deliberately NOT
       // the ground-ring + falling-cinder language — that telegraph now
       // belongs to boss meteors alone.
@@ -11987,7 +12600,10 @@ function renderHUD(vw,vh){
     else{
       ctx.fillStyle='#3a1218';ctx.fillRect(x+24*k,y+2*k,44*k,4*k);
       ctx.fillStyle='#ff4d6d';ctx.fillRect(x+24*k,y+2*k,Math.max(0,44*k*p.hp/p.maxhp),4*k);
+      if(p.shield>0){ctx.fillStyle='#e8f0ff';ctx.fillRect(x+24*k,y+k,Math.min(44*k,44*k*p.shield/p.maxhp),1.5*k);} // absorb, over the bar
     }
+    // the two paths, as pips under the player tag
+    pathsOf(p).forEach((sid,j)=>{ctx.fillStyle=SCHOOLS[sid].col;ctx.fillRect(x+(7+j*6)*k,y+9*k,5*k,3*k);});
     text(ctx,p.kills+'k',x+24*k,y+7*k,F(6),'#b3a184');
     // live DPS (3s window) — the bigger the share of the party's peak, the
     // hotter the colour; peak underneath
@@ -11997,9 +12613,10 @@ function renderHUD(vw,vh){
      text(ctx,'DPS',x+72*k,y+2*k,F(5),'#b3a184');
      text(ctx,'PK '+fmtDps(p.dpsPeak),x+100*k,y+9*k,F(5),'#b3a184','right');}
     let wi=0;
+    const wn=Object.keys(p.weapons).length,ws=wn>6?30/wn:5; // two paths own up to 11 spells: close ranks before the PK readout
     for(const id in p.weapons){
       ctx.fillStyle=WEAPONS[id].col;
-      ctx.fillRect(x+(42+wi*5)*k,y+8*k,3*k,3*k);
+      ctx.fillRect(x+(42+wi*ws)*k,y+8*k,(ws-(wn>6?1:2))*k,3*k);
       wi++;
     }
     // claimed signature spells sit on their own row, drawn as diamonds so a
@@ -12207,9 +12824,11 @@ function renderLevelup(vw,vh){
   // spells you start with. The chained "first spell" row is titled too, so
   // a new player never sees six unexplained cards in a row.
   const schoolPick=G.levelupPicks.some(pk=>!pk.done&&pk.offers[0]&&pk.offers[0].kind==='school');
+  const secondPath=schoolPick&&!G.levelupPicks.some(pk=>!pk.done&&pk.offers[0].kind==='school'&&!pk.p.school);
   const firstSpell=!schoolPick&&G.levelupPicks.some(pk=>!pk.done&&pk.chain);
   let title='LEVEL UP!  CHOOSE A BOON',tcol='#ffe94a',sub=null;
-  if(schoolPick){title='CHOOSE YOUR PATH';tcol='#c9a4ff';sub='PERMANENT FOR THIS RUN — EVERY SPELL YOU FIND COMES FROM YOUR PATH';}
+  if(secondPath){title='CHOOSE A SECOND PATH';tcol='#ffd23e';sub='IT JOINS THE FIRST — BOTH PATHS NOW FILL YOUR DRAFTS';}
+  else if(schoolPick){title='CHOOSE YOUR PATH';tcol='#c9a4ff';sub='YOUR SPELLS COME FROM THIS PATH — A SECOND ONE OPENS WHEN THE FIRST BOSS FALLS';}
   else if(firstSpell){title='PICK YOUR FIRST SPELL';tcol='#c9a4ff';sub='YOU WILL FIND THE OTHER TWO LATER';}
   text(ctx,title,vw/2,10*k,F(13),tcol,'center');
   if(sub)text(ctx,sub,vw/2,26*k,F(6),'#b3a184','center');
@@ -12222,6 +12841,9 @@ function renderLevelup(vw,vh){
     const p=pick.p;
     text(ctx,'P'+(p.idx+1),12*k,y+rowH/2-8*k,F(10),PCOLORS[p.col]);
     if(p.dead)text(ctx,'DOWN',12*k,y+rowH/2+4*k,F(6),'#ff4d6d');
+    // up to nine paths: a strip of tabs and one open card, not three of nine.
+    // The taken row stays on screen while the others choose.
+    if(pick.offers[0].kind==='school'){renderPathRow(ctx,pick,y,rowH,vw,k,F);return;}
     pick.offers.forEach((o,ci)=>{
       const x=34*k+ci*(cardW+8*k);
       const selected=pick.sel===ci;
@@ -12230,13 +12852,13 @@ function renderLevelup(vw,vh){
       else if(o.kind==='gspd'){name='GOLDEN GREAVES';desc='+8% speed';col='#ffd23e';}
       else if(o.kind==='gmhp'){name='GOLDEN HEART';desc='+40 max hp';col='#ffd23e';}
       else if(o.kind==='gheal'){name='GOLDEN CHALICE';desc='full heal';col='#ffd23e';}
-      else if(o.kind==='school'){const sd=SCHOOLS[o.id];name=sd.name;desc=sd.desc;col=sd.col;}
       else if(o.kind==='pas'){
         const pd=PASSIVES[o.id],cur=p.pas[o.id]||0;
         name=pd.name+(pd.ranks>1?' '+['I','II','III','IV'][cur]:'');
         desc=pd.desc[cur];col=pd.col;
       }
       else if(o.kind==='evo'){const wd=WEAPONS[o.id];name='EVOLVE: '+wd.evoName;desc=wd.evoDesc;col='#ffd23e';}
+      else if(o.kind==='evob'){const wd=WEAPONS[o.id].alt;name='EVOLVE: '+wd.name;desc=wd.desc;col='#ffd23e';}
       else{
         const wd=WEAPONS[o.id];col=wd.col;
         if(o.kind==='new'){name=(wd.ult?'ULTIMATE: ':'NEW: ')+wd.name;desc=wd.desc;}
@@ -12245,33 +12867,22 @@ function renderLevelup(vw,vh){
       ctx.fillStyle=selected?'rgba(255,233,74,0.14)':'rgba(255,255,255,0.05)';
       ctx.fillRect(x,y,cardW,rowH-8*k);
       // evolutions and ultimates glint gold even when the cursor is elsewhere
-      const gilt=o.kind==='evo'||(o.kind==='new'&&WEAPONS[o.id]&&WEAPONS[o.id].ult);
+      const gilt=o.kind==='evo'||o.kind==='evob'||(o.kind==='new'&&WEAPONS[o.id]&&WEAPONS[o.id].ult);
       ctx.strokeStyle=pick.done?(selected?'#57e86b':'#333'):(selected?PCOLORS[p.col]:(gilt?'#a8842a':'#333c46'));
       ctx.lineWidth=selected?2:1;
       ctx.strokeRect(x+0.5,y+0.5,cardW-1,rowH-8*k-1);
       ctx.fillStyle=col;ctx.fillRect(x+5*k,y+6*k,6*k,6*k);
+      // with two paths a card says whose it is: a stripe in the path's colour
+      {const cd=o.id&&(o.kind==='pas'?PASSIVES[o.id]:WEAPONS[o.id]),sid=cd&&cd.school;
+      if(sid&&p.school2){ctx.fillStyle=SCHOOLS[sid].col;ctx.fillRect(x+1,y+1,2*k,rowH-8*k-2);}}
       // text column: right of the colour chip, with a margin before the border
       const tx=x+15*k,availW=cardW-20*k;
       let ns=F(7);
-      while(ns>5&&uiTextW(tr(name),ns)>availW)ns--;
+      while(ns>4&&uiTextW(tr(name),ns)>availW)ns--;
       text(ctx,name,tx,y+5*k,ns,col);
       const lineH=Math.max(6,F(6)+1);
       const maxLines=Math.max(1,Math.floor((rowH-8*k-15*k)/lineH));
-      if(o.kind==='school'&&maxLines>=5){
-        // the path card: what you do (2 lines), then the three starter spells
-        const sd=SCHOOLS[o.id];
-        if(sd.tag)text(ctx,sd.tag,x+cardW-5*k,y+5*k,F(5),'#ffd23e','right');
-        const fit=fitText(tr(sd.how),availW,F(6),2,5);
-        fit.lines.forEach((ln,li)=>text(ctx,ln,tx,y+15*k+li*lineH,fit.size,'#e8e0d0'));
-        let yy=y+15*k+2*lineH+3*k;
-        text(ctx,'STARTS WITH',tx,yy,F(5),'#7a7060');yy+=lineH;
-        for(const sid of sd.first){
-          const wd=WEAPONS[sid];
-          ctx.fillStyle=wd.col;ctx.fillRect(Math.round(tx),Math.round(yy+1*k),3*k,3*k);
-          text(ctx,wd.name,tx+6*k,yy,F(5),'#b3a184');yy+=lineH;
-          if(yy>y+rowH-8*k-lineH)break;
-        }
-      }else{
+      {
         const fit=fitText(tr(desc),availW,F(6),maxLines,5);
         fit.lines.forEach((ln,li)=>text(ctx,ln,tx,y+15*k+li*lineH,fit.size,'#b3a184'));
       }
@@ -12279,6 +12890,48 @@ function renderLevelup(vw,vh){
     });
   });
   text(ctx,'D-PAD/STICK/WASD: choose   (A)/SPACE or any button: confirm',vw/2,vh-14*k,F(7),'#b3a184','center');
+}
+// one player's PATH row: every path as a tab, the highlighted one opened below
+// it with the mage who walks it, what you will DO, and its three starters
+function renderPathRow(ctx,pick,y,rowH,vw,k,F){
+  const p=pick.p,n=pick.offers.length,x0=34*k,W=vw-x0-10*k,tw=W/n,th=13*k,h=rowH-8*k;
+  pick.offers.forEach((o,i)=>{
+    const sd=SCHOOLS[o.id],on=pick.sel===i,x=x0+i*tw,nm=tr(sd.short);
+    ctx.fillStyle=on?sd.col:'rgba(255,255,255,0.06)';ctx.fillRect(x,y,tw-2*k,th);
+    ctx.fillStyle=sd.col;ctx.fillRect(x,y+th-2*k,tw-2*k,2*k);
+    let fs=F(6);while(fs>4&&uiTextW(nm,fs)>tw-6*k)fs--;
+    text(ctx,nm,x+(tw-2*k)/2,y+3*k,fs,on?'#120a18':(pick.done?'#5a5248':'#b3a184'),'center');
+  });
+  const sd=SCHOOLS[pick.offers[pick.sel].id],cy=y+th,ch=h-th;
+  ctx.fillStyle='rgba(255,255,255,0.05)';ctx.fillRect(x0,cy,W-2*k,ch);
+  ctx.strokeStyle=pick.done?'#57e86b':PCOLORS[p.col];ctx.lineWidth=2;ctx.strokeRect(x0+0.5,cy+0.5,W-2*k-1,ch-1);
+  const hero=(HERO_SCHOOL[pick.offers[pick.sel].id]||playerSprites)[p.col];
+  glow2d(ctx,x0+24*k,cy+ch/2,Math.min(22*k,ch*0.45),sd.col);
+  drawSpriteC(ctx,hero,x0+24*k,cy+ch/2,Math.min(3*k,ch/16));
+  const tx=x0+50*k,cw=W*0.5-50*k,lh=Math.max(6,F(6)+1);
+  text(ctx,sd.name,tx,cy+5*k,F(8),sd.col);
+  if(sd.tag)text(ctx,sd.tag,tx+uiTextW(tr(sd.name),F(8))+8*k,cy+6*k,F(5),'#ffd23e');
+  const fit=fitText(tr(sd.how),cw,F(6),Math.max(1,Math.floor((ch-26*k)/lh)),5);
+  fit.lines.forEach((ln,li)=>text(ctx,ln,tx,cy+17*k+li*lh,fit.size,'#e8e0d0'));
+  // one line that always fits its box, drawn at the size it was fitted to
+  const line1=(str,x,y,w,size,col)=>{const f=fitText(tr(str),w,size,1,Math.ceil(size*0.8));text(ctx,f.lines[0]||'',x,y,f.size,col);};
+  const roomy=ch-14*k>=3*(F(6)+F(5)+2*k); // four players on one TV: names only, never a pile of small print
+  if(17*k+(fit.lines.length+1)*lh+F(5)<ch)line1(sd.desc,tx,cy+ch-F(5)-3*k,cw,F(5),'#7a7060');
+  const sx=x0+W*0.52;
+  text(ctx,'STARTS WITH',sx,cy+5*k,F(5),'#7a7060');
+  const top=5*k+F(5)+2*k,step=Math.min(F(6)+F(5)+5*k,(ch-top-2*k)/3);
+  sd.first.forEach((sid,i)=>{
+    const wd=WEAPONS[sid],yy=cy+top+i*step;
+    ctx.fillStyle=wd.col;ctx.fillRect(Math.round(sx),Math.round(yy+k),4*k,4*k);
+    text(ctx,wd.name,sx+7*k,yy,F(6),'#d8c9a3');
+    if(roomy)line1(wd.desc,sx+7*k,yy+F(6)+k,W*0.46-10*k,F(5),'#8a7f6c');
+  });
+  if(pick.done)text(ctx,'OK!',x0+W-24*k,cy+5*k,F(8),'#57e86b');
+}
+// a flat halo for UI art (the light layer only covers the world)
+function glow2d(ctx,x,y,r,col){
+  const rgb=hexRgb(col);
+  for(let i=0;i<3;i++){ctx.fillStyle='rgba('+rgb+',0.08)';ctx.beginPath();ctx.arc(x,y,r*(1-i*0.25),0,TAU);ctx.fill();}
 }
 function runGrade(){
   let s=100-G.deaths*7-Math.max(0,(G.overSince-1000))/24;
@@ -12307,6 +12960,13 @@ function renderBuffSummary(x,y,k,F){
     text(ctx,label,x+13*k,ry,F(7),n?col:'#5a5248');
     text(ctx,'x'+n,x+62*k,ry,F(7),n?'#fff':'#5a5248');
     if(n)text(ctx,fx(n),x+82*k,ry,F(7),'#d8c9a3');
+  });
+}
+// "WINTER + STORMS" under a player's end-screen row, each in its path's colour
+function pathNames(p,x,y,k,F){
+  pathsOf(p).forEach((sid,j)=>{
+    const s=(j?'+ ':'')+tr(SCHOOLS[sid].short);
+    text(sctx,s,x,y,F(5),SCHOOLS[sid].col);x+=uiTextW(s,F(5))+4*k;
   });
 }
 function renderVictory(vw,vh){
@@ -12353,6 +13013,7 @@ function renderVictory(vw,vh){
       ctx.fillRect(vw/2+60*k+wi*8*k,y+2*k,6*k,6*k);
       wi++;
     }
+    pathNames(p,vw/2-140*k,y+8*k,k,F);
   });
   if(Math.floor(performance.now()/400)%2===0)
     text(ctx,'(START/ESC) RUN IT AGAIN     (BACK/BACKSPACE) TITLE',vw/2,vh*0.88,F(9),'#ffe94a','center');
@@ -12376,6 +13037,7 @@ function renderGameover(vw,vh){
     text(ctx,p.kills+' kills',vw/2-60*k,y,F(8),'#fff');
     text(ctx,p.revives+' revives',vw/2+10*k,y,F(8),'#57e86b');
     text(ctx,Object.keys(p.weapons).length+' weapons',vw/2+75*k,y,F(8),'#b3a184');
+    pathNames(p,vw/2-100*k,y+9*k,k,F);
   });
   renderBuffSummary(vw/2-110*k,y0+G.players.length*16*k+10*k,k,F);
   if(Math.floor(performance.now()/400)%2===0)

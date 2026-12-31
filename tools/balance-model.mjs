@@ -5,6 +5,8 @@
 //                                [--mode classic|endless] [--json FILE]
 //   node tools/balance-model.mjs dps    --json FILE     party DPS bench tables
 //   node tools/balance-model.mjs solve  --json FILE     recommended constants
+//   progress also takes --first frost,necro (path per player, cycled; default the
+//   three old paths) and --second storm (second path after the first boss)
 //   node tools/balance-model.mjs report [--players ...] TTK/pressure vs targets
 //
 // `progress` plays real seeded runs with a wall-following bot (one school per
@@ -45,6 +47,9 @@ function args(){
     else if(a[i]==='--seeds')o.seeds=a[++i].split(',').map(Number);
     else if(a[i]==='--mode')o.mode=a[++i];
     else if(a[i]==='--json')o.json=a[++i];
+    else if(a[i]==='--file')o.file=a[++i]; // another workspace-root html, for before/after
+    else if(a[i]==='--first')o.first=a[++i].split(',');
+    else if(a[i]==='--second')o.second=a[++i].split(',');
   }
   o.players=o.players||[1,2,3,4];
   o.seeds=o.seeds||[1,3,7];
@@ -58,8 +63,8 @@ const mean=xs=>xs.reduce((s,x)=>s+x,0)/xs.length;
 const geomean=xs=>Math.exp(mean(xs.map(Math.log)));
 
 // ---------------------------------------------------------------- progress --
-function playRun(n,seed,mode){
-  const g=boot(seed);
+function playRun(n,seed,mode,firsts,seconds,file){
+  const g=boot(seed,file);
   for(let i=0;i<n;i++)g.addPad();
   g.G.state='title';
   const join=g.ev('joinPlayer');
@@ -103,22 +108,22 @@ function playRun(n,seed,mode){
   // draft like a competent player, not a coin flip — sel=1 of a shuffled pool
   // produced kit-quality swings (level-4 dps 22..380) that no deliberate
   // drafter has, and the boss solve needs the median kit to be a real median
-  const PRIMARY={destro:'meteor',illusion:'arcmissile',necro:'decay'};
+  const PRIMARY={destro:'meteor',illusion:'arcmissile',necro:'decay'}; // else: the path's first starter
   const scoreOffer=(p,o)=>{
-    if(o.kind==='evo')return 100;
-    if(o.kind==='new')return o.id===PRIMARY[p.school]?90:60;
+    if(o.kind==='evo'||o.kind==='evob')return 100;
+    if(o.kind==='new')return o.id===(PRIMARY[p.school]||(p.school&&g.ev('SCHOOLS')[p.school].first[0]))?90:60;
     if(o.kind==='up')return o.id==='blaster'?40:80;
     if(o.kind==='pas')return 70;
     if(o.kind==='gdmg')return 30;
     return 10;
   };
   const snapshotPlayers=()=>G.players.map(p=>({
-    school:p.school,maxhp:p.maxhp,dmgMul:+p.dmgMul.toFixed(3),regen:+p.regen.toFixed(2),
+    school:p.school,school2:p.school2,maxhp:p.maxhp,dmgMul:+p.dmgMul.toFixed(3),regen:+p.regen.toFixed(2),
     weapons:Object.fromEntries(Object.entries(p.weapons).map(([id,w])=>[id,w.evo?-w.lv:w.lv])),
     pas:{...p.pas}}));
   const waves=[],bosses=[];
   const peaks={fx:0,particles:0,bullets:0};
-  let waveInfo=null,fight=null,lastKills=0,lastWave=0;
+  let stall=null,waveInfo=null,fight=null,lastKills=0,lastWave=0;
   const bossPrev=new Map();
   // per-player pilots: mirrored input cannot play split-duty mechanics (one
   // body breaks the pylon while the rest hold the boss), and clustered
@@ -131,7 +136,10 @@ function playRun(n,seed,mode){
       let guard=0;
       while(G.levelupPicks&&G.levelupPicks.some(pk=>!pk.done)&&guard++<10){
         for(const pk of G.levelupPicks)if(!pk.done){
-          if(pk.offers[0]&&pk.offers[0].kind==='school')pk.sel=pk.p.idx%3;
+          if(pk.offers[0]&&pk.offers[0].kind==='school'){
+            const L=(pk.p.school?seconds:firsts)||SCHOOL_ORDER,want=L[pk.p.idx%L.length],i=pk.offers.findIndex(o=>o.id===want);
+            pk.sel=i>=0?i:(pk.p.idx+1)%pk.offers.length;
+          }
           else{
             let bi=0,bs=-1;
             pk.offers.forEach((o,i)=>{const s=scoreOffer(pk.p,o);if(s>bs){bs=s;bi=i;}});
@@ -216,7 +224,10 @@ function playRun(n,seed,mode){
         fight.dps=+(fight.dealt/Math.max(1,fight.ttk)).toFixed(1);
         bosses.push(fight);fight=null;lastKills=G.bossKills;
       }else if(!live.length){fight=null;} // despawn without kill (shouldn't happen)
-      else if(G.time-fight.t0>600)break;  // stalled fight: abort the run, keep partials
+      else if(G.time-fight.t0>600){ // stalled fight: abort the run, keep partials
+        fight.dps=+(fight.dealt/600).toFixed(1);fight.left=+(live.reduce((s,e)=>s+e.hp,0)/fight.hp0).toFixed(2);
+        stall=fight;break;
+      }
     }
     peaks.fx=Math.max(peaks.fx,G.fx.length);
     peaks.particles=Math.max(peaks.particles,G.particles.length);
@@ -232,14 +243,14 @@ function playRun(n,seed,mode){
     delete wi.mob0;delete wi.boss0;
     if(wi.dur>1)waves.push(wi);
   }
-  return {n,seed,mode,waves,bosses,peaks,endState:G.state,endWave:G.wave,
+  return {n,seed,mode,waves,bosses,stall,peaks,endState:G.state,endWave:G.wave,
     endLevel:G.level,endTime:+G.time.toFixed(0),charms:{...G.buffTally}};
 }
 
 function progress(o,quiet){
   const runs=[];
   for(const n of o.players)for(const seed of o.seeds){
-    const r=playRun(n,seed,o.mode);
+    const r=playRun(n,seed,o.mode,o.first,o.second,o.file);
     runs.push(r);
     if(!quiet)console.log(`run n=${n} seed=${seed}: ${r.endState} wave ${r.endWave} `+
       `level ${r.endLevel} t=${r.endTime}s bosses ${r.bosses.length} `+

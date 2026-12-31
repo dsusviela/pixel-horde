@@ -11485,7 +11485,7 @@ function roadBossOpen(){
   const b=spawnClassicBoss(1);
   b.hp=b.maxhp=roadBossHp(n);
 }
-const roadBossHp=n=>Math.round(15000*(1+0.95*(n-1))*(1+0.13*(G.level-8)));
+const roadBossHp=n=>Math.round(13500*(1+1.5*(n-1))*(1+0.13*(G.level-8)));
 function roadBossTick(dt,alive){
   const R=G.road,B=R.boss;
   if(G.waveState==='clear'){

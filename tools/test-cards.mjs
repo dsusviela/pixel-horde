@@ -46,7 +46,7 @@ const EN=/\b(the|you|your|foes?|hits|harder|was|more|every|damage|and|when)\b/i,
 for(const np of [1,2]){
   const h=np===1?g:run(2);
   const all=h.ev(`(()=>{const p=G.players[0],out=[],es=s=>{LANG='es';const r=tr(s);LANG='en';return r;};LANG='en';p.weapons={};p.pas={};
-    const put=o=>{const c=cardFor(p,o);out.push([o.kind+' '+(o.id||''),...['name','big','what','small'].filter(k=>c[k]).map(k=>[c[k],es(c[k])]),[c.desc,es(c.desc)],...(c.road?c.road.names.map(n=>[n,es(n)]):[])]);};
+    const put=o=>{const c=cardFor(p,o);out.push([o.kind+' '+(o.id||''),...['name','big','what','small'].filter(k=>c[k]).map(k=>[c[k],es(c[k])]),[c.desc,es(c.desc)],...(c.road&&c.road.names?c.road.names.map(n=>[n,es(n)]):[])]);};
     for(const s of SCHOOL_IDS){p.school=s;p.school2=null;put({kind:'school',id:s});put({kind:'school',id:s,second:1});
       for(const id of SCHOOLS[s].actives.concat(SCHOOLS[s].ult,'blaster')){const m=WEAPONS[id].max;delete p.weapons[id];if(id!=='blaster')put({kind:'new',id});
         for(let lv=1;lv<m;lv++){p.weapons[id]={lv,evo:false,t:0};put({kind:'up',id});}

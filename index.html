@@ -4180,13 +4180,13 @@ definePath('frost',{
 // Light: cream cores with cool blue-grey edges, thin, in the air and moving.
 // Never gold, never a filled disc or a ring: those belong to the bosses.
 const DAWN={lit:'#fffef6',body:'#fff0b0',cool:'#aebbe0',deep:'#6f7ca8',tints:['#fff0b0','#ffe6e0','#e2eaff','#fff8dc','#e9e2ff']};
-const DAWN_REACH=180,DAWN_WARD=0.15; // px between two points of light; most of max hp the thread's ward builds up to
+const DAWN_REACH=190,DAWN_WARD=0.15; // px between two points of light; most of max hp the thread's ward builds up to
 const dawnFar=p=>p.pas.longdawn?PASSIVES.longdawn.vals[p.pas.longdawn-1]:1;
 const dawnTwin=p=>!!(p.weapons.sunthread&&p.weapons.sunthread.evo===true);
 // the points of light p can use, nearest first: up to n friends, then the lit
 // lanterns (a mirror's echo knows only the first: TWIN LANTERNS is an evolution)
-function dawnPts(p,n,echo){
-  const R=DAWN_REACH*dawnFar(p),out=[];
+function dawnPts(p,n,echo,reach){
+  const R=(reach||DAWN_REACH)*dawnFar(p),out=[];
   for(const q of G.players)if(q!==p&&!q.dead){const d=dist2(p.x,p.y,q.x,q.y);if(d<R*R)out.push({x:q.x,y:q.y,q,d});}
   out.sort((a,b)=>a.d-b.d);if(out.length>n)out.length=n;
   for(const f of G.fx)if(f.kind==='dwlamp'&&f.own===p&&f.n&&f.t>0&&!(echo&&f.i))out.push({x:f.x,y:f.y,q:null,lamp:f,d:dist2(p.x,p.y,f.x,f.y)});
@@ -4225,7 +4225,7 @@ function dawnStar(g,x,y,s,a){ // the glint at a point of light
 // corners. One pair alone gets two more corners across it, so it is never a line.
 function dawnShape(p){
   const pts=[[p.x,p.y]];
-  for(const q of dawnPts(p,3))pts.push([q.x,q.y]);
+  for(const q of dawnPts(p,3,0,380))pts.push([q.x,q.y]); // the whole party, wherever it has spread
   let cx=0,cy=0;for(const q of pts){cx+=q[0]/pts.length;cy+=q[1]/pts.length;}
   if(pts.length<3){
     const o=pts[1]||[p.x+1,p.y];let dx=o[0]-p.x,dy=o[1]-p.y;const d=Math.hypot(dx,dy)||1,h=Math.max(62,d*0.42);
@@ -4351,7 +4351,7 @@ definePath('dawn',{
     crosslight(p,c){
       const first=relicTarget(p,320);if(!first)return false;
       const foes=[first],src=[[c.ox,c.oy]];
-      for(const q of dawnPts(p,3,c.echo))src.push([q.x,q.y]);
+      for(const q of dawnPts(p,3,c.echo,290))src.push([q.x,q.y]);
       if(c.mod===EVO_A)for(let i=0;i<2;i++){
         let best=null,bd=170*170;
         for(const e of G.enemies){if(e.dead||e.vulnMul===0||foes.indexOf(e)>=0)continue;const d=dist2(e.x,e.y,first.x,first.y)/(e.elite?4:1);if(d<bd){bd=d;best=e;}}
@@ -4379,7 +4379,7 @@ definePath('dawn',{
       if(!n)return false;
       G.fx.push({kind:'dwsun',own:p,ground:1,x:p.x,y:p.y,line,dps:c.dmg,_e:c.echo?1:0,tick:0,hit:0,seed:(G.time*3)|0,t:c.echo?2:4,dur:c.echo?2:4});
       if(!c.echo){
-        dawnWard(p,0.25,0.3,5);for(const q of dawnPts(p,3))if(q.q)dawnWard(q.q,0.25,0.3,5);
+        dawnWard(p,0.25,0.3,5);for(const q of dawnPts(p,3,0,380))if(q.q)dawnWard(q.q,0.25,0.3,5);
         pflash(0.4,'#fff6dc');setSlow(0.1);addText(c.ox,c.oy-16,'SUNRISE',DAWN.body);
       }
       sfx('dwrise');
@@ -4392,13 +4392,13 @@ definePath('dawn',{
         if(p.dead||!hasPath(p,'dawn')||G.players.indexOf(p)<0||(f.i&&!dawnTwin(p))){f.n=0;return;} // burns down
         f.t=f.dur;
         const R=DAWN_REACH*dawnFar(p);let friend=false;
-        for(const q of G.players)if(q!==p&&!q.dead&&dist2(p.x,p.y,q.x,q.y)<R*R)friend=true;
+        for(const q of G.players)if(q!==p&&!q.dead&&dist2(p.x,p.y,q.x,q.y)<R*R*(f.n?1:1.15))friend=true; // a friend on the edge does not make it flicker
         const lit=!friend||dawnTwin(p)?1:0;
         if(lit&&!f.n){f.x=p.x;f.y=p.y;f.home=0;}
         f.n=lit;if(!lit)return;
         f.still=p.moving?0:f.still+dt;f.ang+=dt*2.3;
         const d=Math.hypot(p.x-f.x,p.y-f.y);
-        if(d>R)f.home=1;
+        if(d>R*(f.i?0.5:1))f.home=1; // the second keeps closer, or both would hang in one spot
         const call=f.still>0.45;
         if(!f.home&&!call)return; // you walk: it stays, and the light stretches
         const a=f.ang+(f.i?Math.PI:0),tx=p.x+(call?Math.cos(a)*64:0),ty=p.y+(call?Math.sin(a)*64:0);
@@ -4424,9 +4424,10 @@ definePath('dawn',{
         f.x1=p.x;f.y1=p.y;f.x2=q.x;f.y2=q.y;
       },
       draw(g,f,_x,_y,k,W2V){
-        const a=W2V(f.x1,f.y1),b=W2V(f.x2,f.y2),x1=a[0],y1=a[1]-2,x2=b[0],y2=b[1]-3,d=Math.hypot(x2-x1,y2-y1);if(d<10)return;
+        const a=W2V(f.x1,f.y1),b=W2V(f.x2,f.y2),d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<18)return;
+        const ux=(b[0]-a[0])/d*7,uy=(b[1]-a[1])/d*7,x1=a[0]+ux,y1=a[1]-2+uy,x2=b[0]-ux,y2=b[1]-3-uy; // stops short of the bodies it ties
         const al=Math.min(1,k*2),w=f.w*(0.55+0.45*f.a);
-        dawnShaft(g,x1,y1,x2,y2,w,DAWN.body,al*(0.62+0.38*f.a));
+        dawnShaft(g,x1,y1,x2,y2,w,DAWN.body,al*(0.72+0.28*f.a));
         g.fillStyle=DAWN.lit;g.globalAlpha=al; // beads of light run along it both ways
         const n=Math.max(2,Math.round(d/26));
         for(let i=0;i<n;i++){const u=((i/n+G.time*0.7)%1),v=i&1?u:1-u,s=i%3?2:3;g.fillRect(Math.round(lerp(x1,x2,v))-1,Math.round(lerp(y1,y2,v)+Math.sin(v*9+G.time*8)*2)-1,s,s);}

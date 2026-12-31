@@ -405,6 +405,64 @@ for(const path of PATHS)for(const pid of S0[path].passives){
   }
 }
 
+// ---- PATH OF DAWN: the second point of light ----
+if(PATHS.indexOf('dawn')>=0){
+  // one dawn mage (and n-1 friends) on an empty field; foes are placed by hand
+  const field=(n,w,pas)=>{
+    const g=solo(41,'classic',n),G=g.G,p=G.players[0];p.school='dawn';p.weapons={};p.pas=pas||{};
+    for(const id in w)p.weapons[id]=Object.assign({t:0,ang:0},w[id]);
+    for(const q of G.players){q.x=0;q.y=0;if(q!==p)q.weapons={};}
+    const foe=(x,y)=>{const e=g.ev('spawnEnemy')('chaser',x,y);e.hp=e.maxhp=1e6;e.sp=0;e.dmg=0;e.at=[x,y];return e;};
+    const run=(sec,walk)=>{for(let i=0;i<sec*60;i++){G.xp=0;G.spawnT=9;G.enemies=G.enemies.filter(e=>e.at&&!e.dead);
+      for(const e of G.enemies){e.x=e.at[0];e.y=e.at[1];}for(const q of G.players)q.hp=q.maxhp;if(walk)walk(i);g.step(1/60);}};
+    const lamps=()=>G.fx.filter(f=>f.kind==='dwlamp'&&f.own===p&&f.n);
+    return {g,G,p,q:G.players[1],foe,run,lamps,lost:e=>1e6-e.hp};
+  };
+  { // alone: walk and the lantern stays; stop and it comes back; stray and it flies home
+    const t=field(1,{sunthread:{lv:6}}),pad=t.g.pads[0];t.run(0.1);
+    pad.axes[0]=1;t.run(0.2);const x0=t.lamps()[0].x;t.run(1);const L=t.lamps()[0];
+    say(L.x===x0&&t.p.x-L.x>60,'dawn: the lantern stays where you left it ('+Math.round(t.p.x-L.x)+'px behind)');
+    const mid=t.foe((t.p.x+L.x)/2,t.p.y),off=t.foe((t.p.x+L.x)/2,t.p.y+70);pad.axes[0]=0;t.run(0.4);
+    say(t.lost(mid)>0&&t.lost(off)===0,'dawn: the thread burns what stands between, and nothing else');
+    t.run(2);say(Math.abs(Math.hypot(t.lamps()[0].x-t.p.x,t.lamps()[0].y-t.p.y)-64)<8,'dawn: stand still and the lantern circles you');
+    let far=0;pad.axes[0]=-1;t.run(6,()=>{const l=t.lamps()[0];far=Math.max(far,Math.hypot(l.x-t.p.x,l.y-t.p.y));});
+    say(far>150&&far<215,'dawn: it never hangs farther than its reach (max '+Math.round(far)+'px)');
+    t.G.fx.length=0;t.run(0.1);say(t.lamps().length===1,'dawn: a swept field gets its lantern back, just the one');
+  }
+  { // together: the friend is the point, and both ends are warded
+    const t=field(2,{sunthread:{lv:6}});t.q.x=100;const mid=t.foe(50,0);t.run(2,()=>{t.p.x=0;t.q.x=100;t.p.y=t.q.y=0;});
+    say(t.lamps().length===0&&t.lost(mid)>0&&t.q.shield>0&&t.p.shield>0,'dawn: beside a friend the lantern is out, the thread ties to them and wards both ('+t.q.shield.toFixed(0)+'/'+t.p.shield.toFixed(0)+')');
+    t.run(10,()=>{t.p.x=0;t.q.x=100;t.p.y=t.q.y=0;});say(t.q.shield<=t.q.maxhp*0.15+0.01,'dawn: the thread\u2019s ward has a ceiling ('+t.q.shield.toFixed(0)+' of '+t.q.maxhp+' hp)');
+  }
+  const hold=(t,x,y)=>()=>{t.p.x=t.p.y=0;t.q.x=x;t.q.y=y;};
+  { // prism: with the friend in the way it splits, hits harder and wards; beside you it does not
+    const go=(x,y)=>{const t=field(2,{prism:{lv:6}});const es=[t.foe(150,0),t.foe(140,60),t.foe(140,-60)];t.run(6,hold(t,x,y));return [es.reduce((s,e)=>s+t.lost(e),0),t.q.shield];};
+    const thru=go(60,0),side=go(0,-60);
+    say(thru[0]>side[0]*2&&thru[1]>0,'dawn: a lance through a friend does x'+(thru[0]/side[0]).toFixed(1)+' of one past them');
+  }
+  { // twin dawns: caught by both bursts = twice. ONE SUN: closer is hotter
+    const go=(x,evo)=>{const t=field(2,{twindawn:{lv:6,evo}}),e=t.foe(x/2,0);t.run(6,hold(t,x,0));return t.lost(e);};
+    say(Math.abs(go(80)/go(150)-2)<0.35||go(80)>go(150)*1.5,'dawn: a foe between two bursts burns twice');
+    say(go(25,2)>go(120,2)*1.8,'dawn: ONE SUN is hotter the closer you stand');
+  }
+  { // crosslight: opposite sides
+    const go=(x,evo)=>{const t=field(2,{crosslight:{lv:6,evo}}),e=t.foe(80,0);t.run(8,hold(t,x,x>80?0:20));return t.lost(e);};
+    const f=go(160)/go(10),h=go(160,2)/go(10,2);
+    say(f>1.8&&f<2.05,'dawn: crosslight from opposite sides hits x'+f.toFixed(2));say(h>2.6&&h<3.05,'dawn: HIGH NOON x'+h.toFixed(2));
+  }
+  { // sunrise: inside the party's shape burns, outside does not; four corners reach across the field
+    const t=field(4,{sunrise:{lv:4}}),P=[[0,0],[240,0],[240,160],[0,160]],inn=t.foe(120,80),out=t.foe(120,-70);
+    t.run(3,()=>t.G.players.forEach((q,i)=>{q.x=P[i][0];q.y=P[i][1];}));
+    say(t.lost(inn)>0&&t.lost(out)===0&&t.G.players.every(q=>q.shield>0),'dawn: sunrise burns what the four of you stand round, and wards all four');
+  }
+  { // NOWHERE TO HIDE: a friend's hit pays more, two dawn mages pay once
+    const t=field(3,{}),r=t.G.players[2],D=t.g.ev('dawnBurn'),hit=t.g.ev('damageEnemy');r.school='dawn';
+    const e=t.foe(300,0),V=t.g.ev('PASSIVES').exposed.vals;t.p.pas.exposed=3;r.pas.exposed=1;
+    D(t.p,e,1);D(r,e,1);const h=e.hp;hit(e,100,t.q);
+    say(Math.abs(h-e.hp-100*(1+V[2]))<0.01,'dawn: a friend hits a lit foe for +'+Math.round(V[2]*100)+'%, best rank only');
+  }
+}
+
 // ---- Spanish: every string a path can put on screen ----
 {
   const miss=[];const need=(s,w)=>{if(s&&!(s in ES))miss.push(w+': '+s);};

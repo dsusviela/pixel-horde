@@ -2134,7 +2134,7 @@ const KA_RADIUS=80;
 //  - damage dealt inside a hit/kill hook fires no further hooks: no chains.
 //  - what the renderer needs is plain data on players, enemies and G.fx.
 //    Fields starting with _ are host-only scratch and are never drawn from.
-const PATHS={},PATH_CAST={},PATH_FX={},PATH_SFX={},FOE_DRAW=[],FOE_TIMERS=[];
+const PATHS={},PATH_CAST={},PATH_FX={},PATH_SFX={},FOE_DRAW=[],FOE_TIMERS=[],FOE_MUL=[];
 function definePath(id,d){
   PATHS[id]=d;
   for(const sid in d.spells){d.spells[sid].school=id;WEAPONS[sid]=d.spells[sid];}
@@ -2144,6 +2144,7 @@ function definePath(id,d){
   Object.assign(PATH_CAST,d.cast);Object.assign(PATH_FX,d.fx);
   for(const n in d.snd){SFX_GAP[n]=d.snd[n][0];PATH_SFX[n]=d.snd[n][1];}
   if(d.foeDraw)FOE_DRAW.push(d.foeDraw);
+  if(d.foeMul)FOE_MUL.push(d.foeMul); // damage from ANYBODY x foeMul(e): a mark the whole party profits from
   if(d.foeTimers)FOE_TIMERS.push(...d.foeTimers); // e.<name> counts down to 0 on every foe
   for(const k in d.es)if(!(k in ES))ES[k]=d.es[k];
   refreshPaths();
@@ -3047,6 +3048,7 @@ function damageEnemy(e,dmg,owner){
   // Illusion school's collaboration window
   if(e.stunT>0)dmg*=1.3;
   if(e.iceT>0)dmg*=FROZEN_MUL; // ice is brittle for the WHOLE party (path kit)
+  for(const M of FOE_MUL)dmg*=M(e);
   if(owner&&owner.pas)dmg*=pathMul(owner,'mul',e);
   // the campaign prices the next boss off the party's measured output on this
   // one (overkill excluded, adds excluded — only the health bar that gates
@@ -4864,15 +4866,1126 @@ function stThrow(p,x,y,dmg){
 // ---- end stone ----
 
 
-// ---- blood ---- PATH OF BLOOD goes here
+// ---- blood ---- PATH OF BLOOD: spend health, dive in, win it back
+// The loop: spells take a sip of your own health, down to a third of it and
+// never further (below that your blood is free). Every foe you cut up close
+// gives some back, so the way to heal is INTO the horde. Two spells are steered
+// with the feet: VEINSPEAR flies home to wherever you now stand, BLOOD THREADS
+// tear when you run from what they hold. Marked foes carry blood that friends
+// drink by hitting them, or by standing close when they die.
+// Light: rose-crimson strands and drops on near-black wine. Always wet, ragged
+// and moving: no discs, rings or straight floor lines, no orange, no gold.
+const BLOOD={lit:'#ffc2d8',body:'#d6246e',mid:'#93164c',deep:'#430a26'};
+const BL_FLOOR=0.35,THREAD_LEN=120,THREAD_CAP=8;
+const lackOf=p=>clamp(1-p.hp/p.maxhp,0,1); // how empty: 0 at full health, 1 at none
+function bloodDrops(x,y,n,sp){
+  if(G.particles.length>780)return;
+  for(let i=0;i<n;i++){const a=Math.random()*TAU,s=sp*(0.35+Math.random()*0.75);
+    G.particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-25,t:0.3+Math.random()*0.35,
+      col:i%4===0?BLOOD.lit:(i&1?BLOOD.body:BLOOD.mid),size:1+(Math.random()<0.45?1:0),drag:2.6});}
+}
+// blood seen travelling: from a wound to whoever drinks it
+function bloodSip(x,y,p,n){
+  if(G.particles.length>780)return;
+  const dx=p.x-x,dy=p.y-4-y;
+  for(let i=0;i<n;i++){const T=0.28+Math.random()*0.14;
+    G.particles.push({x:x+Math.random()*6-3,y:y+Math.random()*6-3,vx:dx/T,vy:dy/T,t:T,col:i&1?BLOOD.lit:BLOOD.body,size:2,drag:0});}
+}
+// the price. Stops at a third of your health; mirrors and second beats are free
+function bleedSelf(p,c,frac){
+  if(c.echo)return;
+  const room=p.hp/p.maxhp-BL_FLOOR;
+  if(room>0&&payHealth(p,Math.min(frac,room))>0)bloodDrops(p.x,p.y-3,4,55);
+}
+// nearest body whose edge is within R: melee ignores the level-scaled aim range
+function closest(x,y,R){let b=null,bd=1e9;foesIn(x,y,R,e=>{const d=dist2(x,y,e.x,e.y)-(e.boss?1e4:0);if(e.vulnMul!==0&&d<bd){bd=d;b=e;}});return b;}
+// a wound that pays: health for the caster, never from an echo. What the heal cap
+// turns away clots into a thin skin, so the thick of the horde is also cover
+function drink(p,e,amt,echo){
+  if(echo||p.dead)return;
+  const h=healPlayer(p,amt),clot=p.maxhp*0.2;
+  if(h<amt&&p.shield<clot)giveShield(p,Math.min(clot,p.shield+(amt-h)*0.8),3);
+  if(Math.random()<0.6)bloodSip(e.x,e.y,p,1);
+}
+// the mark: a small store of blood in the foe, for friends to drink by hitting it
+function bloodMark(p,e,echo){
+  if(echo||e.dead||e.vulnMul===0)return;
+  const pool=(p.pas.bond?PASSIVES.bond.vals[p.pas.bond-1]:4)*(e.boss?3:1);
+  e.bmT=5;if(e._bmO!==p||!(e._bmP>pool))e._bmP=pool;e._bmO=p;
+}
+// a claw stroke: a crescent along radius r from a0 to a1, w thick in the middle
+function bloodCut(g,x,y,r,a0,a1,w,col){
+  g.fillStyle=col;g.beginPath();
+  for(let i=0;i<=8;i++){const v=i/8,a=a0+(a1-a0)*v,d=r+Math.sin(v*Math.PI)*w*0.5;g.lineTo(x+Math.cos(a)*d,y+Math.sin(a)*d);}
+  for(let i=8;i>=0;i--){const v=i/8,a=a0+(a1-a0)*v,d=r-Math.sin(v*Math.PI)*w*0.5;g.lineTo(x+Math.cos(a)*d,y+Math.sin(a)*d);}
+  g.closePath();g.fill();
+}
+// a thrown gout: thin at the tail, fat and pale at the head
+function bloodGout(g,x,y,a,d0,d1,w){
+  const c=Math.cos(a),s=Math.sin(a);
+  for(const [o,col] of [[1,BLOOD.deep],[0,BLOOD.body]]){g.fillStyle=col;g.beginPath();g.moveTo(x+c*d0,y+s*d0);g.lineTo(x+c*d1-s*(w+o),y+s*d1+c*(w+o));g.lineTo(x+c*(d1+w+o),y+s*(d1+w+o));g.lineTo(x+c*d1+s*(w+o),y+s*d1-c*(w+o));g.closePath();g.fill();}
+  g.fillStyle=BLOOD.lit;g.fillRect(x+c*d1-0.5,y+s*d1-1,1.5,1.5);
+}
+definePath('blood',{
+  name:'PATH OF BLOOD',short:'BLOOD',col:'#d6246e',light:['#d6246e',0.16],ready:1,
+  desc:'health spent, health stolen back',
+  how:'YOUR SPELLS COST HEALTH. DIVE INTO THE HORDE TO WIN IT BACK. THE EMPTIER YOU ARE, THE HARDER YOU HIT.',
+  actives:['rend','veinspear','threads','heartburst'],first:['rend','veinspear','threads'],ult:'redhour',
+  spells:{
+    rend:{name:'REND',col:'#d6246e',max:6,desc:'claws of blood rake whoever stands close — every wound feeds you',
+      evoName:'RED WHIRL',evoDesc:'the claws rake all the way round you',
+      alt:{name:'FINISHING CUT',desc:'far deeper on foes below half health, and a kill feeds you more',dmg:0.9},
+      sp:{a:20,b:15,c:1.05,r:0.92,h:1,hp:0,fx:'rend'}},
+    veinspear:{name:'VEINSPEAR',col:'#ff5a96',max:6,desc:'a spear of your blood flies out, then home to wherever you stand — drag it through them',
+      evoName:'TWIN VEINS',evoDesc:'two spears, two ways home',
+      alt:{name:'BONE HARPOON',desc:'one great spear that churns where it lands before it comes home',hits:-9,dmg:1.35,size:1.5},
+      sp:{a:22,b:9.5,c:2.1,r:0.92,h:1,hp:0.15,fx:'veinspear'}},
+    threads:{name:'BLOOD THREADS',col:'#b01858',max:6,desc:'threads hook the foes around you — run and they tear, then go back for more',
+      evoName:'SPIDER\u2019S HEART',evoDesc:'far more threads, and they hook from further',
+      alt:{name:'TRIPWIRE VEINS',desc:'fewer threads, but each one tears open everything beside its foe',hits:-3,dmg:0.68},
+      sp:{a:76,b:35,c:3.0,r:0.93,h:3,hp:0.6,fx:'threads'}},
+    heartburst:{name:'HEARTBURST',col:'#ff2f7d',max:6,desc:'your heart bursts — the less health you have, the wider and harder',
+      evoName:'BURSTING STAR',evoDesc:'a burst that fills the street',
+      alt:{name:'SECOND BEAT',desc:'every burst beats twice',again:0.6,dmg:0.75},
+      sp:{a:38,b:17,c:2.9,r:0.93,h:1,hp:0,fx:'heartburst'}},
+    redhour:{name:'THE RED HOUR',col:'#ff8ab4',max:4,ult:1,desc:'for four seconds you are the wound: walk THROUGH the horde',
+      evoName:'',evoDesc:'',sp:{a:55,b:26,c:10.5,r:0.92,h:1,hp:0,fx:'redhour'}}
+  },
+  pas:{
+    redmist:{name:'RED MIST',col:'#ff2f7d',ranks:3,vals:[0.5,0.8,1.1],
+      desc:['the emptier you are, the harder you hit: up to +50% spell damage','up to +80% spell damage as your health runs out','up to +110% spell damage as your health runs out']},
+    bond:{name:'BLOOD BOND',col:'#ff8ab4',ranks:3,vals:[8,12,16],
+      desc:['foes you cut hold twice the blood for friends who hit them or stand by as they fall — and you drink too','foes you cut hold three times the blood','foes you cut hold four times the blood']},
+    stubborn:{name:'STUBBORN HEART',col:'#93164c',ranks:2,vals:[60,40],
+      desc:['the emptier you are, the less you are hurt: up to 30%. Once a minute a killing blow fails','up to 50% less hurt as your health runs out; a killing blow fails every 40s']}
+  },
+  cast:{
+    // everything within arm's reach, in the half facing the nearest foe
+    rend(p,c){
+      const R=(47+c.lv*3.5)*(c.alt?1.05:1),t=closest(c.ox,c.oy,R);if(!t)return false;
+      const full=c.mod!==EVO_NONE&&!c.alt,a=Math.atan2(t.y-c.oy,t.x-c.ox);let n=0;
+      bleedSelf(p,c,0.02);
+      foesIn(c.ox,c.oy,R,e=>{
+        const d=Math.atan2(e.y-c.oy,e.x-c.ox)-a;
+        if(!full&&Math.abs(Math.atan2(Math.sin(d),Math.cos(d)))>1.45&&dist2(e.x,e.y,c.ox,c.oy)>200)return;
+        const low=c.alt&&e.hp<e.maxhp*0.5;
+        bloodMark(p,e,c.echo);damageEnemy(e,c.dmg*(full?0.7:low?(e.boss?1.5:2.5):1),p);
+        if(n++<5)drink(p,e,1.3,c.echo);
+        if(c.alt&&e.dead)drink(p,e,2,c.echo);
+        if(n<8)bloodDrops(e.x,e.y,2,70);
+      });
+      if(fxRoom())G.fx.push({kind:'blclaw',own:p,x:c.ox,y:c.oy,r:R,a,n:full?3:1,t:0.26,dur:0.26});
+      sfx('blrend');c.crText(c.ox,c.oy);
+    },
+    // out past its mark, a breath, then home to the caster's feet
+    veinspear(p,c){
+      const t=relicTarget(p,250);if(!t)return false;
+      const a0=Math.atan2(t.y-c.oy,t.x-c.ox),n=c.hits;
+      bleedSelf(p,c,0.05);
+      for(let i=0;i<n;i++){
+        const a=a0+(i-(n-1)/2)*0.5;
+        G.fx.push({kind:'blspear',own:p,x:c.ox,y:c.oy,a,r:7*c.mod.size,spd:330,mode:'out',half:c.alt?1:0,
+          _leg:0.62,_dmg:c.dmg,_hit:[],_echo:c.echo,t:6,dur:6});
+      }
+      sfx('blspear');c.crText(c.ox,c.oy);
+    },
+    threads(p,c){
+      let held=0;for(const f of G.fx)if(f.kind==='blthread'&&f.own===p)held++;
+      const far=c.mod!==EVO_NONE&&!c.alt?104:88,near=[];
+      foesIn(c.ox,c.oy,far,e=>{if(e.vulnMul!==0&&e._thrd!==p.idx+1)near.push(e);});
+      if(!near.length||held>=THREAD_CAP)return false;
+      near.sort((q,w)=>(w.boss?1:0)-(q.boss?1:0)||w.maxhp-q.maxhp||dist2(p.x,p.y,q.x,q.y)-dist2(p.x,p.y,w.x,w.y));
+      bleedSelf(p,c,0.04);
+      let n=Math.min(c.hits,THREAD_CAP-held),i=0;
+      if(near[0].boss)near.splice(1,0,near[0],near[0]); // a giant takes three hooks
+      for(const e of near.slice(0,n)){
+        e._thrd=p.idx+1;
+        G.fx.push({kind:'blthread',own:p,x:e.x,y:e.y,x1:p.x,y1:p.y,x2:e.x,y2:e.y,w:0,r:6,_e:e,n:i++,_dmg:c.dmg,_echo:c.echo,_wide:c.alt,_tick:0.4,seed:Math.abs(e.x|0)&15,t:3.4,dur:3.4});
+      }
+      sfx('blhook');c.crText(p.x,p.y);
+    },
+    heartburst(p,c){
+      const m=lackOf(p),R=(50+c.lv*4.5+34*m)*(c.mod!==EVO_NONE&&!c.alt?1.2:1);let n=0;
+      foesIn(c.ox,c.oy,R*0.8,()=>{n++;});
+      if(!n)return false;
+      n=0;bleedSelf(p,c,0.06);
+      foesIn(c.ox,c.oy,R,e=>{bloodMark(p,e,c.echo);damageEnemy(e,c.dmg*(1+1.2*m),p);if(n++<8)drink(p,e,1,c.echo);});
+      if(fxRoom())G.fx.push({kind:'blburst',own:p,x:c.ox,y:c.oy,r:R,pts:14+Math.round(m*10),seed:(G.time*10)|0,t:0.5,dur:0.5});
+      bloodDrops(c.ox,c.oy,10,170);sfx('blheart');c.crText(c.ox,c.oy);
+    },
+    // the ultimate: four seconds of being the weapon. Harder skin, never untouchable
+    redhour(p,c){
+      if(!closest(c.ox,c.oy,110))return false;
+      bleedSelf(p,c,0.15);
+      G.fx.push({kind:'blhour',own:p,x:p.x,y:p.y,r:36,line:[p.x,p.y],_dmg:c.dmg,_echo:c.echo,t:4,dur:4});
+      if(!c.echo){pflash(0.3,'#d6246e');addText(p.x,p.y-16,'THE RED HOUR',BLOOD.lit);}
+      sfx('blheart');
+    }
+  },
+  fx:{
+    blclaw:{ // three torn strokes, thrown across the arc one after the other
+      draw(g,f,x,y,k){
+        const u=clamp((1-k)*2.4,0,1),v=clamp((1-k)*1.5-0.5,0,1);if(u-v<0.05)return; // head and tail of the stroke
+        for(let q=0;q<(f.n||1);q++)for(let j=0;j<3;j++){
+          const rr=f.r*(0.5+j*0.22),a0=f.a+q*TAU/3+(v-0.5)*2.2+j*0.12,a1=f.a+q*TAU/3+(u-0.5)*2.2+j*0.12;
+          bloodCut(g,x,y,rr,a0,a1,5,BLOOD.deep);bloodCut(g,x,y,rr,a0,a1,3.4,BLOOD.body);bloodCut(g,x,y,rr+0.8,a0+(a1-a0)*0.45,a1,1.5,BLOOD.lit);
+        }
+      },
+      glow(f,x,y,k){glow(x+Math.cos(f.a)*f.r*0.5*(f.n>1?0:1),y+Math.sin(f.a)*f.r*0.5*(f.n>1?0:1),f.r*0.7,BLOOD.body,0.3*k);}
+    },
+    blspear:{
+      tick(f,dt){
+        const p=f.own;f._leg-=dt;
+        if(f.mode==='out'){
+          const s=f.spd*Math.min(1,0.15+f._leg*2.2);f.x+=Math.cos(f.a)*s*dt;f.y+=Math.sin(f.a)*s*dt;
+          if(f._leg<=0){f.mode=f.half?'churn':'home';f._leg=1.1;f._hit.length=0;}
+        }else if(f.mode==='churn'){
+          f.a+=dt*15;f._tk=(f._tk||0)-dt;
+          if(f._tk<=0){f._tk=0.22;foesIn(f.x,f.y,24,e=>{damageEnemy(e,f._dmg*0.3,p);bloodDrops(e.x,e.y,1,60);});}
+          if(f._leg<=0){f.mode='home';f._leg=1;}
+          return;
+        }else{
+          if(p.dead){f.t=0;return;}
+          const d=Math.hypot(p.x-f.x,p.y-f.y);f.a=Math.atan2(p.y-f.y,p.x-f.x);
+          const s=Math.min(430,170-f._leg*260+260);f.x+=Math.cos(f.a)*Math.min(d,s*dt);f.y+=Math.sin(f.a)*Math.min(d,s*dt);
+          if(d<9){f.t=0;if(!f._echo)bloodDrops(p.x,p.y-4,3,40);return;}
+        }
+        foesIn(f.x,f.y,f.r,e=>{
+          if(f._hit.indexOf(e)>=0)return;f._hit.push(e);
+          bloodMark(p,e,f._echo);damageEnemy(e,f._dmg*(f.mode==='home'?1.6:1),p);bloodDrops(e.x,e.y,3,80); // homeward it is heavy with what it drank
+          if(!f._echo&&f.mode==='home'&&(f._fed=(f._fed||0)+1)<=6)drink(p,e,1.6);
+        });
+      },
+      draw(g,f,x,y){ // a barbed splinter, dripping
+        const c=Math.cos(f.a),s=Math.sin(f.a),z=f.r/7,L=11*z;
+        for(let i=-6;i<=6;i++){const v=i/6,w=(v>0.35?(1-v)*5:1.6+(v<-0.8?1.4:0))*z,px=x+c*v*L,py=y+s*v*L-3;
+          g.fillStyle=BLOOD.deep;g.fillRect(px-w/2-0.5,py-w/2-0.5,w+1,w+1.5);
+          g.fillStyle=v>0.5?BLOOD.lit:BLOOD.body;g.fillRect(px-w/2,py-w/2,w,w);}
+        g.fillStyle=BLOOD.mid;for(let i=1;i<6;i++)g.fillRect(x-c*(L+i*4)+Math.sin(G.time*30+i*2)*1.5,y-3-s*(L+i*4),i<3?2:1,1.5);
+      },
+      glow(f,x,y){glow(x,y-3,14*f.r/7,BLOOD.body,0.3);}
+    },
+    // slack while you stay, drawn taut and pale as you pull away: the tear is
+    // something you can see coming and choose
+    blthread:{
+      tick(f,dt){
+        const p=f.own,e=f._e,end=()=>{f.t=0;if(e._thrd===p.idx+1)e._thrd=0;};
+        if(p.dead||e.dead){end();if(e.dead&&!p.dead)drink(p,e,1.5,f._echo);return;}
+        const d=Math.hypot(e.x-p.x,e.y-p.y)-e.r;
+        f.x1=p.x;f.y1=p.y-3;f.x2=f.x=e.x;f.y2=f.y=e.y-2;f.w=clamp((d-50)/(THREAD_LEN-50),0,1);
+        const tear=m=>{
+          bloodDrops(e.x,e.y,9,140);sfx('bltear');
+          if(f._wide)foesIn(e.x,e.y,34,o=>{if(o!==e)damageEnemy(o,f._dmg*m*0.6,p);});
+          bloodMark(p,e,f._echo);damageEnemy(e,f._dmg*m,p);drink(p,e,2,f._echo);end();
+          if(m===1&&!f._echo&&p.weapons.threads)p.weapons.threads.t=Math.min(p.weapons.threads.t,0.5); // torn by running: go back in for more
+        };
+        if(d>=THREAD_LEN){tear(1);return;}
+        if(f.t<=dt*1.5){tear(0.3);return;} // never pulled: it lets go with a weak tear
+        f._tick-=dt;if(f._tick<=0){f._tick+=0.4;damageEnemy(e,f._dmg*0.05,p);drink(p,e,0.35,f._echo);}
+      },
+      draw(g,f,x,y,k,W2V){
+        const a=W2V(f.x1,f.y1),b=W2V(f.x2,f.y2),w=f.w,n=Math.max(6,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/5)),sag=(1-w)*13;
+        const o=((f.n||0)-1)*4,line=(lw,col)=>{g.strokeStyle=col;g.lineWidth=lw;g.beginPath();
+          for(let i=0;i<=n;i++){const v=i/n,h=Math.sin(v*Math.PI);
+            g.lineTo(a[0]+(b[0]-a[0])*v+Math.sin(v*9+f.seed+G.time*3)*(1-w)*2+h*o*(1-w),a[1]+(b[1]-a[1])*v+h*sag+(w>0.7?Math.sin(G.time*70+i)*0.8:0));}
+          g.stroke();};
+        line(3,BLOOD.deep);line(1.5,w>0.75?BLOOD.lit:BLOOD.body);
+        g.fillStyle=BLOOD.lit;g.fillRect(b[0]-1,b[1]-2,3,1);g.fillRect(b[0]-2,b[1]-1,1,3);g.fillRect(b[0]+2,b[1]-1,1,3); // the hook
+      }
+    },
+    blburst:{ // thrown blood: each spoke its own length, fat at the head
+      draw(g,f,x,y,k){
+        const n=f.pts||16,e=Math.min(1,Math.sqrt(1-k)*1.3);
+        for(let i=0;i<n;i++){
+          const a=(i+0.6*h2(i,f.seed,1))*TAU/n,d=f.r*(0.6+0.4*h2(i,f.seed,2))*e;
+          bloodGout(g,x,y,a,d*(0.25+0.65*(1-k)),d,(1.5+2.5*h2(i,f.seed,3))*Math.min(1,k*2.2));
+        }
+      },
+      glow(f,x,y,k){glow(x,y,f.r*0.8,BLOOD.body,0.34*k);}
+    },
+    blhour:{
+      tick(f,dt){
+        const p=f.own;if(p.dead){f.t=0;return;}
+        f.x=p.x;f.y=p.y;giveArmour(p,0.4,0.15);
+        const L=f.line;if(dist2(L[0],L[1],p.x,p.y)>36){L.unshift(p.x,p.y);if(L.length>28)L.length=28;}
+        f._tk=(f._tk||0)-dt;if(f._tk>0)return;f._tk=0.12;
+        foesIn(f.x,f.y,f.r,e=>{
+          const q='_hr'+p.idx+(f._echo?'m':'');if(G.time<(e[q]||0))return;e[q]=G.time+0.42;
+          bloodMark(p,e,f._echo);damageEnemy(e,f._dmg,p);drink(p,e,1.2,f._echo);bloodDrops(e.x,e.y,3,110);sfx('blrend');
+        });
+      },
+      draw(g,f,x,y,k,W2V){ // ribbons streaming from the hero along the way walked
+        const L=f.line,m=L.length/2,fade=Math.min(1,f.t/0.4);g.globalAlpha=fade;
+        for(let i=m-1;i>=0;i--){const q=W2V(L[i*2],L[i*2+1]),v=i/14;
+          for(let j=-1;j<=1;j++){const w=(1-v)*4*(j?0.7:1)+0.5,o=j*(4+v*7)+Math.sin(G.time*9+i*0.9+j)*3;
+            g.fillStyle=i%3===0&&!j?BLOOD.lit:(j?BLOOD.mid:BLOOD.body);g.fillRect(q[0]+o-w/2,q[1]-3+Math.cos(G.time*8+i+j*2)*2-w/2,w,w);}}
+        for(let i=0;i<26;i++){const a=i*TAU/26+G.time*7,d=f.r*(0.55+0.42*h2(i,3,f.own?f.own.idx:0)),s=1+(i%3);
+          g.fillStyle=i%5===0?BLOOD.lit:(i&1?BLOOD.body:BLOOD.mid);
+          g.fillRect(x+Math.cos(a)*d,y+Math.sin(a)*d*0.8-2,s+1,s);g.fillRect(x+Math.cos(a-0.16)*d,y+Math.sin(a-0.16)*d*0.8-2,s,Math.max(1,s-1));}
+        g.globalAlpha=1;
+      },
+      glow(f,x,y){glow(x,y,f.r*1.1,BLOOD.body,0.3);}
+    }
+  },
+  foeTimers:['bmT'],
+  foeDraw(g,e,x,y){ // the mark: three drops welling over the foe's heart, shrinking as friends drink
+    if(!(e.bmT>0))return;
+    const o=Math.round(x),t=Math.round(y-e.r-5+Math.sin(G.time*5+e.r)*1);
+    g.fillStyle=BLOOD.deep;g.fillRect(o-2,t-1,5,5);g.fillRect(o-1,t-3,3,8);
+    g.fillStyle=BLOOD.body;g.fillRect(o-1,t,3,3);g.fillRect(o,t-2,1,6);
+    g.fillStyle=BLOOD.lit;g.fillRect(o-1,t,1,1);
+  },
+  hooks:{
+    power:p=>p.pas.redmist?1+PASSIVES.redmist.vals[p.pas.redmist-1]*lackOf(p):1,
+    // the friend hook. One foe's store is shared by whoever gets there first
+    partyHit(p,e,dmg,who){
+      if(!who||who.dead||!who.pas||!(e.bmT>0)||e._bmO!==p||!(e._bmP>0)||(who===p&&!p.pas.bond))return;
+      const h=healPlayer(who,Math.min(e._bmP,who===p?0.6:1.5));
+      if(h<=0)return;
+      e._bmP-=h;if(e._bmP<=0.01)e.bmT=0;
+      if(who!==p||Math.random()<0.4)bloodSip(e.x,e.y,who,who===p?1:2);
+    },
+    // a marked body spills what it still holds over the friends standing close to it
+    partyKill(p,e){
+      if(!(e.bmT>0)||e._bmO!==p||!(e._bmP>0))return;
+      const amt=e._bmP*0.4;e._bmP=0;
+      friendsIn(e.x,e.y,64,q=>{if((q!==p||p.pas.bond)&&healPlayer(q,amt)>0)bloodSip(e.x,e.y,q,1);});
+    },
+    hurt(p,dmg){
+      const k=p.pas.stubborn;if(!k)return;
+      dmg*=1-(k>1?0.5:0.3)*lackOf(p);
+      // a blow worth more than your whole health is a wipe, not a wound: that one lands
+      if(dmg*(1-p.armV)-p.shield>=p.hp&&dmg<p.maxhp&&G.time>=(p.pv.stub||0)){
+        p.pv.stub=G.time+PASSIVES.stubborn.vals[k-1];
+        p.hp=Math.max(p.hp,p.maxhp*0.25);p.invuln=Math.max(p.invuln,1);
+        G.fx.push({kind:'blburst',own:p,x:p.x,y:p.y,r:70,pts:22,seed:G.time|0,t:0.6,dur:0.6});
+        bloodDrops(p.x,p.y,14,160);addText(p.x,p.y-16,'NOT YET',BLOOD.lit);sfx('blheart');
+        return 0;
+      }
+      return dmg;
+    }
+  },
+  draw(g,p,x,y){ // the emptier the mage, the more of it is outside: drops falling, and a heart that races
+    const m=lackOf(p);if(m<0.3)return;
+    const n=Math.round(m*9),b=Math.pow(Math.max(0,Math.sin(G.time*(4+m*9))),6);
+    for(let i=0;i<n;i++){const v=(G.time*(0.9+0.2*(i%3))+i*0.37)%1,q=x-7+((i*5)%15);
+      g.fillStyle=i&1?BLOOD.body:BLOOD.mid;g.fillRect(Math.round(q),Math.round(y-4+v*11),1,v>0.3?2:1);}
+    if(p.pas.redmist||p.weapons.heartburst){const X=Math.round(x),Y=Math.round(y)-20,o=b>0.5?1:0; // beats faster as it empties
+      const heart=(q,col)=>{g.fillStyle=col;g.fillRect(X-2.5-q,Y-q,2+q*2,2.5+q*2);g.fillRect(X+0.5-q,Y-q,2+q*2,2.5+q*2);g.fillRect(X-1.5-q,Y+1,3+q*2,2+q);g.fillRect(X-0.5-q,Y+2,1+q*2,2+q);};
+      heart(1+o*0.5,BLOOD.deep);heart(o*0.5,o?BLOOD.lit:BLOOD.body);}
+    glow(x,y,16,BLOOD.body,0.10+0.22*m*b);
+  },
+  snd:{
+    blrend:[90,()=>{noiseHit(0.07,0.10,2400);beep(300,0.08,'sawtooth',-190,0.045);}],
+    blspear:[120,()=>{noiseHit(0.12,0.07,1500);beep(210,0.16,'triangle',260,0.06);}],
+    blhook:[160,()=>{beep(520,0.10,'triangle',-300,0.05);beep(390,0.12,'triangle',-200,0.04);}],
+    bltear:[90,()=>{noiseHit(0.13,0.13,3100);beep(170,0.12,'sawtooth',-90,0.06);}],
+    blheart:[160,()=>{beep(72,0.13,'sine',-22,0.22);setTimeout(()=>beep(60,0.2,'sine',-22,0.18),130);noiseHit(0.16,0.09,900);}]
+  },
+  es:{
+    'PATH OF BLOOD':'SENDA DE LA SANGRE','BLOOD':'SANGRE',
+    'health spent, health stolen back':'vida que gastas, vida que robas',
+    'YOUR SPELLS COST HEALTH. DIVE INTO THE HORDE TO WIN IT BACK. THE EMPTIER YOU ARE, THE HARDER YOU HIT.':'TUS HECHIZOS CUESTAN VIDA. LÁNZATE A LA HORDA PARA RECUPERARLA. CUANTO MENOS TE QUEDA, MÁS FUERTE PEGAS.',
+    'REND':'DESGARRO','claws of blood rake whoever stands close — every wound feeds you':'garras de sangre arañan a quien esté cerca — cada herida te alimenta',
+    'RED WHIRL':'REMOLINO ROJO','the claws rake all the way round you':'las garras arañan todo a tu alrededor',
+    'FINISHING CUT':'TAJO FINAL','far deeper on foes below half health, and a kill feeds you more':'mucho más hondo a quien esté a media vida, y matar te alimenta más',
+    'VEINSPEAR':'LANZA DE VENAS','a spear of your blood flies out, then home to wherever you stand — drag it through them':'una lanza de tu sangre sale y vuelve adonde estés — arrástrala a través de ellos',
+    'TWIN VEINS':'VENAS GEMELAS','two spears, two ways home':'dos lanzas, dos caminos de vuelta',
+    'BONE HARPOON':'ARPÓN DE HUESO','one great spear that churns where it lands before it comes home':'una gran lanza que gira donde cae antes de volver',
+    'BLOOD THREADS':'HILOS DE SANGRE','threads hook the foes around you — run and they tear, then go back for more':'hilos que enganchan a los de alrededor — corre y se rasgan, y vuelve a por más',
+    'SPIDER\u2019S HEART':'CORAZÓN DE ARAÑA','far more threads, and they hook from further':'muchos más hilos, y enganchan desde más lejos',
+    'TRIPWIRE VEINS':'VENAS TRAMPA','fewer threads, but each one tears open everything beside its foe':'menos hilos, pero cada uno desgarra a todos los que rodean a su presa',
+    'HEARTBURST':'CORAZÓN ROTO','your heart bursts — the less health you have, the wider and harder':'tu corazón estalla — cuanta menos vida, más amplio y más fuerte',
+    'BURSTING STAR':'ESTRELLA ROTA','a burst that fills the street':'un estallido que llena la calle',
+    'SECOND BEAT':'SEGUNDO LATIDO','every burst beats twice':'cada estallido late dos veces',
+    'THE RED HOUR':'LA HORA ROJA','for four seconds you are the wound: walk THROUGH the horde':'durante cuatro segundos tú eres la herida: camina A TRAVÉS de la horda',
+    'RED MIST':'NIEBLA ROJA','the emptier you are, the harder you hit: up to +50% spell damage':'cuanto menos te queda, más fuerte pegas: hasta +50% de daño',
+    'up to +80% spell damage as your health runs out':'hasta +80% de daño al agotarse tu vida','up to +110% spell damage as your health runs out':'hasta +110% de daño al agotarse tu vida',
+    'BLOOD BOND':'VÍNCULO DE SANGRE','foes you cut hold twice the blood for friends who hit them or stand by as they fall — and you drink too':'los heridos guardan el doble de sangre para los amigos que los golpeen o estén cerca al caer — y tú también bebes',
+    'foes you cut hold three times the blood':'los heridos guardan el triple de sangre','foes you cut hold four times the blood':'los heridos guardan el cuádruple de sangre',
+    'STUBBORN HEART':'CORAZÓN TERCO','the emptier you are, the less you are hurt: up to 30%. Once a minute a killing blow fails':'cuanto menos te queda, menos te hieren: hasta un 30%. Una vez por minuto un golpe mortal falla',
+    'up to 50% less hurt as your health runs out; a killing blow fails every 40s':'hasta un 50% menos de daño al agotarse tu vida; un golpe mortal falla cada 40s',
+    'NOT YET':'AÚN NO'
+  }
+});
 // ---- end blood ----
 
 
-// ---- grove ---- PATH OF THE GROVE goes here
+// ---- grove ---- PATH OF THE GROVE: seeds fall from your feet, choose where to stand
+// The loop: spells plant along the way you just walked. Plants grow with time
+// and with every kill beside them, whoever made it; a full patch re-planted
+// tends the garden instead of wasting it. So: walk a garden, then hold it, or
+// lead the horde back through it. Friends who stand in it mend.
+// Forced to move? What is left too far behind pulls up its roots, tunnels after
+// you and sprouts again one size smaller: moving costs growth, never the garden.
+// Light: cool jade and pale mint on black-green, brown roots. Stalks, leaves and
+// thorns only: never a disc or a ring, and jade is not the necromancer's rot lime.
+const GROVE={lit:'#dcffec',body:'#2fd39a',mid:'#14805f',deep:'#0a302a',bark:'#5b4334',root:'#2b1d18'};
+const GROVE_STAY={grsnap:1,grbloom:1,grsnare:1}; // the kinds that follow; briars are only a trail
+const plantsOf=(p,kind)=>G.fx.filter(f=>f.plant&&f.own===p&&f.t>0.3&&(!kind||f.kind===kind));
+function leafBits(x,y,n,sp){
+  if(G.particles.length>780)return;
+  for(let i=0;i<n;i++){const a=Math.random()*TAU,s=sp*(0.4+Math.random()*0.7);
+    G.particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-24,t:0.4+Math.random()*0.4,col:i%3===0?GROVE.lit:(i&1?GROVE.body:GROVE.mid),size:1+(Math.random()<0.4?1:0),drag:2.2});}
+}
+// where the next seed falls: along the last steps, newest first; a mage who
+// stands still seeds a loose circle round their feet instead
+function seedSpot(p,i,n){
+  const T=p.pv.trail||[],j=Math.floor((i+0.5)*Math.min(8,Math.max(n,T.length/2))/n)*2;
+  let x,y;
+  if(p.pv.still<0.5&&j+1<T.length){x=T[j]+Math.random()*8-4;y=T[j+1]+Math.random()*8-4;}
+  else{const a=(p.pv.seed=(p.pv.seed||0)+1)*2.4,d=20+16*(p.pv.seed%3)/2;x=p.x+Math.cos(a)*d;y=p.y+Math.sin(a)*d*0.85;}
+  return solidAt(x,y)?[p.x,p.y]:[x,y];
+}
+// roots round the ankles. Bosses, props and anything mid-attack are not held;
+// the strongest slow wins, as with cold
+function snagFoe(e,mul,dur){
+  if(e.dead||e.boss||e.vulnMul===0)return;
+  if(mul<0.2){if(!canFreeze(e)||G.time<(e._rootCd||0))mul=0.6;else{if(e.elite)dur*=0.5;e._rootCd=G.time+dur+1.5;e.rootT=dur;}}
+  if(e.elite)mul=Math.max(mul,e.rootT>0?0.1:0.7);
+  e.slow=e.slowT>0?Math.min(e.slow,mul):mul;e.slowT=Math.max(e.slowT||0,dur);
+}
+// patches overlap, their bite does not: one bite per foe, spell and grower each `gap`
+function thornBite(p,e,key,dmg,gap){
+  key+=p.idx;if(G.time<(e[key]||0))return false;
+  e[key]=G.time+gap;damageEnemy(e,dmg,p);return true;
+}
+const lushMul=f=>f._lush>G.time?1+PASSIVES.compost.vals[(f.own.pas.compost||1)-1]:1;
+const growMul=f=>(1+0.35*(f.n||0))*lushMul(f);
+// time and corpses make a plant bigger: n is the size, 0..2
+function growPlant(f,by){f._g=Math.min(2,(f._g||0)+by);if((f._g|0)>f.n){f.n=f._g|0;f.pts=0.4;leafBits(f.x,f.y-6,5,50);if(!(f.own.pv.bloomS>G.time)){f.own.pv.bloomS=G.time+0.6;sfx('grgrow');}}}
+// a full garden is not replanted while it still stands round you: the smallest plant is fed
+function tendOr(p,kind,cap,spot,make){
+  const own=plantsOf(p,kind);
+  if(own.length>=cap&&own.every(f=>G.time-(f._busy||0)<1.5||dist2(f.x,f.y,p.x,p.y)<120*120)){
+    const f=own.reduce((b,o)=>o._g<b._g?o:b);growPlant(f,1);for(const o of own)o.t=Math.max(o.t,o.dur*0.75);return f;
+  }
+  const s=spot||seedSpot(p,0,1),f=make(s[0],s[1]);
+  f._g=0;f.n=0;f._busy=G.time;plant(p,f,cap);leafBits(s[0],s[1],4,40);return f;
+}
+// a mirror's seeds never take: thorns jab up once under the nearest foe and are gone
+function echoThorn(p,c,k){
+  const t=closest(c.ox,c.oy,120);if(!t)return false;
+  foesIn(t.x,t.y,24,e=>damageEnemy(e,c.dmg*k,p));
+  if(fxRoom())G.fx.push({kind:'grroots',ground:1,own:p,x:t.x,y:t.y,r:20,seed:(t.x|0)&7,t:0.4,dur:0.4});
+}
+// upkeep shared by the plants that stay: growth, and the walk after their mage
+function tickPlant(f,dt){
+  const p=f.own;if(f.pts>0)f.pts-=dt;
+  if(f.w>0){ // tunnelling: from x1,y1 to x2,y2, no roots down, no bite
+    f.w-=dt/0.8;const u=1-Math.max(0,f.w);f.x=lerp(f.x1,f.x2,u);f.y=lerp(f.y1,f.y2,u);
+    if(f.w<=0){f.w=0;f.pts=0.4;leafBits(f.x,f.y,5,55);}
+    return false;
+  }
+  growPlant(f,dt/7);
+  if(p.dead||f.t<0.4)return f.t>0.3;
+  // left behind: far away, or not so far but with nothing to do any more
+  const d=dist2(f.x,f.y,p.x,p.y);
+  if(G.time>(f._stay||0)&&(d>250*250||(d>100*100&&G.time-(f._busy||0)>1.6))){
+    f._stay=G.time+3;f._busy=G.time;const s=seedSpot(p,Math.random()*3|0,3);
+    f.x1=f.x;f.y1=f.y;f.x2=s[0];f.y2=s[1];f.w=1;f._g=Math.max(0,f._g-1);f.n=f._g|0;f.t=Math.max(f.t,4);
+    if(!(p.pv.digS>G.time)){p.pv.digS=G.time+0.5;sfx('grdig');}
+    return false;
+  }
+  return true;
+}
+// -- drawing: everything is stalk, leaf, thorn or root --
+function groveStem(g,x0,y0,cx,cy,x1,y1,w,col){g.strokeStyle=GROVE.deep;g.lineWidth=w+1.5;g.beginPath();
+  const run=()=>{for(let i=0;i<=6;i++){const v=i/6,u=1-v;g.lineTo(u*u*x0+2*u*v*cx+v*v*x1,u*u*y0+2*u*v*cy+v*v*y1);}g.stroke();};
+  run();g.strokeStyle=col;g.lineWidth=w;g.beginPath();run();}
+function groveLeaf(g,x,y,a,len,w,col){const c=Math.cos(a),s=Math.sin(a);g.fillStyle=col;g.beginPath();g.moveTo(x,y);
+  g.lineTo(x+c*len*0.45-s*w,y+s*len*0.45+c*w);g.lineTo(x+c*len,y+s*len);g.lineTo(x+c*len*0.45+s*w,y+s*len*0.45-c*w);g.closePath();g.fill();}
+function groveDig(g,f,x,y){ // a run of broken earth with a leaf riding on it
+  const a=Math.atan2(f.y2-f.y1,f.x2-f.x1);
+  for(let i=5;i>=0;i--){const q=x-Math.cos(a)*i*6,s=y-Math.sin(a)*i*6,h=4-i*0.5;
+    g.fillStyle=GROVE.root;g.fillRect(q-h,s-h*0.5,h*2,h+1);g.fillStyle=i&1?GROVE.bark:GROVE.mid;g.fillRect(q-h+1,s-h*0.5-1,h*1.4,1.5);}
+  groveLeaf(g,x,y-2,-1.1,8,2,GROVE.body);groveLeaf(g,x,y-2,-2.1,7,2,GROVE.lit);
+}
+// what stands still is painted once and kept: w x h world units, origin in the
+// middle, two pixels per unit like the sprites. A full garden is dozens of these
+const groveArt=new Map();
+function groveStamp(g,key,w,h,x,y,k,paint){
+  let c=groveArt.get(key);
+  if(!c){c=document.createElement('canvas');c.width=w*2;c.height=h*2;const q=c.getContext('2d');q.setTransform(2,0,0,2,w,h);paint(q);groveArt.set(key,c);}
+  if(k>0)g.drawImage(c,x-w*k/2,y-h*k/2,w*k,h*k);
+}
+function paintBriar(g,seed,r,hips){
+  for(let i=0;i<3;i++){const a=i*2.09+seed*0.8,x0=Math.cos(a)*r*0.85,y0=Math.sin(a)*r*0.5+3,x1=Math.cos(a+2.4)*r*0.8,y1=Math.sin(a+2.4)*r*0.45+3,
+      cx=(x0+x1)/2,cy=(y0+y1)/2-(6+2*(i&1))*r/16;
+    groveStem(g,x0,y0,cx,cy,x1,y1,1.5,i===1?'#1d9a75':GROVE.mid); // kept low and dark: flowers and floor tells must stand out of it
+    g.fillStyle=GROVE.body;for(let j=1;j<4;j++){const v=j/4,u=1-v,px=u*u*x0+2*u*v*cx+v*v*x1,py=u*u*y0+2*u*v*cy+v*v*y1;g.fillRect(px-0.5,py-3,1,3);}
+    if(hips){g.fillStyle='#ff9ac0';g.fillRect(cx-1.5,(y0+y1)/4+cy/2-2,3,3);}}
+}
+function paintLotus(g,r,n){
+  for(let i=0;i<22;i++){const a=i*2.4,d=r*Math.sqrt((i+3)/25),px=Math.cos(a)*d,py=Math.sin(a)*d; // clover to the edge: this is where to stand
+    g.fillStyle=GROVE.deep;g.fillRect(px-2,py+1,5,1.5);g.fillStyle=i%3?GROVE.mid:GROVE.body;g.fillRect(px-1.5,py-1,1.5,2);g.fillRect(px+0.5,py-2,1.5,3);if(i%4===0){g.fillStyle=GROVE.lit;g.fillRect(px,py-3,1.5,1.5);}}
+  const z=0.8+n*0.22;
+  for(let i=0;i<8;i++)groveLeaf(g,0,2,i*TAU/8+0.2,17*z,4*z,i&1?GROVE.deep:GROVE.mid);
+  for(let i=0;i<7;i++)groveLeaf(g,0,0,i*TAU/7,12*z,3.4*z,i&1?GROVE.lit:'#a8f0d0');
+  g.fillStyle='#ffd9ea';g.fillRect(-2*z,-2*z,4*z,4*z);
+}
+function paintTrunk(g){
+  const H=46;
+  for(let i=0;i<9;i++){const a=i*TAU/9+0.3,L=24+14*h2(i,1,9);groveStem(g,0,4,Math.cos(a)*L*0.6,Math.sin(a)*L*0.3,Math.cos(a)*L,4+Math.sin(a)*L*0.6,3,GROVE.bark);}
+  g.fillStyle=GROVE.root;g.beginPath();g.moveTo(-11,8);g.lineTo(-5,-H*0.5);g.lineTo(-8,-H);g.lineTo(8,-H);g.lineTo(5,-H*0.5);g.lineTo(11,8);g.closePath();g.fill();
+  g.fillStyle=GROVE.bark;g.beginPath();g.moveTo(-8,6);g.lineTo(-3.5,-H*0.5);g.lineTo(-5,-H);g.lineTo(2,-H);g.lineTo(1,-H*0.5);g.lineTo(4,6);g.closePath();g.fill();
+}
+function paintCrown(g){
+  g.fillStyle=GROVE.deep;g.beginPath();g.ellipse(0,0,25,16,0,0,TAU);g.fill();
+  for(let j=0;j<4;j++)for(let i=0;i<15-j*2;i++){const a=i*TAU/(15-j*2)+j*0.5,d=26-j*7;
+    groveLeaf(g,Math.cos(a)*d,4-j*4+Math.sin(a)*d*0.62,a+0.2*Math.sin(i*2.3),12,4.5,j===0?GROVE.deep:j===1?GROVE.mid:(i%3?GROVE.body:GROVE.lit));}
+}
+definePath('grove',{
+  name:'PATH OF THE GROVE',short:'GROVE',col:'#2fd39a',light:['#2fd39a',0.14],ready:1,
+  desc:'a garden that grows where you walk, and fights',
+  how:'YOUR STEPS PLANT. WALK A GARDEN, THEN HOLD IT OR LURE THE HORDE THROUGH. FRIENDS WHO STAND IN IT HEAL.',
+  actives:['briar','snapdragon','strangle','lifebloom'],first:['briar','snapdragon','strangle'],ult:'oldoak',
+  spells:{
+    briar:{name:'BRIAR PATH',col:'#2fd39a',max:6,desc:'thorns spring up along your last steps — lead them over it',
+      evoName:'THORNWALL',evoDesc:'a hedge twice as wide, and it stands longer',
+      alt:{name:'BURSTING HIPS',desc:'every briar bursts into thorns as it withers',dmg:0.85},
+      sp:{a:10,b:4.6,c:1.5,r:0.94,h:2,hp:0.4,fx:'briar'}},
+    snapdragon:{name:'SNAPDRAGON',col:'#7ff0c0',max:6,desc:'plants a flower that spits thorns and grows if you hold the ground',
+      evoName:'HYDRA BLOOM',evoDesc:'a fourth flower, and all of them spit faster',
+      alt:{name:'DEVOURING MAW',desc:'two great flowers that bite whatever comes close — bring them food',dmg:2.3},
+      sp:{a:13,b:4.1,c:4.2,r:0.93,h:1,hp:0,fx:'snapdragon'}},
+    strangle:{name:'STRANGLEROOT',col:'#1fa67c',max:6,desc:'seeds in your footprints: whoever steps on one is torn and held',
+      evoName:'STRANGLING WOOD',evoDesc:'roots that seize a whole pack',
+      alt:{name:'CRAWLING ROOT',desc:'the seeds do not wait: they creep towards their prey',dmg:0.62},
+      sp:{a:28,b:13,c:3.2,r:0.93,h:2,hp:0.4,fx:'strangle'}},
+    lifebloom:{name:'LIFEBLOOM',col:'#b8ffdc',max:6,desc:'a great flower: friends inside mend, foes inside choke',
+      evoName:'SACRED LOTUS',evoDesc:'a flower as wide as a clearing',
+      alt:{name:'SHELTERING LOTUS',desc:'every breath of it also shields the friends inside',dmg:1.1},
+      sp:{a:11,b:5,c:5.5,r:0.93,h:1,hp:0,fx:'lifebloom'}},
+    oldoak:{name:'THE OLD OAK',col:'#dcffec',max:4,ult:1,desc:'an ancient tree wakes the garden and lashes all who come near',
+      evoName:'',evoDesc:'',sp:{a:22,b:10,c:12,r:0.92,h:4,hp:0.5,fx:'oldoak'}}
+  },
+  pas:{
+    haven:{name:'GREEN HAVEN',col:'#b8ffdc',ranks:3,vals:[1.3,2.3,3.4],
+      desc:['friends standing in your garden mend 1.3 health a second','the garden mends 2.3 health a second','the garden mends 3.4 health a second']},
+    compost:{name:'COMPOST',col:'#7a5a40',ranks:3,vals:[0.15,0.27,0.4],
+      desc:['whoever dies beside your plants feeds them, whoever killed it: they grow at once and hit 15% harder','richer soil: fed plants hit 27% harder','black soil: fed plants hit 40% harder']},
+    barkskin:{name:'BARKSKIN',col:'#5b8a6a',ranks:2,vals:[0.12,0.22],
+      desc:['friends standing in your garden take 12% less damage','friends standing in your garden take 22% less damage']}
+  },
+  cast:{
+    briar(p,c){
+      if(c.echo)return echoThorn(p,c,1.6);
+      if(!closest(p.x,p.y,210))return false;
+      const big=c.mod!==EVO_NONE&&!c.alt?1.35:1,n=c.hits;
+      for(let i=0;i<n;i++){const s=seedSpot(p,i,n);
+        plant(p,{kind:'grbriar',x:s[0],y:s[1],r:(15+c.lv*0.6)*big,n:c.alt?1:0,seed:(Math.random()*64)|0,_dmg:c.dmg,t:big>1?7.5:6,dur:big>1?7.5:6},12);}
+      sfx('grthorn');c.crText(p.x,p.y);
+    },
+    snapdragon(p,c){
+      if(c.echo)return echoThorn(p,c,2);
+      if(!closest(p.x,p.y,230))return false;
+      const A=c.mod!==EVO_NONE&&!c.alt,maw=c.alt?1:0;
+      const f=tendOr(p,'grsnap',maw?2:(A?4:3),null,(x,y)=>({kind:'grsnap',x,y,r:maw?26:14,half:maw,a:-1.57,_cd:0.4,t:18,dur:18}));
+      f._dmg=c.dmg;f._rate=A?0.72:0.92;c.crText(p.x,p.y);sfx('grthorn');
+    },
+    strangle(p,c){
+      if(c.echo)return echoThorn(p,c,0.9);
+      if(!closest(p.x,p.y,210))return false;
+      const n=c.hits,A=c.mod!==EVO_NONE&&!c.alt;
+      for(let i=0;i<n;i++){const s=seedSpot(p,i,n);
+        plant(p,{kind:'grsnare',x:s[0],y:s[1],r:12,n:0,_g:0,_busy:G.time,half:c.alt?1:0,_R:(26+c.lv*1.5)*(A?1.4:1),_dmg:c.dmg,_arm:0.35,seed:(Math.random()*64)|0,t:13,dur:13},7);}
+      sfx('grthorn');c.crText(p.x,p.y);
+    },
+    lifebloom(p,c){
+      if(c.echo)return echoThorn(p,c,1.6);
+      if(!closest(p.x,p.y,180))return false;
+      const f=tendOr(p,'grbloom',2,[p.x,p.y+3],(x,y)=>({kind:'grbloom',x,y,r:0,half:c.alt?1:0,_cd:0.5,t:15,dur:15}));
+      f._dmg=c.dmg;f._R=(36+c.lv*2)*(c.mod!==EVO_NONE&&!c.alt?1.35:1);f._mend=1.6+c.lv*0.25;c.crText(p.x,p.y);sfx('grgrow');
+    },
+    oldoak(p,c){
+      if(c.echo)return echoThorn(p,c,2);
+      if(!closest(p.x,p.y,150))return false;
+      plant(p,{kind:'groak',x:p.x,y:p.y-6,r:52,n:c.hits,_dmg:c.dmg,_cd:0.7,t:7,dur:7},1);
+      for(const f of plantsOf(p))if(GROVE_STAY[f.kind])growPlant(f,2);
+      leafBits(p.x,p.y,18,150);pflash(0.25,'#2fd39a');addText(p.x,p.y-20,'THE OLD OAK',GROVE.lit);G.shake=Math.max(G.shake,3);sfx('groak');
+    }
+  },
+  bulletHit(b,e){leafBits(b.x,b.y,2,50);},
+  bulletDraw(g,b,x,y){const a=Math.atan2(b.vy,b.vx);groveLeaf(g,x-Math.cos(a)*5,y-Math.sin(a)*5,a,11,2.6,GROVE.deep);groveLeaf(g,x-Math.cos(a)*4,y-Math.sin(a)*4,a,9,1.6,GROVE.lit);},
+  fx:{
+    grbriar:{
+      tick(f,dt){
+        f._tk=(f._tk||0)-dt;if(f._tk>0)return;f._tk=0.1;
+        if(f.t<0.3){if(f.n&&!f._burst){f._burst=1;foesIn(f.x,f.y,30,e=>damageEnemy(e,f._dmg*1.6,f.own));leafBits(f.x,f.y,8,130);}return;}
+        const m=f.own.pas.compost&&f._lush>G.time?lushMul(f):1;
+        foesIn(f.x,f.y,f.r,e=>{thornBite(f.own,e,'_br',f._dmg*m,0.4);snagFoe(e,0.68,0.35);});
+      },
+      draw(g,f,x,y){
+        const up=Math.min(1,(f.dur-f.t)*5,f.t/0.5),r=Math.round(f.r),v=f.seed&7; // eight tangles
+        groveStamp(g,'b'+v+'|'+r+'|'+(f.n||0),r*2+10,r*2+10,x,y,up,q=>paintBriar(q,v,r,f.n));
+      }
+    },
+    grsnap:{ // grows from a bud to a flower as tall as the hero; the maw is short and wide
+      tick(f,dt){
+        if(!tickPlant(f,dt))return;
+        const p=f.own;f._cd-=dt;if(f._cd>0)return;
+        if(f.half){
+          const R=34+f.n*6,t=closest(f.x,f.y,R);f.rad=R;if(!t){f._cd=0.15;return;}f._busy=G.time;
+          f.a=Math.atan2(t.y-f.y,t.x-f.x);f.gapA=0.3;f._cd=1.05;
+          foesIn(f.x+Math.cos(f.a)*12,f.y+Math.sin(f.a)*12,R*0.62,e=>{damageEnemy(e,f._dmg*growMul(f)*(e.boss?1.25:1),p);snagFoe(e,0.05,0.7);leafBits(e.x,e.y,2,70);});
+          sfx('grbite');return;
+        }
+        const t=nearestEnemy(f.x,f.y,135+f.n*15);if(!t){f._cd=0.2;return;}f._busy=G.time;
+        f.a=Math.atan2(t.y-(f.y-10),t.x-f.x);f._cd=f._rate;f.gapA=0.2;
+        const k=f.n>1?2:1;
+        for(let i=0;i<k;i++){const a=f.a+(i-(k-1)/2)*0.14;
+          G.bullets.push({x:f.x+Math.cos(a)*6,y:f.y-10+Math.sin(a)*4,vx:Math.cos(a)*250,vy:Math.sin(a)*250,r:3,dmg:f._dmg*growMul(f),life:0.85,owner:p,col:GROVE.body,path:'grove',pierce:1,glow:true});}
+        if(fxRoom())sfx('grspit');
+      },
+      draw(g,f,x,y){
+        if(f.w>0){groveDig(g,f,x,y);return;}
+        const up=Math.min(1,(f.dur-f.t)*4,f.t/0.4)*(1+(f.pts>0?f.pts*0.5:0)),z=(f.half?1.25:0.75)+f.n*0.28,H=(f.half?9:13)*z*up,sw=Math.sin(G.time*2+f.x)*1.5;
+        for(let i=0;i<4;i++)groveLeaf(g,x,y+3,(i<2?-0.35-i*0.45:-2.0-(i-2)*0.45),11*z*up,2.4*z,i&1?GROVE.mid:GROVE.deep);
+        const hx=x+sw+Math.cos(f.a)*2,hy=y+2-H;
+        groveStem(g,x,y+3,x-sw*1.5,y-H*0.5,hx,hy,1.5+z,GROVE.mid);
+        // the head: two jaws turned to the prey, wide open just after a spit or bite
+        const op=0.28+(f.gapA>0?0.5:0.14*Math.sin(G.time*5+f.y)),L=(f.half?15:10)*z*up,W=(f.half?4:3)*z;
+        if(f.gapA>0)f.gapA-=0.016;
+        groveLeaf(g,hx-Math.cos(f.a)*3,hy-Math.sin(f.a)*3,f.a-op,L+3,W+1.2,GROVE.deep);groveLeaf(g,hx-Math.cos(f.a)*3,hy-Math.sin(f.a)*3,f.a+op,L+3,W+1.2,GROVE.deep);
+        groveLeaf(g,hx-Math.cos(f.a)*2,hy-Math.sin(f.a)*2,f.a-op,L,W,GROVE.body);groveLeaf(g,hx-Math.cos(f.a)*2,hy-Math.sin(f.a)*2,f.a+op,L,W,f.n>1?GROVE.lit:GROVE.body);
+        g.fillStyle='#ffd9ea';g.fillRect(hx-1,hy-1.5,2+f.n,2+f.n);
+        if(f.half)for(const s of [-1,1])for(let j=1;j<4;j++){const d=L*(0.3+j*0.18),a=f.a+s*op*(1-0.25/j);g.fillStyle=GROVE.lit;g.fillRect(hx+Math.cos(a)*d-0.5,hy+Math.sin(a)*d-1,1.5,2.5);} // teeth
+        for(let i=0;i<f.n;i++)groveLeaf(g,x,y+2-H*0.45*(i+0.6),i?-2.6:-0.5,8*z*0.7,2,GROVE.body); // one leaf per size grown
+      },
+      glow(f,x,y){if(!(f.w>0))glow(x,y-10,12+f.n*4,GROVE.body,0.12+0.05*f.n);}
+    },
+    grsnare:{ // a bud in a footprint; it springs once
+      tick(f,dt){
+        if(!tickPlant(f,dt)||(f._arm-=dt)>0||f.t<0.35)return;
+        if(f.half){const t=closest(f.x,f.y,120);if(t){const a=Math.atan2(t.y-f.y,t.x-f.x);f.x+=Math.cos(a)*58*dt;f.y+=Math.sin(a)*58*dt;}}
+        const p=f.own,b=G.boss;
+        if(!closest(f.x,f.y,f.r)){
+          // a giant shakes the ground: once ripe, a seed reaches for it by itself
+          if(!b||b.dead||b.vulnMul===0||f._g<0.25||G.time<(p.pv.reach||0)||dist2(f.x,f.y,b.x,b.y)>(125+b.r)*(125+b.r))return;
+          if(fxRoom())G.fx.push({kind:'grlash',ground:1,own:p,x1:f.x,y1:f.y,x2:b.x,y2:b.y+b.r*0.5,t:0.5,dur:0.5});
+          p.pv.reach=G.time+0.45;f.x=b.x;f.y=b.y+b.r*0.5; // one after another, so its body stays readable
+        }
+        f.t=0;
+        foesIn(f.x,f.y,f._R,e=>{damageEnemy(e,f._dmg*(1+0.25*f.n)*lushMul(f)*(e.boss?1.4:1),p);if(!e.dead)snagFoe(e,0.05,1.1+0.2*f.n);});
+        if(fxRoom())G.fx.push({kind:'grroots',ground:1,own:p,x:f.x,y:f.y,r:f._R,seed:f.seed&7,t:0.7,dur:0.7});
+        leafBits(f.x,f.y,6,110);sfx('grroot');
+      },
+      draw(g,f,x,y){
+        if(f.w>0){groveDig(g,f,x,y);return;}
+        const up=Math.min(1,(f.dur-f.t)*4,f.t/0.4),z=(1+f.n*0.3)*up,b=Math.sin(G.time*4+f.seed)*0.12;
+        g.fillStyle=GROVE.root;g.fillRect(x-6*z,y,12*z,3);
+        groveStem(g,x-5*z,y+1,x-3*z,y-6*z,x+1,y-3*z,1.5,GROVE.bark);
+        for(let i=0;i<3;i++)groveLeaf(g,x,y+1,-0.5-i*1.05+b,8*z,2,i===1?GROVE.lit:GROVE.body);
+      }
+    },
+    grroots:{ // fingers of root out of the floor, closing inwards
+      draw(g,f,x,y,k){
+        const up=Math.min(1,(1-k)*6)*Math.min(1,k*3),n=8;
+        for(let i=0;i<n;i++){const a=i*TAU/n+f.seed*0.7,d=f.r*(0.5+0.4*h2(i,f.seed,4)),h=(12+8*h2(i,f.seed,6))*up*Math.max(0.7,f.r/34),X=x+Math.cos(a)*d,Y=y+Math.sin(a)*d*0.7+3;
+          groveStem(g,X,Y,X+Math.cos(a)*5,Y-h*0.8,X-Math.cos(a)*d*0.45*up,Y-h,2.5,i&1?GROVE.bark:GROVE.mid);
+          g.fillStyle=GROVE.lit;g.fillRect(X-Math.cos(a)*d*0.45*up-1,Y-h-1,2,2);}
+      },
+      glow(f,x,y,k){glow(x,y,f.r,GROVE.body,0.22*k);}
+    },
+    grbloom:{ // the lotus breathes: motes and petals drift out to its edge once a second
+      tick(f,dt){
+        if(!tickPlant(f,dt))return;
+        f.r=f._R*(0.85+0.15*f.n);f._cd-=dt;if(f._cd>0)return;f._cd=1;f.gapA=0.5;
+        const p=f.own;
+        friendsIn(f.x,f.y,f.r+6,q=>{if(healPlayer(q,f._mend*(1+0.25*f.n))>0)leafBits(q.x,q.y-6,2,22);if(f.half)giveShield(q,q.maxhp*(0.07+0.02*f.n),1.6);});
+        foesIn(f.x,f.y,f.r,e=>{f._busy=G.time;if(thornBite(p,e,'_bl',f._dmg*growMul(f),0.8))snagFoe(e,0.8,0.5);});
+      },
+      draw(g,f,x,y){
+        if(f.w>0){groveDig(g,f,x,y);return;}
+        const up=Math.min(1,(f.dur-f.t)*3,f.t/0.4),br=f.gapA>0?f.gapA*2:0;if(f.gapA>0)f.gapA-=0.016;
+        const r=Math.round(f.r),z=(0.8+f.n*0.22)*up;
+        if(r>0)groveStamp(g,'l'+r+'|'+f.n,r*2+12,r*2+12,x,y,up*(1+br*0.04),q=>paintLotus(q,r,f.n));
+        if(br>0)for(let i=0;i<12;i++){const a=i*TAU/12+f.x,d=f.r*(1-br)*(0.7+0.3*h2(i,2,3));g.globalAlpha=br;groveLeaf(g,x+Math.cos(a)*d,y+Math.sin(a)*d,a+1.2,5,1.5,i&1?GROVE.lit:GROVE.body);g.globalAlpha=1;}
+        if(f.half){g.fillStyle='#e8f0ff';for(let i=0;i<4;i++){const a=G.time+i*TAU/4;g.fillRect(x+Math.cos(a)*15*z,y+Math.sin(a)*11*z,2,2);}}
+      },
+      glow(f,x,y){if(!(f.w>0))glow(x,y,f.r*0.9,GROVE.body,0.10+(f.gapA>0?f.gapA*0.2:0));}
+    },
+    grlash:{ // one root thrown from the oak
+      draw(g,f,x,y,k,W2V){const a=W2V(f.x1,f.y1),b=W2V(f.x2,f.y2),u=Math.min(1,(1-k)*4),dx=b[0]-a[0],dy=b[1]-a[1];
+        groveStem(g,a[0],a[1],a[0]+dx*0.5-dy*0.25*k,a[1]+dy*0.5-14*k,a[0]+dx*u,a[1]+dy*u,3*Math.min(1,k*2),GROVE.bark);
+        if(u===1)for(let i=0;i<4;i++)groveLeaf(g,b[0],b[1],i*1.57+0.5,7*k+2,1.6,GROVE.body);}
+    },
+    groak:{
+      tick(f,dt){
+        const p=f.own;f._cd-=dt;if(f.t<0.4||f._cd>0)return;f._cd=0.5;
+        friendsIn(f.x,f.y,f.r+10,q=>{giveArmour(q,0.25,0.7);if(healPlayer(q,1.5)>0)leafBits(q.x,q.y-6,1,20);});
+        const near=[];foesIn(f.x,f.y,170,e=>{if(e.vulnMul!==0)near.push(e);});
+        near.sort((q,w)=>(w.boss?1:0)-(q.boss?1:0)||(q._oak||0)-(w._oak||0)); // the boss, then whoever was hit longest ago
+        for(const e of near.slice(0,f.n)){e._oak=G.time;
+          if(fxRoom())G.fx.push({kind:'grlash',ground:1,own:p,x1:f.x,y1:f.y+4,x2:e.x,y2:e.y,t:0.35,dur:0.35});
+          foesIn(e.x,e.y,20,o=>{damageEnemy(o,f._dmg*(o===e?1:0.5),p);snagFoe(o,0.5,0.5);});}
+        if(near.length)sfx('grroot');
+      },
+      draw(g,f,x,y){
+        const up=Math.min(1,(f.dur-f.t)*3.5,f.t/0.5),H=46*up,sw=Math.sin(G.time*1.6)*1.5;
+        groveStamp(g,'trunk',100,110,x,y,up,paintTrunk);
+        g.fillStyle=GROVE.lit;g.fillRect(x-4,y-H*0.45,2,2);g.fillRect(x+1.5,y-H*0.45,2,2); // two eyes in the bark
+        groveStamp(g,'crown',90,80,x+sw,y-H-10,up,paintCrown);
+      },
+      glow(f,x,y){glow(x,y-40,34,GROVE.body,0.2);glow(x,y,f.r,GROVE.body,0.08);}
+    }
+  },
+  foeTimers:['rootT'],
+  foeDraw(g,e,x,y){ // held: roots over the feet
+    if(!(e.rootT>0))return;const r=e.r;
+    for(let i=0;i<3;i++){const q=x+(i-1)*r*0.8;groveStem(g,q-2,y+r,q+(i-1)*3,y-r*0.4,q-(i-1)*r*0.5,y+r*0.1,2,i&1?GROVE.body:GROVE.bark);}
+  },
+  hooks:{
+    move(p){const T=p.pv.trail||(p.pv.trail=[]);p.pv.still=0;
+      if(!T.length||dist2(T[0],T[1],p.x,p.y)>15*15){T.unshift(p.x,p.y);if(T.length>16)T.length=16;}},
+    // friends in the garden: mended and barked four times a second. Best source
+    // wins for the bark; the mending is capped on whoever receives it
+    tick(p,dt){
+      p.pv.still=(p.pv.still||0)+dt;
+      if((p.pv.gard=(p.pv.gard||0)-dt)>0)return;p.pv.gard=0.25;
+      const hv=p.pas.haven,bk=p.pas.barkskin;if(!hv&&!bk)return;
+      const own=plantsOf(p);if(!own.length)return;
+      for(const q of G.players){
+        if(q.dead||!own.some(f=>!(f.w>0)&&dist2(f.x,f.y,q.x,q.y)<(f.r+14)*(f.r+14)))continue;
+        if(hv&&healPlayer(q,PASSIVES.haven.vals[hv-1]*0.25)>0&&Math.random()<0.3)leafBits(q.x,q.y+2,1,18);
+        if(bk)giveArmour(q,PASSIVES.barkskin.vals[bk-1],0.4);
+      }
+    },
+    // the friend hook: anybody's kill beside a plant feeds it
+    partyKill(p,e){
+      const c=p.pas.compost;let fed=0;
+      for(const f of G.fx){
+        if(!f.plant||f.own!==p||f.t<=0.3||dist2(f.x,f.y,e.x,e.y)>70*70)continue;
+        if(c)f._lush=G.time+4;
+        if(GROVE_STAY[f.kind]&&!(f.w>0)){growPlant(f,c?0.12+0.1*c:0.08);f.t=Math.max(f.t,Math.min(f.dur-0.5,f.t+0.4));if(!fed)fed=f;}
+      }
+      if(fed&&G.particles.length<700){const T=0.45;for(let i=0;i<2;i++)G.particles.push({x:e.x+i*4-2,y:e.y,vx:(fed.x-e.x)/T,vy:(fed.y-4-e.y)/T,t:T,col:i?GROVE.lit:GROVE.body,size:2,drag:0});}
+    }
+  },
+  draw(g,p,x,y){ // sprouts where the mage has just trodden
+    if(!p.moving)return;
+    for(let i=0;i<4;i++){const v=(G.time*2+i*0.25)%1,a=Math.atan2(p.faceY||0,p.faceX||0);groveLeaf(g,x-Math.cos(a)*(4+v*22)+(i&1?3:-3),y+7-Math.sin(a)*(4+v*22),-1.57+(i&1?0.5:-0.5),6*(1-v)*Math.min(1,v*5),1.6,i&1?GROVE.body:GROVE.lit);}
+  },
+  snd:{
+    grthorn:[110,()=>{noiseHit(0.09,0.07,3600);beep(260,0.09,'triangle',160,0.05);}],
+    grspit:[90,()=>{beep(640,0.05,'square',-260,0.022);noiseHit(0.03,0.03,4200);}],
+    grbite:[120,()=>{noiseHit(0.08,0.12,1700);beep(180,0.10,'square',-80,0.05);}],
+    grroot:[120,()=>{noiseHit(0.16,0.12,900);beep(110,0.16,'triangle',70,0.10);}],
+    grgrow:[200,()=>{beep(520,0.10,'triangle',120,0.05);setTimeout(()=>beep(780,0.14,'triangle',160,0.045),80);}],
+    grdig:[250,()=>{noiseHit(0.35,0.09,420);}],
+    groak:[400,()=>{noiseHit(0.6,0.16,500);beep(70,0.5,'triangle',40,0.18);setTimeout(()=>beep(392,0.4,'triangle',130,0.06),180);}]
+  },
+  es:{
+    'PATH OF THE GROVE':'SENDA DE LA ARBOLEDA','GROVE':'ARBOLEDA',
+    'a garden that grows where you walk, and fights':'un jardín que crece donde pisas, y lucha',
+    'YOUR STEPS PLANT. WALK A GARDEN, THEN HOLD IT OR LURE THE HORDE THROUGH. FRIENDS WHO STAND IN IT HEAL.':'TUS PASOS SIEMBRAN. TRAZA UN JARDÍN Y DEFIÉNDELO, O ATRAE A LA HORDA. LOS AMIGOS QUE LO PISAN SE CURAN.',
+    'BRIAR PATH':'SENDERO DE ZARZAS','thorns spring up along your last steps — lead them over it':'brotan espinas en tus últimos pasos — haz que los sigan',
+    'THORNWALL':'MURO DE ESPINAS','a hedge twice as wide, and it stands longer':'un seto el doble de ancho, y dura más',
+    'BURSTING HIPS':'ESCARAMUJO','every briar bursts into thorns as it withers':'cada zarza estalla en espinas al marchitarse',
+    'SNAPDRAGON':'BOCA DE DRAGÓN','plants a flower that spits thorns and grows if you hold the ground':'planta una flor que escupe espinas y crece si defiendes el terreno',
+    'HYDRA BLOOM':'FLOR HIDRA','a fourth flower, and all of them spit faster':'una cuarta flor, y todas escupen más rápido',
+    'DEVOURING MAW':'FAUCES VORACES','two great flowers that bite whatever comes close — bring them food':'dos grandes flores que muerden lo que se acerque — tráeles comida',
+    'STRANGLEROOT':'RAÍZ ESTRANGULADORA','seeds in your footprints: whoever steps on one is torn and held':'semillas en tus huellas: quien las pisa queda herido y atrapado',
+    'STRANGLING WOOD':'BOSQUE ESTRANGULADOR','roots that seize a whole pack':'raíces que atrapan a una manada entera',
+    'CRAWLING ROOT':'RAÍZ REPTANTE','the seeds do not wait: they creep towards their prey':'las semillas no esperan: reptan hacia su presa',
+    'LIFEBLOOM':'FLOR DE VIDA','a great flower: friends inside mend, foes inside choke':'una gran flor: dentro, los amigos sanan y los enemigos se ahogan',
+    'SACRED LOTUS':'LOTO SAGRADO','a flower as wide as a clearing':'una flor tan ancha como un claro',
+    'SHELTERING LOTUS':'LOTO PROTECTOR','every breath of it also shields the friends inside':'cada aliento suyo también escuda a los amigos que hay dentro',
+    'THE OLD OAK':'EL VIEJO ROBLE','an ancient tree wakes the garden and lashes all who come near':'un árbol antiguo despierta el jardín y azota a quien se acerque',
+    'GREEN HAVEN':'REFUGIO VERDE','friends standing in your garden mend 1.3 health a second':'los amigos que pisan tu jardín recuperan 1.3 de vida por segundo',
+    'the garden mends 2.3 health a second':'el jardín cura 2.3 de vida por segundo','the garden mends 3.4 health a second':'el jardín cura 3.4 de vida por segundo',
+    'COMPOST':'MANTILLO','whoever dies beside your plants feeds them, whoever killed it: they grow at once and hit 15% harder':'quien muere junto a tus plantas las alimenta, lo mate quien lo mate: crecen al momento y pegan un 15% más',
+    'richer soil: fed plants hit 27% harder':'tierra más rica: las plantas alimentadas pegan un 27% más','black soil: fed plants hit 40% harder':'tierra negra: las plantas alimentadas pegan un 40% más',
+    'BARKSKIN':'PIEL DE CORTEZA','friends standing in your garden take 12% less damage':'los amigos que pisan tu jardín reciben un 12% menos de daño',
+    'friends standing in your garden take 22% less damage':'los amigos que pisan tu jardín reciben un 22% menos de daño'
+  }
+});
 // ---- end grove ----
 
 
-// ---- dawn ---- PATH OF DAWN goes here
+// ---- dawn ---- PATH OF DAWN: light runs between two points, and you are one of them
+// Every spell needs a second point: the living friends in reach, or, with none
+// near, the LANTERN. Walk and the lantern stays where it was, so the light
+// stretches; stand still and it comes back to circle you; stray past the reach
+// and it flies home, through whatever is chasing you. Against a boss it drifts
+// for the far side, where a friend would stand. Nothing is aimed: you
+// steer by where you stand. SUNTHREAD wants the horde BETWEEN you and the
+// point, PRISM LANCE wants the point between you and the horde, TWIN DAWNS wants
+// both of you close round the same knot, CROSSLIGHT wants opposite sides.
+// Light: cream cores with cool blue-grey edges, thin, in the air and moving.
+// Never gold, never a filled disc or a ring: those belong to the bosses.
+const DAWN={lit:'#fffef6',body:'#fff0b0',cool:'#aebbe0',deep:'#6f7ca8',tints:['#fff0b0','#ffe6e0','#e2eaff','#fff8dc','#e9e2ff']};
+const DAWN_REACH=190,DAWN_WARD=0.12; // px between two points of light; most of max hp the thread's ward builds up to
+const dawnFar=p=>p.pas.longdawn?PASSIVES.longdawn.vals[p.pas.longdawn-1]:1;
+const dawnTwin=p=>!!(p.weapons.sunthread&&p.weapons.sunthread.evo===true);
+// the points of light p can use, nearest first: up to n friends, then the lit
+// lanterns (a mirror's echo knows only the first: TWIN LANTERNS is an evolution)
+function dawnPts(p,n,echo,reach){
+  const R=(reach||DAWN_REACH)*dawnFar(p),out=[];
+  for(const q of G.players)if(q!==p&&!q.dead){const d=dist2(p.x,p.y,q.x,q.y);if(d<R*R)out.push({x:q.x,y:q.y,q,d});}
+  out.sort((a,b)=>a.d-b.d);if(out.length>n)out.length=n;
+  for(const f of G.fx)if(f.kind==='dwlamp'&&f.own===p&&f.n&&f.t>0&&!(echo&&f.i))out.push({x:f.x,y:f.y,q:null,lamp:f,d:dist2(p.x,p.y,f.x,f.y)});
+  return out;
+}
+function dawnBurn(p,e,dmg){
+  if(p.pas.exposed){ // the best rank wins, two dawn mages do not stack
+    const v=PASSIVES.exposed.vals[p.pas.exposed-1];
+    e.dawnV=e.dawnT>0?Math.max(e.dawnV,v):v;e.dawnT=3;
+  }
+  damageEnemy(e,dmg,p);
+}
+// everything a straight ray of half-width w touches, once each
+function rayFoes(x1,y1,x2,y2,w,cb){
+  const dx=x2-x1,dy=y2-y1,l2=dx*dx+dy*dy||1;
+  for(let i=0,n=G.enemies.length;i<n;i++){
+    const e=G.enemies[i];if(e.dead||e.vulnMul===0)continue;
+    const t=clamp(((e.x-x1)*dx+(e.y-y1)*dy)/l2,0,1),r=w+e.r;
+    if(dist2(e.x,e.y,x1+dx*t,y1+dy*t)<r*r)cb(e);
+  }
+}
+// a ward grows a little with every hit and stops at `top` of max hp
+function dawnWard(q,frac,top,dur){if(q&&!q.dead)giveShield(q,Math.max(q.shield,Math.min(q.maxhp*top,q.shield+q.maxhp*frac)),dur);}
+// a shaft of light: cool edge, cream body, white core. Tapers to nothing at the far end when `tip`
+function dawnShaft(g,x1,y1,x2,y2,w,col,a,tip){
+  const d=Math.hypot(x2-x1,y2-y1)||1,nx=-(y2-y1)/d,ny=(x2-x1)/d,e=tip?0.25:1;
+  const q=(h,c,al)=>{g.globalAlpha=al;g.fillStyle=c;g.beginPath();g.moveTo(x1+nx*h,y1+ny*h);g.lineTo(x2+nx*h*e,y2+ny*h*e);g.lineTo(x2-nx*h*e,y2-ny*h*e);g.lineTo(x1-nx*h,y1-ny*h);g.closePath();g.fill();};
+  q(w,DAWN.cool,a*0.28);q(w*0.6,col,a*0.6);q(Math.max(0.5,w*0.22),DAWN.lit,a);g.globalAlpha=1;
+}
+function dawnStar(g,x,y,s,a){ // the glint at a point of light
+  g.globalAlpha=a;g.fillStyle=DAWN.body;x=Math.round(x);y=Math.round(y);s=Math.round(s);
+  g.fillRect(x-s,y,s*2+1,1);g.fillRect(x,y-s,1,s*2+1);
+  g.fillStyle=DAWN.lit;const h=s>>1;g.fillRect(x-h,y,h*2+1,1);g.fillRect(x,y-h,1,h*2+1);g.fillRect(x-1,y-1,3,3);g.globalAlpha=1;
+}
+// SUNRISE's shape: the caster, the friends in reach and the lantern are its
+// corners. One pair alone gets two more corners across it, so it is never a line.
+function dawnShape(p){
+  const pts=[[p.x,p.y]];
+  for(const q of dawnPts(p,3,0,380))pts.push([q.x,q.y]); // the whole party, wherever it has spread
+  let cx=0,cy=0;for(const q of pts){cx+=q[0]/pts.length;cy+=q[1]/pts.length;}
+  if(pts.length<3){
+    const o=pts[1]||[p.x+1,p.y];let dx=o[0]-p.x,dy=o[1]-p.y;const d=Math.hypot(dx,dy)||1,h=Math.max(62,d*0.42);
+    dx/=d;dy/=d;pts.push([cx-dy*h,cy+dx*h],[cx+dy*h,cy-dx*h]);
+    if(!pts[1]||pts.length<4)pts.push([cx+dx*h,cy+dy*h]);
+  }
+  const out=pts.map(q=>{const dx=q[0]-cx,dy=q[1]-cy,d=Math.hypot(dx,dy)||1,l=Math.max(62,d+10);return [cx+dx/d*l,cy+dy/d*l,Math.atan2(dy,dx)];});
+  out.sort((a,b)=>a[2]-b[2]);
+  const line=[];for(const q of out)line.push(q[0],q[1]);
+  return line;
+}
+function inShape(L,x,y){
+  let c=false;
+  for(let i=0,j=L.length-2;i<L.length;j=i,i+=2)
+    if((L[i+1]>y)!==(L[j+1]>y)&&x<(L[j]-L[i])*(y-L[i+1])/(L[j+1]-L[i+1])+L[i])c=!c;
+  return c;
+}
+definePath('dawn',{
+  name:'PATH OF DAWN',short:'DAWN',col:'#fff0b0',light:['#fff0b0',0.14],ready:1,
+  desc:'beams and wards that run from friend to friend',
+  how:'LIGHT TIES YOU TO FRIENDS, OR TO YOUR LANTERN. DRAG IT THROUGH THE HORDE.',
+  actives:['sunthread','prism','twindawn','crosslight'],first:['sunthread','prism','twindawn'],ult:'sunrise',
+  spells:{
+    sunthread:{name:'SUNTHREAD',col:'#fff0b0',max:6,desc:'a cord of light ties you to a friend or your lantern — it burns what it crosses and wards you both',
+      evoName:'TWIN LANTERNS',evoDesc:'a second lantern, and both stay lit beside friends',
+      alt:{name:'DRAWN BOWSTRING',desc:'the longer you stretch the cord, the harder it burns'},
+      sp:{a:33,b:10,c:0.5,r:0.965,h:1,hp:0.34,fx:'sunthread'}},
+    prism:{name:'PRISM LANCE',col:'#e2eaff',max:6,desc:'a beam that splits when it passes through a friend or your lantern',
+      evoName:'SHATTERED DAWN',evoDesc:'the beam breaks into five',
+      alt:{name:'UNBROKEN RAY',desc:'it no longer splits: past the friend it is one enormous ray',dmg:1.1},
+      sp:{a:50,b:21,c:1.5,r:0.92,h:3,hp:0,fx:'prism'}},
+    twindawn:{name:'TWIN DAWNS',col:'#ffe6e0',max:6,desc:'light bursts from you and from your friend or lantern — foes caught by both burn twice',
+      evoName:'WIDE MORNING',evoDesc:'larger bursts that throw the horde back',
+      alt:{name:'ONE SUN',desc:'both bursts become one between you: the closer you stand, the hotter'},
+      sp:{a:26,b:10,c:2.0,r:0.93,h:1,hp:0.34,fx:'twindawn'}},
+    crosslight:{name:'CROSSLIGHT',col:'#fffef6',max:6,desc:'light from every side finds the biggest foe — from opposite sides it hits twice as hard',
+      evoName:'DAWN COURT',evoDesc:'two more foes are judged with it',
+      alt:{name:'HIGH NOON',desc:'slower and far heavier, and opposite sides pay triple',dmg:1.55,cd:1.45},
+      sp:{a:80,b:40,c:2.3,r:0.91,h:1,hp:0,fx:'crosslight'}},
+    sunrise:{name:'SUNRISE',col:'#fffef6',max:4,ult:1,desc:'you, your friends and your lantern are the corners — all inside burns, and the party is warded',
+      evoName:'',evoDesc:'',sp:{a:120,b:42,c:10,r:0.92,h:1,hp:0,fx:'sunrise'}}
+  },
+  pas:{
+    exposed:{name:'NOWHERE TO HIDE',col:'#fff0b0',ranks:3,vals:[0.10,0.16,0.22],
+      desc:['foes your light has touched take 10% more from EVERYONE','16% more from everyone','22% more from everyone']},
+    longdawn:{name:'LONG DAWN',col:'#e2eaff',ranks:2,vals:[1.18,1.36],
+      desc:['your light reaches 18% farther, in wider beams and bursts','36% farther and wider']},
+    kindred:{name:'KINDRED LIGHT',col:'#ffe6e0',ranks:3,vals:[0.08,0.14,0.2],
+      desc:['you and friends close to you take 8% less damage — alone, stay by your lantern','14% less damage','20% less damage']}
+  },
+  cast:{
+    // SUNTHREAD: drag the cord through them. The cord is always there to be
+    // seen; it only spends its cooldown when something is touching it.
+    sunthread(p,c){
+      const far=dawnFar(p),W=(5+c.lv*0.5)*far;let n=0,hot=0;
+      for(const q of dawnPts(p,c.hits,c.echo)){
+        const L=Math.sqrt(q.d),m=c.alt?1+1.3*Math.min(1,L/150):1;let k=0;
+        if(L>14)rayFoes(c.ox,c.oy,q.x,q.y,W,e=>{dawnBurn(p,e,c.dmg*m);k++;});
+        n+=k;
+        if(c.echo)continue;
+        const j=q.q?q.q.idx:-1-q.lamp.i;let f=null;
+        for(const o of G.fx)if(o.kind==='dwthread'&&o.own===p&&o.j===j&&o.t>0){f=o;break;}
+        if(!f)G.fx.push(f={kind:'dwthread',own:p,j,_q:q.q,_l:q.lamp||null,x1:p.x,y1:p.y,x2:q.x,y2:q.y,seed:j&7,a:0,t:0.6,dur:0.6});
+        f.t=0.6;f.w=W*(c.alt?0.7+0.5*m:1);
+        if(k){f.a=1;hot=1;if(q.q)dawnWard(q.q,0.009,DAWN_WARD,2.5);dawnWard(p,q.q?0.009:0.005,DAWN_WARD,2.5);}
+      }
+      if(hot)sfx('dwhum');
+      return n>0;
+    },
+    // PRISM LANCE: put a point of light between you and them
+    prism(p,c){
+      const far=dawnFar(p),W=5*far,near=nearestEnemy(c.ox,c.oy,320);if(!near)return false;
+      let best=null,bs=0,bAhead=null;
+      for(const q of dawnPts(p,3,c.echo)){
+        const dx=q.x-c.ox,dy=q.y-c.oy,D=Math.hypot(dx,dy);if(D<12)continue;
+        const ahead=[];let s=0;
+        foesIn(q.x,q.y,180*far,e=>{
+          if(e.vulnMul===0)return;
+          const ex=e.x-q.x,ey=e.y-q.y,d=Math.hypot(ex,ey)||1;
+          if((ex*dx+ey*dy)/(d*D)>0.3||d<e.r+6){ahead.push({a:d<e.r+6?Math.atan2(dy,dx):Math.atan2(ey,ex),d,boss:e.boss});s+=e.boss?6:1;}
+        });
+        if(s>bs){bs=s;best=q;bAhead=ahead;}
+      }
+      const hit=new Set(),beam=(x1,y1,a,len,w,mul,col)=>{
+        const x2=x1+Math.cos(a)*len,y2=y1+Math.sin(a)*len;
+        rayFoes(x1,y1,x2,y2,w,e=>{if(!hit.has(e)){hit.add(e);dawnBurn(p,e,c.dmg*mul);}});
+        if(fxRoom())G.fx.push({kind:'dwray',x1,y1,x2,y2,w,seed:col,t:0.34,dur:0.34});
+      };
+      if(!best){ // nothing to shine through: a plain ray at the nearest
+        beam(c.ox,c.oy,Math.atan2(near.y-c.oy,near.x-c.ox),230*far,W,1,0);
+      }else{
+        const main=Math.atan2(best.y-c.oy,best.x-c.ox),n=c.alt?1:c.hits+(c.mod===EVO_A?2:0),as=[];
+        // beams beyond the point are resolved first: a foe standing in both takes the strong one
+        bAhead.sort((u,v)=>(v.boss?1:0)-(u.boss?1:0)||u.d-v.d);
+        for(const h of bAhead){if(as.length>=n)break;if(as.every(a=>Math.abs(Math.atan2(Math.sin(a-h.a),Math.cos(a-h.a)))>0.22))as.push(h.a);}
+        for(let i=1;as.length<n;i++)as.push(main+(i&1?1:-1)*0.34*((i+1)>>1));
+        as.forEach((a,i)=>beam(best.x,best.y,a,(c.alt?270:180)*far,W*(c.alt?2.4:1),c.alt?3:1.5,i));
+        const D=Math.hypot(best.x-c.ox,best.y-c.oy);
+        beam(c.ox,c.oy,main,D,W,1,0);
+        if(fxRoom())G.fx.push({kind:'dwglint',x:best.x,y:best.y,r:c.alt?16:11,t:0.4,dur:0.4});
+        if(!c.echo&&best.q)dawnWard(best.q,0.07,0.18,3);
+      }
+      sfx(best?'dwprism':'dwray');c.crText(c.ox,c.oy);
+    },
+    // TWIN DAWNS: close in on the same knot from two sides
+    twindawn(p,c){
+      const far=dawnFar(p),wide=c.mod===EVO_A?1.2:1,pts=dawnPts(p,c.hits,c.echo),at=[];
+      let R=(38+c.lv*3.5)*far*wide,mul=1;
+      if(c.alt&&pts.length){
+        const q=pts[0],d=Math.sqrt(q.d);
+        at.push([(c.ox+q.x)/2,(c.oy+q.y)/2]);R*=1.35;mul=lerp(2.9,1.2,clamp((d-30)/100,0,1));
+      }else{at.push([c.ox,c.oy]);for(const q of pts)at.push([q.x,q.y]);}
+      let n=0;for(const q of at)foesIn(q[0],q[1],R,()=>{n++;});
+      if(!n)return false;
+      for(const q of at){
+        foesIn(q[0],q[1],R,e=>{dawnBurn(p,e,c.dmg*mul);if(wide>1&&!e.dead)knockFoe(e,Math.atan2(e.y-q[1],e.x-q[0]),16);});
+        if(fxRoom())G.fx.push({kind:'dwburst',x:q[0],y:q[1],r:R,n:mul>2?1:0,seed:(G.time*10)|0,t:0.42,dur:0.42});
+      }
+      if(!c.echo){dawnWard(p,0.04,0.14,3);for(const q of pts)if(q.q)dawnWard(q.q,0.07,0.18,3);}
+      sfx('dwbell');c.crText(c.ox,c.oy);
+    },
+    // CROSSLIGHT: stand across the foe from your friend or your lantern
+    crosslight(p,c){
+      const first=relicTarget(p,320);if(!first)return false;
+      const foes=[first],src=[[c.ox,c.oy]];
+      for(const q of dawnPts(p,3,c.echo,290))src.push([q.x,q.y]);
+      if(c.mod===EVO_A)for(let i=0;i<2;i++){
+        let best=null,bd=170*170;
+        for(const e of G.enemies){if(e.dead||e.vulnMul===0||foes.indexOf(e)>=0)continue;const d=dist2(e.x,e.y,first.x,first.y)/(e.elite?4:1);if(d<bd){bd=d;best=e;}}
+        if(best)foes.push(best);
+      }
+      let top=0;
+      foes.forEach((e,i)=>{
+        let min=1; // cosine of the widest angle between two lights, seen from the foe
+        for(let a=0;a<src.length;a++)for(let b=a+1;b<src.length;b++){
+          const ax=src[a][0]-e.x,ay=src[a][1]-e.y,bx=src[b][0]-e.x,by=src[b][1]-e.y,l=Math.hypot(ax,ay)*Math.hypot(bx,by);
+          if(l>1)min=Math.min(min,(ax*bx+ay*by)/l);
+        }
+        const flank=(1-min)/2;top=Math.max(top,flank);
+        const line=[e.x,e.y];for(const s of src)line.push(s[0],s[1]);
+        if(fxRoom())G.fx.push({kind:'dwcross',line,x:e.x,y:e.y,r:Math.max(12,e.r),pts:flank>0.75?1:0,w:c.alt?4:2.5,t:0.5,dur:0.5});
+        dawnBurn(p,e,c.dmg*(i?0.7:1)*(1+flank*(c.alt?2:1)));
+      });
+      G.shake=Math.max(G.shake,top>0.75?2.5:1);
+      sfx(top>0.75?'dwflank':'dwcross');c.crText(first.x,first.y);
+    },
+    // SUNRISE: spread out, get them inside
+    sunrise(p,c){
+      const line=dawnShape(p);let n=0;
+      foesIn(p.x,p.y,260,()=>{n++;});
+      if(!n)return false;
+      G.fx.push({kind:'dwsun',own:p,ground:1,x:p.x,y:p.y,line,dps:c.dmg,_e:c.echo?1:0,tick:0,hit:0,seed:(G.time*3)|0,t:c.echo?2:4,dur:c.echo?2:4});
+      if(!c.echo){
+        dawnWard(p,0.25,0.3,5);for(const q of dawnPts(p,3,0,380))if(q.q)dawnWard(q.q,0.25,0.3,5);
+        pflash(0.4,'#fff6dc');setSlow(0.1);addText(c.ox,c.oy-16,'SUNRISE',DAWN.body);
+      }
+      sfx('dwrise');
+    }
+  },
+  fx:{
+    dwlamp:{ // the lantern. n: lit (no friend in reach, or TWIN LANTERNS); home: flying back
+      tick(f,dt){
+        const p=f.own;
+        if(p.dead||!hasPath(p,'dawn')||G.players.indexOf(p)<0||(f.i&&!dawnTwin(p))){f.n=0;return;} // burns down
+        f.t=f.dur;
+        const R=DAWN_REACH*dawnFar(p);let friend=false;
+        for(const q of G.players)if(q!==p&&!q.dead&&dist2(p.x,p.y,q.x,q.y)<R*R*(f.n?1:1.15))friend=true; // a friend on the edge does not make it flicker
+        const lit=!friend||dawnTwin(p)?1:0;
+        if(lit&&!f.n){f.x=p.x;f.y=p.y;f.home=0;}
+        f.n=lit;if(!lit)return;
+        f.still=p.moving?0:f.still+dt;f.ang+=dt*2.3;
+        const d=Math.hypot(p.x-f.x,p.y-f.y);
+        if(d>R*(f.i?0.5:1))f.home=1; // the second keeps closer, or both would hang in one spot
+        // alone against a boss it plays the missing friend: it drifts, slower
+        // than you walk, for the far side of the boss. Circle calmly and the
+        // cord stays across it; run and you leave the lantern behind.
+        const b=G.boss,bd=b&&!b.dead&&b.vulnMul!==0?Math.hypot(p.x-b.x,p.y-b.y):1e9;
+        if(bd<1e9&&!friend&&!f.i&&!f.home&&bd<R-b.r-20){
+          const o=Math.min(b.r+42,R-bd-8)/(bd||1),gx=b.x+(b.x-p.x)*o-f.x,gy=b.y+(b.y-p.y)*o-f.y,l=Math.hypot(gx,gy)||1,s=Math.min(l,62*dt);
+          f.x+=gx/l*s;f.y+=gy/l*s;return;
+        }
+        const call=f.still>0.45;
+        if(!f.home&&!call)return; // you walk: it stays, and the light stretches
+        const a=f.ang+(f.i?Math.PI:0),tx=p.x+(call?Math.cos(a)*64:0),ty=p.y+(call?Math.sin(a)*64:0);
+        const gx=tx-f.x,gy=ty-f.y,l=Math.hypot(gx,gy)||1,s=Math.min(l,(f.home?420:260)*dt);
+        f.x+=gx/l*s;f.y+=gy/l*s;
+        if(l<10)f.home=0;
+      },
+      draw(g,f,x,y){
+        if(!f.n)return;
+        const b=Math.round(Math.sin(G.time*3+f.seed)*1.5);x=Math.round(x);y=Math.round(y);
+        g.fillStyle='rgba(20,18,34,0.45)';g.fillRect(x-4,y+6,9,2);
+        y+=b-3;
+        g.fillStyle='#3a3f5c';g.fillRect(x-3,y-5,7,2);g.fillRect(x-3,y+4,7,2);g.fillRect(x-3,y-3,1,7);g.fillRect(x+3,y-3,1,7);g.fillRect(x-1,y-8,3,1);g.fillRect(x-2,y-7,1,2);g.fillRect(x+2,y-7,1,2);
+        g.fillStyle=DAWN.body;g.fillRect(x-2,y-3,5,7);g.fillStyle=DAWN.lit;g.fillRect(x-1,y-2,3,4);
+        dawnStar(g,x,y-1,5+Math.round(2*Math.sin(G.time*5+f.seed)),0.55);
+      },
+      glow(f,x,y){if(f.n){glow(x,y-3,26,DAWN.body,0.34);}}
+    },
+    dwthread:{ // the cord. a: 1 when it has just burned something
+      tick(f,dt){
+        const p=f.own,q=f._q||f._l;f.a=Math.max(0,f.a-dt*3);
+        if(p.dead||q.dead||(f._l&&!q.n)){f.t=Math.min(f.t,0.1);return;}
+        f.x1=p.x;f.y1=p.y;f.x2=q.x;f.y2=q.y;
+      },
+      draw(g,f,_x,_y,k,W2V){
+        const a=W2V(f.x1,f.y1),b=W2V(f.x2,f.y2),d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<18)return;
+        const ux=(b[0]-a[0])/d*7,uy=(b[1]-a[1])/d*7,x1=a[0]+ux,y1=a[1]-2+uy,x2=b[0]-ux,y2=b[1]-3-uy; // stops short of the bodies it ties
+        const al=Math.min(1,k*2),w=f.w*(0.55+0.45*f.a);
+        dawnShaft(g,x1,y1,x2,y2,w,DAWN.body,al*(0.72+0.28*f.a));
+        g.fillStyle=DAWN.lit;g.globalAlpha=al; // beads of light run along it both ways
+        const n=Math.max(2,Math.round(d/26));
+        for(let i=0;i<n;i++){const u=((i/n+G.time*0.7)%1),v=i&1?u:1-u,s=i%3?2:3;g.fillRect(Math.round(lerp(x1,x2,v))-1,Math.round(lerp(y1,y2,v)+Math.sin(v*9+G.time*8)*2)-1,s,s);}
+        g.globalAlpha=1;
+      },
+      glow(f,x,y,k,W2V){const a=W2V(f.x1,f.y1),b=W2V(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],16,DAWN.body,0.1+0.14*f.a);}
+    },
+    dwray:{
+      draw(g,f,x,y,k,W2V){const a=W2V(f.x1,f.y1),b=W2V(f.x2,f.y2);dawnShaft(g,a[0],a[1]-2,b[0],b[1]-2,f.w*(0.4+0.8*k),DAWN.tints[f.seed%5],Math.min(1,k*1.6),1);},
+      glow(f,x,y,k,W2V){const a=W2V(f.x1,f.y1),b=W2V(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],18,DAWN.tints[f.seed%5],0.26*k);}
+    },
+    dwglint:{
+      draw(g,f,x,y,k){dawnStar(g,x,y-3,f.r*(0.5+0.7*k),k);},
+      glow(f,x,y,k){glow(x,y,f.r*2.2,DAWN.lit,0.45*k);}
+    },
+    dwburst:{ // rays thrown outward from the body: no disc, no rim
+      draw(g,f,x,y,k){
+        const e=Math.sqrt(1-k),n=f.n?22:15;
+        for(let i=0;i<n;i++){
+          const a=i*TAU/n+h2(i,f.seed,4)*0.25,L=f.r*(0.72+0.28*h2(i,f.seed,6)),r0=L*e*0.75,r1=L*Math.min(1,e*1.25+0.1);
+          dawnShaft(g,x+Math.cos(a)*r0,y+Math.sin(a)*r0,x+Math.cos(a)*r1,y+Math.sin(a)*r1,f.n?3.4:2.4,DAWN.tints[i%3],Math.min(1,k*1.5),1);
+        }
+        dawnStar(g,x,y-3,10*k+3,k);
+      },
+      glow(f,x,y,k){glow(x,y,f.r,DAWN.body,0.34*k);}
+    },
+    dwcross:{ // one ray from every light to the foe, and a column where they meet; pts: a true flank
+      draw(g,f,x,y,k,W2V){
+        const L=f.line,al=Math.min(1,k*1.8);
+        for(let i=2;i<L.length;i+=2){const s=W2V(L[i],L[i+1]);dawnShaft(g,x,y-4,s[0],s[1]-4,f.w*(0.5+k),DAWN.tints[(i>>1)%5],al*0.85,1);}
+        const h=(f.pts?64:30)*(0.6+0.4*k),w=f.r*(f.pts?0.75:0.4)*k;
+        dawnShaft(g,x,y+f.r*0.5,x,y-h,w,DAWN.body,al,1);
+        dawnStar(g,x,y-4,(f.pts?18:8)*(0.4+0.6*k),al);
+      },
+      glow(f,x,y,k){glow(x,y-6,f.pts?46:26,DAWN.lit,0.45*k);}
+    },
+    dwsun:{ // SUNRISE: walls of light from corner to corner, and the corners walk with you
+      tick(f,dt){
+        const p=f.own;if(p.dead){f.t=Math.min(f.t,0.3);return;}
+        f.line=dawnShape(p);f.x=p.x;f.y=p.y;
+        f.tick-=dt;
+        if(f.tick<=0){
+          f.tick+=0.3;const L=f.line;
+          for(let i=0,n=G.enemies.length;i<n;i++){const e=G.enemies[i];if(!e.dead&&e.vulnMul!==0&&inShape(L,e.x,e.y))dawnBurn(p,e,f.dps*0.3);}
+        }
+      },
+      draw(g,f,_x,_y,k,W2V){
+        const L=f.line,al=Math.min(1,f.t*2.5,(f.dur-f.t)*4+0.1),P=[];for(let i=0;i<L.length;i+=2)P.push(W2V(L[i],L[i+1]));
+        g.globalAlpha=al*0.10;g.fillStyle=DAWN.body;g.beginPath();P.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();g.fill();
+        for(let i=0;i<P.length;i++){
+          const a=P[i],b=P[(i+1)%P.length],d=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(3,Math.round(d/11));
+          dawnShaft(g,a[0],a[1],b[0],b[1],3,DAWN.body,al*0.8);
+          for(let j=0;j<n;j++){const u=(j+0.5)/n,h=9+9*h2(j,i,f.seed)+4*Math.sin(G.time*5+j*1.7+i),x=lerp(a[0],b[0],u),y=lerp(a[1],b[1],u);g.fillStyle=DAWN.tints[(i+j)%3];g.globalAlpha=al*0.5;g.beginPath();g.moveTo(x-1.3,y);g.lineTo(x,y-h);g.lineTo(x+1.3,y);g.closePath();g.fill();} // rays rising off the line
+          dawnStar(g,a[0],a[1]-2,9+2*Math.sin(G.time*6+i),al);
+        }
+        g.globalAlpha=1;
+      },
+      glow(f,x,y,k,W2V){const L=f.line;for(let i=0;i<L.length;i+=2){const j=(i+2)%L.length,a=W2V(L[i],L[i+1]),b=W2V(L[j],L[j+1]);glowLine(a[0],a[1],b[0],b[1],26,DAWN.body,0.16);}}
+    }
+  },
+  foeTimers:['dawnT'],
+  hooks:{
+    tick(p,dt){
+      // the lanterns: one, two with TWIN LANTERNS; relit here if anything swept the field
+      const want=dawnTwin(p)?2:1;let have=0;
+      for(const f of G.fx)if(f.kind==='dwlamp'&&f.own===p&&f.t>0)have|=1<<f.i;
+      for(let i=0;i<want;i++)if(!(have&(1<<i)))G.fx.push({kind:'dwlamp',own:p,i,n:0,x:p.x,y:p.y,ang:i*Math.PI,still:0,home:0,seed:i*2+p.idx,t:0.4,dur:0.4});
+      if((p.pv.dawn=(p.pv.dawn||0)-dt)>0)return;
+      p.pv.dawn=0.25;
+      if(p.pas.kindred){ // best armour wins, so two of these never add up
+        const v=PASSIVES.kindred.vals[p.pas.kindred-1];
+        for(const q of dawnPts(p,3))if(q.d<95*95){giveArmour(p,v,0.6);if(q.q)giveArmour(q.q,v,0.6);}
+      }
+    }
+  },
+  foeMul:e=>e.dawnT>0?1+e.dawnV:1, // NOWHERE TO HIDE: whoever throws the hit
+  foeDraw(g,e,x,y){ // lit foes: two motes standing over the head
+    if(!(e.dawnT>0))return;
+    const h=Math.round(y-Math.min(e.r,26)-6-(G.time*4+(e.id||0)&1));
+    g.fillStyle=DAWN.lit;g.fillRect(Math.round(x)-3,h+1,1,3);g.fillRect(Math.round(x)+2,h+1,1,3);g.fillStyle=DAWN.body;g.fillRect(Math.round(x),h-1,1,4);
+  },
+  snd:{
+    dwhum:[260,()=>{beep(988,0.12,'sine',40,0.03);}],
+    dwray:[90,()=>{beep(1480,0.12,'sine',-520,0.05);noiseHit(0.05,0.03,6000);}],
+    dwprism:[90,()=>{beep(1175,0.14,'sine',300,0.05);beep(1760,0.18,'triangle',-200,0.035);}],
+    dwbell:[140,()=>{beep(784,0.4,'sine',-10,0.07);beep(1568,0.3,'sine',-20,0.035);}],
+    dwcross:[120,()=>{beep(1319,0.18,'triangle',-300,0.05);}],
+    dwflank:[120,()=>{beep(880,0.35,'sine',0,0.07);beep(1319,0.4,'sine',0,0.05);noiseHit(0.1,0.08,4000);}],
+    dwrise:[400,()=>{[392,523,659,784].forEach((f,i)=>beep(f,0.7+i*0.12,'sine',f*0.02,0.06));noiseHit(0.6,0.05,3000);}]
+  },
+  es:{
+    'PATH OF DAWN':'SENDA DEL ALBA','DAWN':'ALBA',
+    'beams and wards that run from friend to friend':'rayos y amparos que van de amigo a amigo',
+    'LIGHT TIES YOU TO FRIENDS, OR TO YOUR LANTERN. DRAG IT THROUGH THE HORDE.':'LA LUZ TE UNE A TUS AMIGOS O A TU FAROL. ARRÁSTRALA POR LA HORDA.',
+    'SUNTHREAD':'HILO DE SOL','a cord of light ties you to a friend or your lantern — it burns what it crosses and wards you both':'un cordón de luz te une a un amigo o a tu farol — quema lo que cruza y os ampara a ambos',
+    'TWIN LANTERNS':'FAROLES GEMELOS','a second lantern, and both stay lit beside friends':'un segundo farol, y ambos siguen encendidos junto a amigos',
+    'DRAWN BOWSTRING':'CUERDA TENSA','the longer you stretch the cord, the harder it burns':'cuanto más estiras el cordón, más quema',
+    'PRISM LANCE':'LANZA PRISMA','a beam that splits when it passes through a friend or your lantern':'un rayo que se divide al atravesar a un amigo o tu farol',
+    'SHATTERED DAWN':'ALBA HECHA AÑICOS','the beam breaks into five':'el rayo se rompe en cinco',
+    'UNBROKEN RAY':'RAYO ENTERO','it no longer splits: past the friend it is one enormous ray':'ya no se divide: tras el amigo es un solo rayo enorme',
+    'TWIN DAWNS':'ALBAS GEMELAS','light bursts from you and from your friend or lantern — foes caught by both burn twice':'la luz estalla en ti y en tu amigo o farol — quien reciba ambas arde dos veces',
+    'WIDE MORNING':'AMPLIA MAÑANA','larger bursts that throw the horde back':'estallidos mayores que empujan a la horda',
+    'ONE SUN':'UN SOLO SOL','both bursts become one between you: the closer you stand, the hotter':'ambos estallidos se vuelven uno entre vosotros: cuanto más cerca, más arde',
+    'CROSSLIGHT':'LUZ CRUZADA','light from every side finds the biggest foe — from opposite sides it hits twice as hard':'la luz de cada lado busca al enemigo más grande — desde lados opuestos golpea el doble',
+    'DAWN COURT':'TRIBUNAL DEL ALBA','two more foes are judged with it':'otros dos enemigos son juzgados con él',
+    'HIGH NOON':'PLENO MEDIODÍA','slower and far heavier, and opposite sides pay triple':'más lento y mucho más fuerte, y desde lados opuestos golpea el triple',
+    'SUNRISE':'AMANECER','you, your friends and your lantern are the corners — all inside burns, and the party is warded':'tú, tus amigos y tu farol sois las esquinas — todo lo de dentro arde y el grupo queda amparado',
+    'NOWHERE TO HIDE':'SIN ESCONDITE','foes your light has touched take 10% more from EVERYONE':'los enemigos que tocó tu luz reciben un 10% más de TODOS',
+    '16% more from everyone':'16% más de todos','22% more from everyone':'22% más de todos',
+    'LONG DAWN':'ALBA LARGA','your light reaches 18% farther, in wider beams and bursts':'tu luz llega un 18% más lejos, con rayos y estallidos más anchos','36% farther and wider':'36% más lejos y más ancha',
+    'KINDRED LIGHT':'LUZ HERMANA','you and friends close to you take 8% less damage — alone, stay by your lantern':'tú y los amigos cercanos recibís un 8% menos de daño — a solas, quédate junto a tu farol',
+    '14% less damage':'14% menos de daño','20% less damage':'20% menos de daño'
+  }
+});
 // ---- end dawn ----
 
 

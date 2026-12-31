@@ -54,7 +54,8 @@ const kits=[
   ['illusion',['arcmissile','eblast','shocking','mirage','assassin'],{mirror:4,ka:2}],
   ['necro',['shadowb','decay','plague','inflict','souls'],{leech:2,dtouch:2}],
   ['illusion',['arcmissile','eblast','shocking','mirage'],{mirror:2,ka:1}]];
-if(process.env.KITS)process.env.KITS.split(',').forEach((id,i)=>{const s=ev('SCHOOLS')[id],P=ev('PASSIVES');kits[i]=[id,[...s.actives,s.ult],Object.fromEntries(s.passives.map(q=>[q,P[q].ranks]))];});
+// KITS=blood,grove,...: these paths instead, every spell evolved and every passive full
+if(process.env.KITS)process.env.KITS.split(',').forEach((id,i)=>{const s=ev('SCHOOLS')[id];kits[i]=[id,[...s.actives,s.ult],Object.fromEntries(s.passives.map(q=>[q,ev('PASSIVES')[q].ranks]))];});
 G.players.forEach((p,i)=>{const k=kits[i];p.school=k[0];for(const id of k[1])p.weapons[id]={lv:4,t:0,ang:0,evo:!ev('WEAPONS')[id].ult};Object.assign(p.pas,k[2]);p.weapons.blaster.lv=4;});
 const cx=G.cam.x,cy=G.cam.y;
 if(!process.env.NOLAVA){G.lava=new Set();carveRiver(cx-200,cy-120,0,{x:cx,y:cy,w:900,h:520},{width:3,jitter:0.4});carveRiver(cx+150,cy+80,2,{x:cx,y:cy,w:900,h:520},{width:3,jitter:0.4});}

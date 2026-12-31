@@ -48,7 +48,7 @@ function ptMode(){return isCampaign()&&(G.arena||G.camLock)?'arena':'open';}
 function ptViewTick(dt){
   const W=innerWidth,H=innerHeight,v=PT.view,arena=ptMode()==='arena';
   // world units across the short side of the screen
-  const road=G.road&&!arena?G.road.goal:null,want=PT.zoom[W<H?'tall':'wide'][arena?2:road?1:0];
+  const road=G.road&&!arena?G.road.goal:null,tz=road&&ptPlace().zoom,want=tz?tz[W<H?'tall':'wide']:PT.zoom[W<H?'tall':'wide'][arena?2:road?1:0];
   PT.zoomK+=(want-PT.zoomK)*Math.min(1,PT.zoomK<100?1:dt*2.5);
   let s=Math.min(W,H)/PT.zoomK; // css px per world unit
   s=Math.min(s,3.4);
@@ -58,7 +58,9 @@ function ptViewTick(dt){
   let x=t.x,y=t.y;
   const A=G.arena||G.camLock,B=G.boss&&!G.boss.dead?G.boss:null;
   if(road){ // look ahead down THE ROAD: the light, or the grave you are walking round
-    const dx=road.x-x,dy=road.y-y,d=Math.hypot(dx,dy)||1,k=Math.min(1,d/160);x+=dx/d*v.w*0.2*k;y+=dy/d*v.h*0.1*k;
+    const dx=road.x-x,dy=road.y-y,d=Math.hypot(dx,dy)||1,k=Math.min(1,d/160);let ax=dx/d*v.w*0.2*k;
+    const T=G.road.tide;if(T){const b=me.x-T.x;ax=Math.min(v.w*0.2,Math.max(v.w*0.05,v.w/2-16-b)+v.w*0.13*clamp((b-v.w*0.45-10)/40,0,1));} // the climb: as much ahead as fits with the fire still in the picture
+    x+=ax;y+=dy/d*v.h*0.1*k;
   }
   if(arena&&A){
     if(B){ // lean toward the boss, never so far that you leave your own screen
@@ -94,7 +96,7 @@ if(typeof roadSpawnPt!=='undefined'){
   roadSpawnPt=function(){
     const q=road0(),v=PT.view;if(!q||Math.abs(q.x-v.x)>v.w/2+12||Math.abs(q.y-v.y)>v.h/2+12)return q;
     const a=Math.atan2(q.y-v.y,q.x-v.x),k=Math.min((v.w/2+20)/Math.max(0.001,Math.abs(Math.cos(a))),(v.h/2+20)/Math.max(0.001,Math.abs(Math.sin(a)))),x=v.x+Math.cos(a)*k,y=v.y+Math.sin(a)*k;
-    return solidAt(x,y)||roadMolten(x,y)?null:{x,y};
+    return solidAt(x,y)||roadMolten(x,y)||G.road.tide&&x<G.road.tide.x+40?null:{x,y};
   };
 }
 // The game's rule is that spells only reach what is on the screen (0.55 of the TV frame's
@@ -207,6 +209,9 @@ renderHUD=function(){
     g.beginPath();g.moveTo(r,0);g.lineTo(-r*0.7,-r*0.8);g.lineTo(-r*0.7,r*0.8);g.closePath();g.stroke();g.fill();g.restore();
     if(lab)ptLine(g,lab,ax-Math.sign(ax-W/2)*r,ay+r,12,col,90,ax<W/2?'left':'right');
   };
+  // the fire of the climb, while it is still off the picture: its light on the edge it comes from
+  const td=G.road&&G.road.tide;if(td){const sx=(td.x-v.x)*v.s+W/2,k=clamp(1-(-sx/v.s)/110,0,1);
+    if(sx<4&&k>0){const w=26+34*k,q=g.createLinearGradient(0,0,w,0),a=(0.25+0.5*k)*(0.8+0.2*Math.sin(G.time*7));q.addColorStop(0,'rgba(255,110,30,'+a.toFixed(2)+')');q.addColorStop(1,'rgba(255,60,20,0)');g.fillStyle=q;g.fillRect(0,0,w,H);}}
   // a small chevron over your own hero: four bright mages in a crowd look alike at this size
   const me0=G.players[0];if(me0&&!me0.dead){const mx=(me0.x-v.x)*v.s+W/2,my=(me0.y-15-v.y)*v.s+H/2+Math.sin(G.time*5)*1.5;
     g.fillStyle=PCOLORS[me0.col];g.strokeStyle='#0b0910';g.lineWidth=3;g.beginPath();g.moveTo(mx-7,my-8);g.lineTo(mx+7,my-8);g.lineTo(mx,my);g.closePath();g.stroke();g.fill();}
@@ -278,7 +283,7 @@ function ptMeet(p,ai,me){
   // who is first in line for you: a thread already winding, then whoever sang longest ago
   let first=null,fs=1e18;for(const q of al){const s=q!==me&&ptLit(q,me);if(s){const v=s.k>0?-1:(s.at||0)+q.idx*0.01;if(v<fs){fs=v;first=q;}}}
   if(first===p){const a=Math.atan2(p.y-me.y,p.x-me.x);return [me.x+Math.cos(a)*24,me.y+Math.sin(a)*24,8,1.5];}
-  if(p!==me)for(const q of al)if(q!==me&&q!==first&&ptLit(p,q)&&dist2(p.x,p.y,q.x,q.y)<300*300)return [(p.x+q.x)/2,(p.y+q.y)/2,10,1.2];
+  if(p!==me)for(const q of al)if(q!==me&&q!==first&&ptLit(p,q)&&dist2(p.x,p.y,q.x,q.y)<300*300&&!(G.road&&dist2((p.x+q.x)/2,(p.y+q.y)/2,me.x,me.y)>85*85))return [(p.x+q.x)/2,(p.y+q.y)/2,10,1.2];
   if(ford)return null; // on the lava nobody walks off alone
   // part from whoever we have just sung with
   for(const q of al){const s=q!==p&&ptDuo(p,q);if(s&&s.next&&!s.split&&(q===me||p.idx>q.idx)){
@@ -362,6 +367,7 @@ function ptThink(p,ai){
       for(const f of fx)v-=3*ptDanger(f,x,y,p.r,p);
       if(A){if(w<1.2&&(Math.abs(x-A.x)>A.w/2-14||Math.abs(y-A.y)>A.h/2-14))v-=1.5;} // no hugging the wall, unless the errand is there
       else if(Math.abs(x-C.x)>C.w/2-12||Math.abs(y-C.y)>C.h/2-14)v-=0.6;
+      if(G.road&&G.road.tide&&x<G.road.tide.x+26)v-=3;
       if(T<0.5){const hz=hazardAt(x,y);if(hz&&hz!=='mud')v-=wade?0.15:2;else if(hz)v-=0.4;if(solidAt(x,y))v-=1.2;
         if(G.lava&&G.lava.has(Math.floor(x/TILE)+','+Math.floor(y/TILE)))v-=wade?0.1:G.mode==='endless'?0.4:2;}
       for(const e of foes){const q=e.boss?e.r+22:e.r+13,dx=e.x-x,dy=e.y-y,d2=dx*dx+dy*dy;
@@ -385,6 +391,7 @@ const ptSame=(p,me,first)=>first?[me,p]:[p,me]; // who walks which way round
 const ptAs=(p,ai,verb,players,road)=>ROADBOTS.verbs[verb](Object.assign(Object.create(G),{players,road:Object.assign(Object.create(G.road),road)}),p,ai.mem,{style:'verb'});
 const ptRound=(p,ai,me,verb)=>ptCirc.g&&Math.abs(ptCirc.turn)>0.8&&ptNear(G.players.filter(q=>q!==me),ptCirc.g.x,ptCirc.g.y)===p?ptAs(p,ai,verb,ptSame(p,me,ptCirc.turn>0),{targets:[ptCirc.g]}):null;
 const ptByMe=(L,me,r)=>L.some(q=>!q.done&&dist2(q.x,q.y,me.x,me.y)<r*r);
+const ptSeen=x=>x<PT.view.x+PT.view.w/2-6;
 const PT_ROAD={
   lantern:{list:R=>R.lamps.filter(q=>q.big),count:['BEACONS LIT ','ALMENARAS '],
     tip(R,me,T){
@@ -452,8 +459,50 @@ const PT_ROAD={
       return T.spirit&&G.time-T.spirit<5?ptL('THE DEAD YOU SET FREE WALK WITH YOU AND STRIKE FOR YOU','LOS MUERTOS QUE LIBERAS CAMINAN CONTIGO Y ATACAN POR TI'):null;
     },
     join:(p,ai,me)=>ptRound(p,ai,me,'free'),
-    leave(p,ai,me,R,off){for(const q of R.tombs)if(!q.done&&q!==(ptCirc.g&&Math.abs(ptCirc.turn)>0.8?ptCirc.g:null))off(q.x,q.y,TOMB_WALL+10,1);}}
+    leave(p,ai,me,R,off){for(const q of R.tombs)if(!q.done&&q!==(ptCirc.g&&Math.abs(ptCirc.turn)>0.8?ptCirc.g:null))off(q.x,q.y,TOMB_WALL+10,1);}},
+  gates:{list:R=>R.locks,count:['GATES PASSED ','PUERTAS CRUZADAS '],
+    tip(R,me,T){
+      const L=R.locks.find(l=>!l.done&&l.x>me.x-10&&ptSeen(l.x-PLATE_X));if(!L)return null;
+      const g=L.gates.find(q=>Math.abs(q.y-me.y)<GATE_H);
+      if(g&&g.lean>0)T.lean=g;else if(T.lean&&T.lean.up)T.push=1;
+      if(!T.push&&g&&!g.up&&L.x-me.x<34)return ptL('KEEP PUSHING: THE GATE GIVES WAY','SIGUE EMPUJANDO: LA PUERTA CEDE');
+      if(!L.plates.some(q=>q.on)&&!L.gates.some(q=>q.up))return R.stats.lock?null:ptL('STAND ON A PLATE: IT LIFTS THE GATE IN THE OTHER LANE','PISA UNA LOSA: LEVANTA LA PUERTA DEL OTRO CARRIL');
+      return R.stats.lock?null:L.gates.every(q=>q.up)?ptL('BOTH GATES ARE UP: RUN. THEY FALL ON WHAT FOLLOWS YOU','LAS DOS ABIERTAS: CORRE. CAEN SOBRE LO QUE TE SIGUE'):null;
+    },
+    // you go for a plate: the nearest friend takes the other lane, then the other plate, and runs when you run
+    join(p,ai,me,R){
+      ai.plate=null;const L=R.locks.find(l=>l.x>me.x-6&&l.x-me.x<(l.split?330:190)&&p.x<l.x+8);if(!L||me.dead)return null;
+      const i=me.y<L.y?0:1,s=L.plates[1-i],m=L.plates[i],near=ptNear(G.players.filter(q=>q!==me),s.x,s.y);
+      if((PT.gateBy&&PT.gateL===L&&!PT.gateBy.dead?PT.gateBy:near)!==p)return null;
+      if(!(PT.gateL===L)){PT.gateL=L;PT.gateBy=p;}
+      const begun=L.gates[1-i].up||dist2(me.x,me.y,m.x,m.y)<46*46; // you are at yours
+      if(!L.split&&!begun)return null;
+      const wall=L.split&&p.x>L.x-256&&p.x<L.x&&(p.y<L.y)!==(s.y<L.y);
+      if(wall)return ptTo(p,L.x-268,p.y<L.y?L.y-20:L.y+20,0.2); // round the end of the long wall
+      if(L.split&&p.x<L.x-250&&(p.y<L.y)!==(s.y<L.y))return ptTo(p,L.x-266,s.y,0.3);
+      if(me.x>m.x+22&&L.gates[1-i].up&&p.x>s.x-14)return ptTo(p,L.x+56,s.y,0.15); // you are off: now
+      if(!begun)return ptTo(p,Math.min(s.x-36,me.x+10),s.y,0.6);
+      ai.plate=s;return Math.hypot(p.x-s.x,p.y-s.y)<7?{x:0,y:0}:ptTo(p,s.x,s.y,0.2);
+    },
+    leave(p,ai,me,R,off){for(const L of R.locks)if(me.x<L.x)for(const q of L.plates)if(q!==ai.plate&&p.x<q.x+10)off(q.x,q.y,30,1);}},
+  climb:{list:R=>R.dams,count:['DAMS SHUT ','DIQUES CERRADOS '],zoom:{tall:225,wide:205},
+    tip:(R,me)=>R.t<5?ptL('RUN: THE MAGMA RISES BEHIND YOU','CORRE: LA LAVA SUBE DETRÁS DE TI')
+      :!R.stats.dam&&R.dams.some(d=>!d.done&&!d.lost&&d.x>me.x-30&&ptSeen(d.x))?ptL('TOUCH BOTH STONES OF THE DAM, YOU ONE, A FRIEND THE OTHER: IT HOLDS THE MAGMA','TOCAD LAS DOS PIEDRAS DEL DIQUE, TÚ UNA Y UN AMIGO OTRA: FRENA LA LAVA'):null,
+    join(p,ai,me,R){ // you went for one stone: the nearest friend goes for the other
+      ai.stone=null;if(p.x-R.tide.x<34)return ptTo(p,p.x+60,me.y,0.2); // out of the fire first
+      const d=R.dams.find(d=>!d.done&&!d.lost&&d.x>me.x-70&&d.x-me.x<90);if(!d||me.dead)return null;
+      const y=i=>d.y+(i?DAM_DY:-DAM_DY);for(const i of [0,1])if(dist2(me.x,me.y,d.x,y(i))<48*48)PT.dam={d,i}; // yours is the one you went for
+      if(!PT.dam||PT.dam.d!==d)return null;const i=1-PT.dam.i;
+      if(ptNear(G.players.filter(q=>q!==me&&!q.dead),d.x,y(i))!==p)return null;
+      ai.stone=d;return ptTo(p,d.x,y(i),0.2);
+    },
+    leave(p,ai,me,R,off){for(const d of R.dams)if(!d.done&&!d.lost&&d!==ai.stone)for(const s of [-1,1])off(d.x,d.y+s*DAM_DY,34,1);}}
 };
+// through a wall with gates in it, to whoever is on the other side: into the lane, then shoulder first
+function ptGate(p,to){
+  const L=G.road.locks.find(l=>(p.x<l.x-8)!==(to.x<l.x-8)&&Math.abs(p.x-l.x)<200);if(!L)return null;
+  const g=L.gates[p.y<L.y?0:1],d=to.x>p.x?1:-1;return ptTo(p,Math.abs(p.y-g.y)>13&&Math.abs(p.x-L.x)>24?L.x-d*36:L.x+d*46,g.y,0.1);
+}
 const ptPlace=()=>G.road&&PT_ROAD[G.road.place]||{};
 function ptRoadWatch(){
   const R=G.road,me=G.players[0],c=ptCirc;PT.roadTip=null;if(!R||!me||me.dead)return;
@@ -469,6 +518,7 @@ function ptRoad(p,ai){
   if(G.waveState==='boss'&&!down)return ROADBOTS.play(G,p,ai.mem,{style:R.flood||ai.slot===0?'verb':'kite'});
   if(G.waveState!=='fight')return null;
   const P=ptPlace(),s=!down&&P.join?P.join(p,ai,me,R):null;if(s)return s;
+  if(R.place==='gates'){const s=ptGate(p,to);if(s)return s;}
   // left behind walls: straight through them to you, or to whoever has fallen
   const far=Math.hypot(to.x-p.x,to.y-p.y);
   return roadCuts()&&far>(R.place==='vale'&&!down?80:30)&&ptWalled(p,to)?ptCutTo(p,to.x,to.y):null;
@@ -594,12 +644,12 @@ const ptActs=()=>{const A=[[]];ROAD_PLACES.forEach((q,i)=>{A[A.length-1].push(i)
 const PT_SCENES=[
   // THE ROAD: connected places from the first one, dressed and ready to walk
   {id:'road',big:1,need:()=>typeof startRoad!=='undefined',name:['The Road','El Camino'],
-    d:['Carry a light through the dark, circle graves, cool lava, cut through crystal. What you do is still standing when you reach the boss. Beyond him the second act begins.','Lleva una luz por la oscuridad, rodea tumbas, enfría lava, corta cristal. Lo que hagas seguirá en pie al llegar al jefe. Tras él empieza el segundo acto.'],at:1,soon:['Coming next','Próximamente'],
+    d:['Carry a light through the dark, circle graves, cool lava, cut through crystal. What you do is still standing when you reach the boss. After him you take a second path and the road goes on, through ice, crystal, gates and rising fire.','Lleva una luz por la oscuridad, rodea tumbas, enfría lava, corta cristal. Lo que hagas seguirá en pie al llegar al jefe. Tras él tomas una segunda senda y el camino sigue: hielo, cristal, puertas y fuego que sube.'],at:1,soon:['Coming next','Próximamente'],
     // from the first place it opens on your path choice; a later one arrives dressed (from Act 2 on with a second
     // path), and finds about half of what the road before it leaves, unless the button says all or nothing
     go(){
       PT.did={on:-1};PT.cutT=-9;
-      const all={beacons:3,graves:5,piers:4,crystals:4,wells:4,spirits:4},half={beacons:2,graves:3,piers:2,crystals:2,wells:2,spirits:2};
+      const all={beacons:3,graves:5,piers:4,crystals:4,wells:4,spirits:4,gates:4,dams:4},half={beacons:2,graves:3,piers:2,crystals:2,wells:2,spirits:2,gates:2,dams:2};
       startRoad(ROAD_PLACES[PT.at].id,PT.at?{school:['destro','frost','necro','illusion'],keep:PT.keep===0?{}:PT.keep===1?all:PT.keep||half}:{});
     }},
   // Two-player spells: shows itself when the game has a DUETS table. Everyone walks one path, all
@@ -807,12 +857,11 @@ const PT_UI={
     if(PT.err)box.appendChild(ptEl('p','small',ptL('Something broke: ','Algo falló: ')+PT.err));
   },
   end(box){
-    const win=G.state==='victory',R=G.road,on=win&&R?ROAD_PLACES[R.pi+1]:null,edge=win&&R&&!on&&ROAD_PLACES[R.pi].hint; // the road is still being built: its last place may not be a boss
+    const win=G.state==='victory',R=G.road,edge=win&&R&&ROAD_PLACES[R.pi].hint; // the road is still being built: its last place may not be a boss
     box.appendChild(ptEl('h2',null,edge?ptL('The road ends here, for now','El camino acaba aquí, por ahora'):win?ptL('You won','Habéis ganado'):ptL('The party fell','El grupo ha caído')));
     box.appendChild(ptEl('p',null,ptWhere()+' · '+ptL('level ','nivel ')+G.level+' · '+fmtTime(G.time)));
     const l=ptEl('div','mates');for(const p of G.players){const s=ptEl('span',null,(p.idx?'P'+(p.idx+1):ptL('You','Tú'))+': '+p.kills+ptL(' kills, ',' bajas, ')+p.revives+ptL(' revives',' reanimaciones'));s.style.color=PCOLORS[p.col];l.appendChild(s);}box.appendChild(l);
-    if(on)box.appendChild(ptTap(ptEl('button','btn go',ptL('On to Act 2: ','Al acto 2: ')+ptTitle(tr(on.name))),()=>{PT.at=R.pi+1;PT.keep=Object.assign({},R.kept);ptStart(PT.last.sc);})); // what you left standing goes with you
-    box.appendChild(ptTap(ptEl('button','btn'+(on?'':' go'),ptL('Play it again','Otra vez')),ptAgain));
+    box.appendChild(ptTap(ptEl('button','btn go',ptL('Play it again','Otra vez')),ptAgain));
     box.appendChild(ptTap(ptEl('button','btn',ptL('Try something else','Probar otra cosa')),ptHome));
   }
 };

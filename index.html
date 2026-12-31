@@ -2029,7 +2029,7 @@ const SCHOOL_SPELLS={
   shadowb:{name:'SHADOW BULLETS',col:'#8a5cff',max:6,school:'necro',
     desc:'bolts of grave-cold shadow',
     evoName:'GRAVE VOLLEY',evoDesc:'the dead lend their fingers',
-    sp:{a:12,b:3.2,c:0.72,r:0.90,h:1,hp:0.5,fx:'seek'}},
+    sp:{a:14,b:3.6,c:0.72,r:0.90,h:1,hp:0.5,fx:'seek'}},
   decay:{name:'DECAYING PRESENCE',col:'#9fe84a',max:6,school:'necro',
     desc:'everything near you rots',
     evoName:'ENTROPIC FIELD',evoDesc:'rot becomes law',
@@ -2041,7 +2041,7 @@ const SCHOOL_SPELLS={
   inflict:{name:'INFLICT PAIN',col:'#c04aff',max:6,school:'necro',
     desc:'a lance of agony for the biggest foe',
     evoName:'AGONY',evoDesc:'pain beyond language',
-    sp:{a:30,b:14,c:2.4,r:0.90,h:1,hp:0,fx:'pain'}},
+    sp:{a:38,b:16,c:2.4,r:0.90,h:1,hp:0,fx:'pain'}},
   souls:{name:'VACUUMING SOULS',col:'#8ef0a0',max:4,ult:1,school:'necro',
     desc:'a maw that drinks the horde and feeds the party',
     evoName:'',evoDesc:'',
@@ -3717,8 +3717,14 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
     case 'aura':{ // decaying presence: the caster IS the weapon
       const rad=auraRad(id,lv)*M.size;
       queryEnemies(ox,oy,rad,e=>{
-        if(dist2(ox,oy,e.x,e.y)<(rad+e.r)*(rad+e.r))damageEnemy(e,dmg,p);
+        if(dist2(ox,oy,e.x,e.y)<(rad+e.r)*(rad+e.r)){damageEnemy(e,dmg*(e.boss?1.4:1),p);if(e===G.boss)p.pv.rot=G.time+4;}
       });
+      // he throws you out of arm's reach again and again: the rot he caught stays in him a while
+      const rb=G.boss;
+      if(id==='decay'&&rb&&!rb.dead&&rb.vulnMul!==0&&p.pv.rot>G.time&&dist2(ox,oy,rb.x,rb.y)>=(rad+rb.r)*(rad+rb.r)){
+        damageEnemy(rb,dmg*0.9,p);
+        if(G.particles.length<780)G.particles.push({x:rb.x+(Math.random()*2-1)*rb.r,y:rb.y+Math.random()*rb.r*0.5,vx:0,vy:-24,t:0.7,col:Math.random()<0.6?'#9fe84a':'#c04aff',size:2,drag:1.2});
+      }
       // a field you stand inside has to look occupied, not outlined: fill the
       // whole disc, not just the rim, and pay for a couple of bright motes.
       // These auras cast several times a second, so the per-cast count has to
@@ -3895,7 +3901,8 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
       // crowd damage comes from the infected victim dying and propagating a
       // bounded lineage. The old full-damage impact AoE plus unlimited death
       // bursts erased an entire dense wave with one automatic cast.
-      G.bullets.push({x:ox,y:oy,vx:Math.cos(a)*210,vy:Math.sin(a)*210,r:3,dmg,
+      G.bullets.push({x:ox,y:oy,vx:Math.cos(a)*210,vy:Math.sin(a)*210,r:3,dmg:dmg*(tgt.boss?2:1), // a giant has nobody to pass it to: it festers
+        
         life:2.0,owner:p,col,trail:true,trailCol:'#6fe84a',glow:true,
         rocket:true,aoe:30+lv*3,
         plague:{dmg:dmg*0.55,r:36+lv*3,owner:p,id:++G.plagueSeq,depth:0}});
@@ -3975,11 +3982,11 @@ definePath('frost',{
     icicle:{name:'ICICLE VOLLEY',col:'#a8f0ff',max:6,desc:'a fan of ice that pierces and chills',
       evoName:'HAILSTORM',evoDesc:'a wall of ice, shard after shard',
       alt:{name:'WINTER\u2019S TEETH',desc:'few shards, but they run through everything',hits:-3,dmg:1.45},
-      sp:{a:15,b:4,c:1.0,r:0.92,h:2,hp:0.6,fx:'icicle'}},
+      sp:{a:17,b:4.4,c:1.0,r:0.92,h:2,hp:0.6,fx:'icicle'}},
     fnova:{name:'FROST NOVA',col:'#5fb8d8',max:6,desc:'a cold burst that freezes chilled foes',
       evoName:'FLASH FREEZE',evoDesc:'wider, and it freezes at first touch',
       alt:{name:'AFTERSHOCK',desc:'every nova rings out twice',again:0.7,dmg:0.85},
-      sp:{a:20,b:10.5,c:2.3,r:0.93,h:1,hp:0,fx:'fnova'}},
+      sp:{a:24,b:11,c:2.3,r:0.93,h:1,hp:0,fx:'fnova'}},
     blizzard:{name:'BLIZZARD',col:'#d8f6ff',max:6,desc:'a snowstorm settles on the thickest knot',
       evoName:'WHITEOUT',evoDesc:'a storm as wide as the street',
       alt:{name:'EYE OF THE STORM',desc:'the storm leaves its place and walks with you',dmg:1.15,size:0.8},
@@ -4012,11 +4019,13 @@ definePath('frost',{
     },
     fnova(p,c){
       const R=(52+c.lv*5)*c.mod.size,flash=c.mod!==EVO_NONE&&!c.alt;let n=0;
+      const b=G.boss,far=b&&!b.dead&&dist2(c.ox,c.oy,b.x,b.y)<(R+45+b.r)*(R+45+b.r)&&isCold(b); // the cold already in a giant answers from further off
       foesIn(c.ox,c.oy,R,()=>{n++;});
-      if(!n)return false;
-      foesIn(c.ox,c.oy,R,e=>{
+      if(!n&&!far)return false;
+      foesIn(c.ox,c.oy,far?R+45:R,e=>{
+        if(far&&e!==b&&dist2(e.x,e.y,c.ox,c.oy)>(R+e.r)*(R+e.r))return;
         const cold=flash||isCold(e);
-        damageEnemy(e,c.dmg*(e.boss&&isCold(e)?1.5:1),p); // what cannot freeze cracks instead
+        damageEnemy(e,c.dmg*(e.boss&&isCold(e)?2:1),p); // what cannot freeze cracks instead
         if(!e.dead){if(cold)freezeFoe(e,0.8+c.lv*0.1);else chillFoe(e,0.6,1.8);}
       });
       if(fxRoom())G.fx.push({kind:'frnova',x:c.ox,y:c.oy,r:R,seed:(G.time*10)|0,t:0.45,dur:0.45});
@@ -4069,7 +4078,7 @@ definePath('frost',{
       tick(f,dt){
         if(f.walk&&!f.own.dead){f.x=lerp(f.x,f.own.x,Math.min(1,dt*6));f.y=lerp(f.y,f.own.y,Math.min(1,dt*6));}
         f.tick-=dt;
-        if(f.tick<=0){f.tick+=0.3;foesIn(f.x,f.y,f.r,e=>{damageEnemy(e,f.dps*0.3,f.own);if(!e.dead)chillFoe(e,0.5,0.9);});}
+        if(f.tick<=0){f.tick+=0.3;foesIn(f.x,f.y,f.r,e=>{damageEnemy(e,f.dps*0.3*(e.boss?1.35:1),f.own);if(!e.dead)chillFoe(e,0.5,0.9);});}
       },
       draw(g,f,x,y,k){ // rime on the floor, snow driven across it on a slant
         const fade=Math.min(1,f.t/0.4,(f.dur-f.t)/0.25+0.2);
@@ -4120,6 +4129,7 @@ definePath('frost',{
     },
     mul:(p,e)=>p.pas.deepcold&&isCold(e)?PASSIVES.deepcold.vals[p.pas.deepcold-1]:1,
     tick(p,dt){
+      if(G.boss&&!G.boss.dead&&isCold(G.boss))for(const q of G.players)if(!q.dead)giveArmour(q,0.14,0.15); // a numb giant hits softer, whoever he hits
       if(!p.pas.bitter||(p.pv.bitter=(p.pv.bitter||0)-dt)>0)return;
       p.pv.bitter=0.25;
       const m=PASSIVES.bitter.vals[p.pas.bitter-1];
@@ -4203,7 +4213,7 @@ function stChain(p,x,y,first,n,dmg,w){
   for(let i=0;i<n&&cur;i++){
     stFx(x,y,cur.x,cur.y,w);
     x=cur.x;y=cur.y;hit.add(cur);
-    damageEnemy(cur,i?dmg:dmg*STRIDE_FIRST,p);
+    damageEnemy(cur,(i?dmg:dmg*STRIDE_FIRST)*(cur.boss?1.6:1),p);
     let next=null,bd=95*95;
     if(i<n-1)queryEnemies(x,y,95,e=>{if(hit.has(e)||e.dead||e.vulnMul===0)return;const d=dist2(x,y,e.x,e.y);if(d<bd){bd=d;next=e;}});
     cur=next;
@@ -4232,7 +4242,7 @@ definePath('storm',{
     tline:{name:'THUNDERLINE',col:'#4f7bff',max:6,desc:'run a straight line and it erupts behind you',
       evoName:'STORMFRONT',evoDesc:'longer lines, wider thunder',
       alt:{name:'LIVE RAIL',desc:'the line stays on the ground and burns whoever crosses',dmg:0.62},
-      sp:{a:44,b:24,c:0.8,r:0.94,h:1,hp:0,fx:'tline'}},
+      sp:{a:48,b:25,c:0.8,r:0.94,h:1,hp:0,fx:'tline'}},
     clap:{name:'THUNDERCLAP',col:'#eef4ff',max:6,desc:'at full charge, run INTO the horde: it blows them apart',
       evoName:'HAMMER OF THE SKY',evoDesc:'a clap that empties the street',
       alt:{name:'ROLLING THUNDER',desc:'half a charge is enough: clap after clap',dmg:0.6},
@@ -4278,8 +4288,10 @@ definePath('storm',{
       let [x1,y1,x2,y2]=h;
       if(c.echo){const dx=c.ox-p.x,dy=c.oy-p.y;x1+=dx;x2+=dx;y1+=dy;y2+=dy;}
       else{v.lnOld=h;v.lnHit=null;}
-      const len=Math.hypot(x2-x1,y2-y1),dmg=c.dmg*(0.45+0.55*Math.min(1,len/lineMax(1))),w=(c.alt?12:16)+c.lv*1.4;
-      foesOnLine(x1,y1,x2,y2,w,e=>{damageEnemy(e,dmg,p);addSparkles(e.x,e.y-3,STORM.lit,2,60);});
+      const len=Math.hypot(x2-x1,y2-y1),dmg=c.dmg*(0.45+0.55*Math.min(1,len/lineMax(1))),w=(c.alt?12:16)+c.lv*1.4,b=G.boss;let on=0;
+      foesOnLine(x1,y1,x2,y2,w,e=>{if(e===b)on=1;damageEnemy(e,dmg,p);addSparkles(e.x,e.y-3,STORM.lit,2,60);});
+      // the tallest thing near draws the bolt: a boss you run past, not over, is struck from the end of the line
+      if(b&&!on&&!b.dead&&b.vulnMul!==0&&dist2(b.x,b.y,x2,y2)<(150+b.r)*(150+b.r)){stFx(x2,y2,b.x,b.y,3);damageEnemy(b,dmg*1.2,p);}
       G.fx.push({kind:'stline',x:x1,y:y1,x1,y1,x2,y2,w,seed:(x1|0)&63,t:0.42,dur:0.42});
       if(c.alt&&!c.echo)plant(p,{kind:'strail',x:x1,y:y1,x1,y1,x2,y2,r:w,dps:dmg*0.85,tick:0.25,seed:(x1|0)&63,t:2.6},2);
       G.shake=Math.max(G.shake,2);sfx('stline');c.crText(x2,y2);
@@ -4287,10 +4299,10 @@ definePath('storm',{
     clap(p,c){
       const need=c.alt?0.5:0.98,R=(58+c.lv*6)*c.mod.size;let near=false;
       if(!c.echo&&p.chg<need)return false;
-      foesIn(c.ox,c.oy,c.echo?R:R*0.62,()=>{near=true;});
+      foesIn(c.ox,c.oy,R,e=>{if(c.echo||e.boss||dist2(e.x,e.y,c.ox,c.oy)<(R*0.62+e.r)*(R*0.62+e.r))near=true;}); // a giant is struck from the edge of it
       if(!near)return false;
       if(!c.echo)p.chg=Math.max(0,p.chg-(c.alt?0.5:1));
-      foesIn(c.ox,c.oy,R,e=>{damageEnemy(e,c.dmg*(e.boss?1.5:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),44);}); // a boss cannot be thrown: it takes the blow whole
+      foesIn(c.ox,c.oy,R,e=>{damageEnemy(e,c.dmg*(e.boss?2.2:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),44);}); // a boss cannot be thrown: it takes the blow whole
       if(fxRoom())G.fx.push({kind:'stclap',x:c.ox,y:c.oy,r:R,seed:(G.time*10)&63,t:0.34,dur:0.34});
       if(!c.echo)G.shake=Math.max(G.shake,3.5);
       sfx('stclap');c.crText(c.ox,c.oy);
@@ -4407,6 +4419,7 @@ definePath('storm',{
       v.still=(v.still||0)+dt; // `move` zeroes it on every step really taken
       if(v.still>0.3)p.chg=Math.max(0,p.chg-dt/0.9);
       if(v.still>0.12){v.run=0;stEndLine(p);v.ln=null;}
+      if(p.chg>0.3)giveArmour(p,0.24*p.chg,0.15); // hard to hit cleanly at a run
       if(p.chg>=0.99){
         if(!v.full){v.full=1;sfx('stfull');addSparkles(p.x,p.y-8,STORM.lit,5,50);if(p.pas.circuit)giveJolt(p,p);}
       }else if(p.chg<0.9)v.full=0;
@@ -4429,7 +4442,7 @@ definePath('storm',{
       const same=(v.hx||0)*fx+(v.hy||0)*fy;
       v.hx=lerp(v.hx||0,fx,Math.min(1,dt*7));v.hy=lerp(v.hy||0,fy,Math.min(1,dt*7));
       v.run=same>0.8?Math.min(1,(v.run||0)+dt):Math.max(0,(v.run||0)-dt*4);
-      p.chg=Math.min(1,p.chg+px/250*(1+v.run));
+      p.chg=Math.min(1,p.chg+px/250*(1+v.run)*(G.boss&&!G.boss.dead?1.7:1)); // the air round a giant is half charged already
       const fast=(p.pas.tailwind?PASSIVES.tailwind.vals[p.pas.tailwind-1]*p.chg:0)+(riding?0.4:0);
       if(fast)moveCollide(p,fx*px*fast,fy*px*fast);
       const w=p.weapons.tline;if(!w)return;
@@ -4637,7 +4650,8 @@ definePath('stone',{
     },
     swell(p,c){
       const v=p.pv,k=c.echo?Math.max(1,v.swell||1):Math.min(SWELL_MAX,(v.swell||0)+1),R0=(40+c.lv*3.6)*c.mod.size,R=R0*(1+0.2*(k-1));let near=false;
-      foesIn(c.ox,c.oy,R0*1.6,()=>{near=true;}); // it starts for whoever the last heave would reachif(!near)return false;
+      foesIn(c.ox,c.oy,R0*1.6,()=>{near=true;}); // it starts for whoever the last heave would reach
+      if(!near)return false;
       if(!c.echo)v.swell=k;
       foesIn(c.ox,c.oy,R,e=>{damageEnemy(e,c.dmg*(1+0.22*(k-1))*(e.boss?1.9:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),16+6*k);});
       if(!c.echo&&k===SWELL_MAX)friendsIn(p.x,p.y,R,q=>{if(q!==p)giveShield(q,q.maxhp*0.08,3);});
@@ -4680,6 +4694,8 @@ definePath('stone',{
           if(stHolds(e)){const want=(age<0.2||n>=0?1:-1)*(8+e.r);moveCollide(e,c*(want-n),s*(want-n));}
           if(bite&&f.own)damageEnemy(e,f.dmg*0.21*(e.boss?2.8:1),f.own);
         });
+        // a boss never leans on a wall: it breaks up and its slabs fly at him
+        if(G.boss&&!G.boss.dead&&f.own&&!f.own.dead&&bite&&f.t<1.7&&(f._sl=(f._sl||0)+1)<=3&&dist2(f.x,f.y,G.boss.x,G.boss.y)<260*260)stThrow(f.own,f.x-s*(f._sl-2)*14,f.y+c*(f._sl-2)*14,f.dmg*0.55);
         // it stops arrows too, but only while no boss is up: a boss fight is dodged, not waited out
         if(!(G.boss&&!G.boss.dead))for(const b of G.ebullets){
           if(b.dead||b.boss)continue;
@@ -4788,7 +4804,7 @@ definePath('stone',{
   hooks:{
     tick(p,dt){
       const v=p.pv;
-      if(v.ax===undefined||dist2(p.x,p.y,v.ax,v.ay)>24*24){v.ax=p.x;v.ay=p.y;v.root=(v.root||0)*0.35;} // a dodge costs you, a shuffle does not
+      if(v.ax===undefined||dist2(p.x,p.y,v.ax,v.ay)>24*24){v.ax=p.x;v.ay=p.y;v.root=(v.root||0)*(G.boss&&!G.boss.dead?0.6:0.35);} // a dodge costs you, a shuffle does not; no giant lets you stand for long
       else v.root=Math.min(1,(v.root||0)+dt/1.1);
       if(v.root<0.5)v.swell=0;
       if(v.root>=1){if(!v.set){v.set=1;sfx('stset');stBits(p.x,p.y+5,6,60);}}else if(v.root<0.5)v.set=0;
@@ -4962,7 +4978,8 @@ definePath('blood',{
   cast:{
     // everything within arm's reach, in the half facing the nearest foe
     rend(p,c){
-      const R=(47+c.lv*3.5)*(c.alt?1.05:1),t=closest(c.ox,c.oy,R);if(!t)return false;
+      let R=(47+c.lv*3.5)*(c.alt?1.05:1),t=closest(c.ox,c.oy,R);
+      if(!t){t=closest(c.ox,c.oy,R*1.7);if(!t||!t.boss)return false;R*=1.7;} // a giant bleeds at a longer arm: he throws you out before you are close
       const full=c.mod!==EVO_NONE&&!c.alt,a=Math.atan2(t.y-c.oy,t.x-c.ox);let n=0;
       bleedSelf(p,c,0.02);
       foesIn(c.ox,c.oy,R,e=>{
@@ -4992,7 +5009,7 @@ definePath('blood',{
     threads(p,c){
       let held=0;for(const f of G.fx)if(f.kind==='blthread'&&f.own===p)held++;
       const far=c.mod!==EVO_NONE&&!c.alt?104:88,near=[];
-      foesIn(c.ox,c.oy,far,e=>{if(e.vulnMul!==0&&e._thrd!==p.idx+1)near.push(e);});
+      foesIn(c.ox,c.oy,far+22,e=>{if((e.boss||dist2(e.x,e.y,c.ox,c.oy)<(far+e.r)*(far+e.r))&&e.vulnMul!==0&&e._thrd!==p.idx+1)near.push(e);});
       if(!near.length||held>=THREAD_CAP)return false;
       near.sort((q,w)=>(w.boss?1:0)-(q.boss?1:0)||w.maxhp-q.maxhp||dist2(p.x,p.y,q.x,q.y)-dist2(p.x,p.y,w.x,w.y));
       bleedSelf(p,c,0.04);
@@ -5277,7 +5294,7 @@ function tickPlant(f,dt){
     if(f.w<=0){f.w=0;f.pts=0.4;leafBits(f.x,f.y,5,55);}
     return false;
   }
-  growPlant(f,dt/7);
+  growPlant(f,dt/(G.boss&&!G.boss.dead?4.5:7)); // no corpses in a boss fight: his blood feeds them instead
   if(p.dead||f.t<0.4)return f.t>0.3;
   // left behind: far away, or not so far but with nothing to do any more
   const d=dist2(f.x,f.y,p.x,p.y);
@@ -5414,7 +5431,7 @@ definePath('grove',{
         f._tk=(f._tk||0)-dt;if(f._tk>0)return;f._tk=0.1;
         if(f.t<0.3){if(f.n&&!f._burst){f._burst=1;foesIn(f.x,f.y,30,e=>damageEnemy(e,f._dmg*1.6,f.own));leafBits(f.x,f.y,8,130);}return;}
         const m=f.own.pas.compost&&f._lush>G.time?lushMul(f):1;
-        foesIn(f.x,f.y,f.r,e=>{thornBite(f.own,e,'_br',f._dmg*m,0.4);snagFoe(e,0.68,0.35);});
+        foesIn(f.x,f.y,f.r,e=>{thornBite(f.own,e,'_br',f._dmg*m*(e.boss?1.7:1),0.4);snagFoe(e,0.68,0.35);});
       },
       draw(g,f,x,y){
         const up=Math.min(1,(f.dur-f.t)*5,f.t/0.5),r=Math.round(f.r),v=f.seed&7; // eight tangles
@@ -5435,7 +5452,7 @@ definePath('grove',{
         f.a=Math.atan2(t.y-(f.y-10),t.x-f.x);f._cd=f._rate;f.gapA=0.2;
         const k=f.n>1?2:1;
         for(let i=0;i<k;i++){const a=f.a+(i-(k-1)/2)*0.14;
-          G.bullets.push({x:f.x+Math.cos(a)*6,y:f.y-10+Math.sin(a)*4,vx:Math.cos(a)*250,vy:Math.sin(a)*250,r:3,dmg:f._dmg*growMul(f),life:0.85,owner:p,col:GROVE.body,path:'grove',pierce:1,glow:true});}
+          G.bullets.push({x:f.x+Math.cos(a)*6,y:f.y-10+Math.sin(a)*4,vx:Math.cos(a)*250,vy:Math.sin(a)*250,r:3,dmg:f._dmg*growMul(f)*(t.boss?1.12:1),life:0.95,owner:p,col:GROVE.body,path:'grove',pierce:1,glow:true});}
         if(fxRoom())sfx('grspit');
       },
       draw(g,f,x,y){
@@ -5467,7 +5484,7 @@ definePath('grove',{
           p.pv.reach=G.time+0.45;f.x=b.x;f.y=b.y+b.r*0.5; // one after another, so its body stays readable
         }
         f.t=0;
-        foesIn(f.x,f.y,f._R,e=>{damageEnemy(e,f._dmg*(1+0.25*f.n)*lushMul(f)*(e.boss?1.4:1),p);if(!e.dead)snagFoe(e,0.05,1.1+0.2*f.n);});
+        foesIn(f.x,f.y,f._R,e=>{damageEnemy(e,f._dmg*(1+0.25*f.n)*lushMul(f)*(e.boss?1.9:1),p);if(!e.dead)snagFoe(e,0.05,1.1+0.2*f.n);});
         if(fxRoom())G.fx.push({kind:'grroots',ground:1,own:p,x:f.x,y:f.y,r:f._R,seed:f.seed&7,t:0.7,dur:0.7});
         leafBits(f.x,f.y,6,110);sfx('grroot');
       },
@@ -5494,7 +5511,7 @@ definePath('grove',{
         f.r=f._R*(0.85+0.15*f.n);f._cd-=dt;if(f._cd>0)return;f._cd=1;f.gapA=0.5;
         const p=f.own;
         friendsIn(f.x,f.y,f.r+6,q=>{if(healPlayer(q,f._mend*(1+0.25*f.n))>0)leafBits(q.x,q.y-6,2,22);if(f.half)giveShield(q,q.maxhp*(0.07+0.02*f.n),1.6);});
-        foesIn(f.x,f.y,f.r,e=>{f._busy=G.time;if(thornBite(p,e,'_bl',f._dmg*growMul(f),0.8))snagFoe(e,0.8,0.5);});
+        foesIn(f.x,f.y,f.r,e=>{f._busy=G.time;if(thornBite(p,e,'_bl',f._dmg*growMul(f)*(e.boss?1.7:1),0.8))snagFoe(e,0.8,0.5);});
       },
       draw(g,f,x,y){
         if(f.w>0){groveDig(g,f,x,y);return;}

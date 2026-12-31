@@ -4151,7 +4151,358 @@ definePath('frost',{
 // ---- end frost ----
 
 
-// ---- storm ---- PATH OF STORMS goes here
+// ---- storm ---- PATH OF STORMS: run to charge, and where you run is the aim
+// The loop: walking fills p.chg, a straight line fills it twice as fast,
+// standing still empties it. Each spell reads a different piece of the run:
+// FORKED STRIDE strikes to your LEFT and RIGHT, THUNDERLINE erupts under the
+// line you just ran, THUNDERCLAP goes off when you carry a full charge INTO the
+// horde, LIVE WIRE hangs between you and a rod and is swept by walking.
+// Run past a friend and the charge jumps: their hits throw lightning too, and
+// you leave with more than you came with.
+// Light: hard royal blue with a white core, always a jagged line, never a disc
+// or a ring (rings are boss tells) and never the Illusion rainbow.
+const STORM={lit:'#eef4ff',body:'#9dbcff',mid:'#4f7bff',deep:'#2438b0'};
+// a jagged bolt; re-jitters 14 times a second from `seed`
+function stBolt(g,x1,y1,x2,y2,seed,w,amp){
+  const dx=x2-x1,dy=y2-y1,d=Math.hypot(dx,dy)||1,n=Math.max(2,Math.min(12,Math.round(d/13))),s=(seed||0)+Math.floor(G.time*14)*7,nx=-dy/d,ny=dx/d;
+  for(let pass=0;pass<2;pass++){
+    g.strokeStyle=pass?STORM.lit:STORM.mid;g.lineWidth=pass?Math.max(1,w*0.4):w+1;
+    g.beginPath();g.moveTo(x1,y1);
+    for(let i=1;i<n;i++){const t=i/n,o=(h2(i,s,3)*2-1)*(amp||5);g.lineTo(x1+dx*t+nx*o,y1+dy*t+ny*o);}
+    g.lineTo(x2,y2);g.stroke();
+  }
+}
+function stFx(x1,y1,x2,y2,w){if(fxRoom())G.fx.push({kind:'stbolt',x:x1,y:y1,x1,y1,x2,y2,w,seed:(x2|0)&63,t:0.2,dur:0.2});}
+// every living foe within w px of a segment, once each
+function foesOnLine(x1,y1,x2,y2,w,cb){
+  const dx=x2-x1,dy=y2-y1,l2=dx*dx+dy*dy||1;
+  queryEnemies((x1+x2)/2,(y1+y2)/2,Math.sqrt(l2)/2+w,e=>{
+    const t=clamp(((e.x-x1)*dx+(e.y-y1)*dy)/l2,0,1),r=w+e.r;
+    if(!e.dead&&e.vulnMul!==0&&dist2(x1+dx*t,y1+dy*t,e.x,e.y)<r*r)cb(e);
+  });
+}
+// lightning from (x,y) into `first`, then on to the nearest unhurt foe, n in all
+function stChain(p,x,y,first,n,dmg,w){
+  const hit=new Set();let cur=first;
+  for(let i=0;i<n&&cur;i++){
+    stFx(x,y,cur.x,cur.y,w);
+    x=cur.x;y=cur.y;hit.add(cur);
+    damageEnemy(cur,i?dmg:dmg*STRIDE_FIRST,p);
+    let next=null,bd=95*95;
+    if(i<n-1)queryEnemies(x,y,95,e=>{if(hit.has(e)||e.dead||e.vulnMul===0)return;const d=dist2(x,y,e.x,e.y);if(d<bd){bd=d;next=e;}});
+    cur=next;
+  }
+}
+const STRIDE_FIRST=1.7;                       // the body the fork leaves you for takes more: that is the boss, usually
+const LINE_MIN=46,lineMax=lv=>120+lv*11;      // shortest line that strikes; length at which a line strikes by itself
+const JOLT_T=3.2,JOLT_NEAR=36,JOLT_WAIT=2.2;  // seconds a friend stays jolted, how close you pass, how often per friend
+// lend the charge to q: for JOLT_T their hits throw a bolt. The stronger jolt stays, two never add up.
+function giveJolt(p,q){
+  const d=(8+1.6*G.level)*p.dmgMul*(p.pas.circuit?PASSIVES.circuit.vals[p.pas.circuit-1]:1),v=q.pv;
+  if(v.joltT>G.time&&v.joltBy!==p.idx&&v.jolt>d)return false;
+  v.jolt=d;v.joltT=G.time+JOLT_T;v.joltBy=p.idx;return true;
+}
+definePath('storm',{
+  name:'PATH OF STORMS',short:'STORMS',col:'#4f7bff',light:['#4f7bff',0.16],ready:1,
+  gait:'run', // the benches and tests walk this path; standing still it does nothing
+  desc:'lightning that lives in your legs',
+  how:'RUN TO CHARGE. LONG STRAIGHT LINES STRIKE HARDEST. RUN PAST FRIENDS TO CHARGE THEM TOO.',
+  actives:['stride','tline','clap','wire'],first:['stride','tline','clap'],ult:'ride',
+  spells:{
+    stride:{name:'FORKED STRIDE',col:'#9dbcff',max:6,desc:'as you run, lightning forks to your left and right',
+      evoName:'STORM GAIT',evoDesc:'the forks leap from foe to foe to foe',
+      alt:{name:'SKYSPLITTER',desc:'one foe on each side, struck by the whole sky',hits:-9,dmg:2},
+      sp:{a:14,b:8.8,c:0.92,r:0.92,h:2,hp:0.4,fx:'stride'}},
+    tline:{name:'THUNDERLINE',col:'#4f7bff',max:6,desc:'run a straight line and it erupts behind you',
+      evoName:'STORMFRONT',evoDesc:'longer lines, wider thunder',
+      alt:{name:'LIVE RAIL',desc:'the line stays on the ground and burns whoever crosses',dmg:0.62},
+      sp:{a:44,b:24,c:0.8,r:0.94,h:1,hp:0,fx:'tline'}},
+    clap:{name:'THUNDERCLAP',col:'#eef4ff',max:6,desc:'at full charge, run INTO the horde: it blows them apart',
+      evoName:'HAMMER OF THE SKY',evoDesc:'a clap that empties the street',
+      alt:{name:'ROLLING THUNDER',desc:'half a charge is enough: clap after clap',dmg:0.6},
+      sp:{a:42,b:19,c:1.3,r:0.95,h:1,hp:0,fx:'clap'}},
+    wire:{name:'LIVE WIRE',col:'#6f94ff',max:6,desc:'a rod in the ground, a burning wire to you and every friend near: sweep it',
+      evoName:'TWIN RODS',evoDesc:'two rods, and a wire between them',
+      alt:{name:'SNAPWIRE',desc:'run until the wire snaps: all of it explodes',dmg:0.8},
+      sp:{a:42,b:21,c:1.2,r:0.95,h:1,hp:0,fx:'wire'}},
+    ride:{name:'RIDE THE LIGHTNING',col:'#eef4ff',max:4,ult:1,desc:'you ARE the bolt: run through the horde',
+      evoName:'',evoDesc:'',sp:{a:46,b:15,c:10.5,r:0.93,h:1,hp:0,fx:'ride'}}
+  },
+  pas:{
+    tailwind:{name:'TAILWIND',col:'#9dbcff',ranks:3,vals:[0.08,0.13,0.18],
+      desc:['charge carries you: up to 8% faster on your feet','up to 13% faster','up to 18% faster']},
+    overch:{name:'OVERCHARGE',col:'#eef4ff',ranks:3,vals:[0.16,0.28,0.4],
+      desc:['the more charge you carry the harder you hit: up to +16%','up to +28% spell damage','up to +40% spell damage']},
+    circuit:{name:'CLOSED CIRCUIT',col:'#4f7bff',ranks:3,vals:[1.35,1.7,2.1],
+      desc:['the charge you lend friends bites 35% harder, and a full charge jolts you too','lent charge bites 70% harder','lent charge bites twice as hard']}
+  },
+  cast:{
+    // targets are whoever stands abeam of the run: strafe a crowd, circle a boss, cut between two groups
+    stride(p,c){
+      const v=p.pv,chg=c.echo?v.fc||0:p.chg;
+      if(chg<0.12)return false; // empty legs, no lightning
+      const fl=Math.hypot(p.faceX,p.faceY)||1,fx=p.faceX/fl,fy=p.faceY/fl,R=(150+c.lv*5)*(G.aimScale||1);
+      let L=null,Rr=null,ld=R*R,rd=R*R;
+      queryEnemies(c.ox,c.oy,R,e=>{
+        if(e.vulnMul===0)return;
+        const dx=e.x-c.ox,dy=e.y-c.oy,d=dx*dx+dy*dy,s=fx*dy-fy*dx;
+        if(s*s<d*0.2)return; // within ~27 degrees of dead ahead or dead behind
+        if(s<0){if(d<ld){ld=d;L=e;}}else if(d<rd){rd=d;Rr=e;}
+      });
+      if(!L&&!Rr)return false;
+      v.fc=chg;
+      const n=Math.max(1,Math.round(c.hits*(0.5+0.5*chg))),dmg=c.dmg*(0.55+0.45*chg),w=c.alt?3:2;
+      for(const t of [L,Rr])if(t&&!t.dead)stChain(p,c.ox,c.oy-4,t,n,dmg,w);
+      sfx('stfork');c.crText(c.ox,c.oy);
+    },
+    // the tick hook watches the run and leaves the finished line in pv.lnHit
+    tline(p,c){
+      const v=p.pv,h=c.echo?v.lnOld:v.lnHit;
+      if(!h||(!c.echo&&G.time>h[4]))return false;
+      let [x1,y1,x2,y2]=h;
+      if(c.echo){const dx=c.ox-p.x,dy=c.oy-p.y;x1+=dx;x2+=dx;y1+=dy;y2+=dy;}
+      else{v.lnOld=h;v.lnHit=null;}
+      const len=Math.hypot(x2-x1,y2-y1),dmg=c.dmg*(0.45+0.55*Math.min(1,len/lineMax(1))),w=(c.alt?12:16)+c.lv*1.4;
+      foesOnLine(x1,y1,x2,y2,w,e=>{damageEnemy(e,dmg,p);addSparkles(e.x,e.y-3,STORM.lit,2,60);});
+      G.fx.push({kind:'stline',x:x1,y:y1,x1,y1,x2,y2,w,seed:(x1|0)&63,t:0.42,dur:0.42});
+      if(c.alt&&!c.echo)plant(p,{kind:'strail',x:x1,y:y1,x1,y1,x2,y2,r:w,dps:dmg*0.85,tick:0.25,seed:(x1|0)&63,t:2.6},2);
+      G.shake=Math.max(G.shake,2);sfx('stline');c.crText(x2,y2);
+    },
+    clap(p,c){
+      const need=c.alt?0.5:0.98,R=(58+c.lv*6)*c.mod.size;let near=false;
+      if(!c.echo&&p.chg<need)return false;
+      foesIn(c.ox,c.oy,c.echo?R:R*0.62,()=>{near=true;});
+      if(!near)return false;
+      if(!c.echo)p.chg=Math.max(0,p.chg-(c.alt?0.5:1));
+      foesIn(c.ox,c.oy,R,e=>{damageEnemy(e,c.dmg*(e.boss?1.5:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),44);}); // a boss cannot be thrown: it takes the blow whole
+      if(fxRoom())G.fx.push({kind:'stclap',x:c.ox,y:c.oy,r:R,seed:(G.time*10)&63,t:0.34,dur:0.34});
+      if(!c.echo)G.shake=Math.max(G.shake,3.5);
+      sfx('stclap');c.crText(c.ox,c.oy);
+    },
+    wire(p,c){
+      const reach=135+c.lv*7,max=c.mod!==EVO_NONE&&!c.alt?2:1;
+      if(!nearestEnemy(p.x,p.y,300))return false;
+      let mine=null,n=0,far=0;
+      for(const f of G.fx)if(f.kind==='strod'&&f.own===p&&f.t>0.3){n++;mine=f;if(dist2(f.x,f.y,p.x,p.y)>reach*reach)far++;}
+      if(c.echo){ // a mirror has no rod of its own: it sends one pulse down yours
+        if(!mine)return false;
+        foesOnLine(mine.x,mine.y,c.ox,c.oy,8,e=>damageEnemy(e,c.dmg*0.5,p));stFx(mine.x,mine.y-12,c.ox,c.oy,1);return;
+      }
+      if(n>=max&&!far)return false; // it stands and it reaches you: nothing to do
+      if(n&&n<max&&dist2(mine.x,mine.y,p.x,p.y)<70*70)return false; // the second rod wants some room
+      plant(p,{kind:'strod',x:p.x,y:p.y+4,r:reach,dps:c.dmg,tick:0,snap:c.alt?1:0,seed:(p.x|0)&63,t:10},max);
+      sfx('strod');
+    },
+    ride(p,c){
+      if(!c.echo&&(p.chg<0.4||!p.moving))return false;
+      if(!nearestEnemy(c.ox,c.oy,260))return false;
+      if(c.echo){foesIn(c.ox,c.oy,60,e=>{damageEnemy(e,c.dmg,p);stFx(c.ox,c.oy,e.x,e.y,1);});return;}
+      G.fx.push({kind:'stride',ground:1,own:p,x:p.x,y:p.y,r:42,dmg:c.dmg,line:[p.x,p.y],tick:0,t:3.6,dur:3.6});
+      p.pv.ride=G.time+3.6;
+      pflash(0.4,STORM.mid);setSlow(0.1);addText(p.x,p.y-16,'RIDE THE LIGHTNING',STORM.lit);
+      sfx('stride');
+    }
+  },
+  fx:{
+    stbolt:{
+      draw(g,f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);g.globalAlpha=Math.min(1,k*2.2);stBolt(g,a[0],a[1],b[0],b[1],f.seed,f.w,6);g.globalAlpha=1;},
+      glow(f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],10,STORM.mid,0.34*k);}
+    },
+    stline:{ // the whole line goes up at once, forks standing out of the ground
+      draw(g,f,x,y,k,W){
+        const a=W(f.x1,f.y1),b=W(f.x2,f.y2),dx=b[0]-a[0],dy=b[1]-a[1],n=Math.max(3,Math.round(Math.hypot(dx,dy)/18));
+        g.globalAlpha=Math.min(1,k*2);
+        stBolt(g,a[0],a[1],b[0],b[1],f.seed,1+3*k,f.w*0.5);
+        if(k>0.3)for(let i=0;i<=n;i++){const t=i/n,h=(14+22*h2(i,f.seed,1))*k,X=a[0]+dx*t,Y=a[1]+dy*t;stBolt(g,X,Y,X+(h2(i,f.seed,2)*2-1)*f.w,Y-h,f.seed+i*5,1,4);}
+        g.globalAlpha=1;},
+      glow(f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],f.w*1.4,STORM.mid,0.4*k);}
+    },
+    strail:{ // LIVE RAIL: the line that stays
+      tick(f,dt){f.tick-=dt;if(f.tick<=0){f.tick+=0.25;foesOnLine(f.x1,f.y1,f.x2,f.y2,f.r*0.7,e=>damageEnemy(e,f.dps*0.25,f.own));}},
+      draw(g,f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);g.globalAlpha=Math.min(0.85,f.t*2);stBolt(g,a[0],a[1],b[0],b[1],f.seed,1,4);stBolt(g,a[0],a[1],b[0],b[1],f.seed+31,1,7);g.globalAlpha=1;},
+      glow(f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],12,STORM.mid,0.16);}
+    },
+    stclap:{ // forks bursting out of the runner; no ring
+      draw(g,f,x,y,k){const n=11,e=Math.min(1,(1-k)*3.2);g.globalAlpha=Math.min(1,k*2);
+        for(let i=0;i<n;i++){const a=i*TAU/n+f.seed+h2(i,f.seed,1)*0.4,r=f.r*e*(0.7+0.3*h2(i,f.seed,2)),r0=f.r*0.55*(1-k);
+          stBolt(g,x+Math.cos(a)*r0,y+Math.sin(a)*r0,x+Math.cos(a)*r,y+Math.sin(a)*r,f.seed+i*9,i&1?1:2,7);}
+        g.globalAlpha=1;},
+      glow(f,x,y,k){glow(x,y,f.r*0.9,STORM.mid,0.42*k);}
+    },
+    strod:{ // LIVE WIRE: the rod, and a wire to its owner and to every friend in reach
+      tick(f,dt){
+        const o=f.own,R2=f.r*f.r;
+        if(f.snap&&!o.dead&&f.t>0.3&&f.dur-f.t>0.4&&dist2(f.x,f.y,o.x,o.y)>R2){ // SNAPWIRE
+          foesOnLine(f.x,f.y,o.x,o.y,17,e=>damageEnemy(e,f.dps*2.6,o));
+          G.fx.push({kind:'stline',x:f.x,y:f.y,x1:f.x,y1:f.y,x2:o.x,y2:o.y,w:16,seed:f.seed,t:0.42,dur:0.42});
+          G.shake=Math.max(G.shake,3);sfx('stline');f.t=0;return;
+        }
+        if((f.tick-=dt)>0)return;
+        f.tick+=0.3;
+        const hit=new Set(),dmg=f.dps*0.3*(0.45+0.55*o.chg),burn=e=>{if(!hit.has(e)){hit.add(e);damageEnemy(e,dmg,o);}}; // two wires over one foe burn it once
+        for(const q of G.players)if(!q.dead&&dist2(f.x,f.y,q.x,q.y)<R2)foesOnLine(f.x,f.y,q.x,q.y,7,burn);
+        for(const h of G.fx)if(h!==f&&h.kind==='strod'&&h.own===o&&h.seed>f.seed&&dist2(f.x,f.y,h.x,h.y)<R2*2.2)foesOnLine(f.x,f.y,h.x,h.y,7,burn);
+      },
+      draw(g,f,x,y,k,W){
+        const a=Math.min(1,f.t*3),X=Math.round(x),Y=Math.round(y),top=Y-15;
+        g.globalAlpha=a;
+        g.fillStyle='#1a1c2c';g.fillRect(X-4,Y-1,9,3);g.fillStyle='#5b6278';g.fillRect(X-1,Y-14,3,14);g.fillStyle='#9aa2b8';g.fillRect(X-1,Y-14,1,14);
+        g.fillStyle='#3a3f56';g.fillRect(X-2,Y-6,5,2);g.fillRect(X-2,Y-10,5,2);g.fillStyle=STORM.lit;g.fillRect(X-1,top-2,3,3);
+        const R2=f.r*f.r;
+        for(const q of G.players){
+          if(q.dead)continue;
+          const d=dist2(f.x,f.y,q.x,q.y);if(d>=R2)continue;
+          const b=W(q.x,q.y),thin=d>R2*0.72; // it thins and stutters before it lets go
+          if(thin&&(G.time*16&1))continue;
+          stBolt(g,X,top,b[0],b[1]-2,f.seed+(q.idx||0)*17,q===f.own?2:1,thin?2:6);
+        }
+        for(const h of G.fx)if(h!==f&&h.kind==='strod'&&h.own===f.own&&h.seed>f.seed&&dist2(f.x,f.y,h.x,h.y)<R2*2.2){const b=W(h.x,h.y);stBolt(g,X,top,b[0],b[1]-15,f.seed+5,1,5);}
+        g.globalAlpha=1;},
+      glow(f,x,y,k,W){glow(x,y-15,12,STORM.body,0.3);const o=f.own;if(o&&!o.dead&&dist2(f.x,f.y,o.x,o.y)<f.r*f.r){const b=W(o.x,o.y);glowLine(x,y-14,b[0],b[1],12,STORM.mid,0.2);}}
+    },
+    stride:{ // RIDE THE LIGHTNING: the runner is a bolt with a tail
+      tick(f,dt){
+        const o=f.own;if(o.dead){f.t=0;return;}
+        f.x=o.x;f.y=o.y;o.chg=1;giveArmour(o,0.3,0.2);
+        const L=f.line,n=L.length;
+        if(dist2(L[n-2],L[n-1],o.x,o.y)>81){L.push(o.x,o.y);if(L.length>24)L.splice(0,2);}
+        if((f.tick-=dt)<=0){ // and the sky keeps pace: the four nearest are struck three times a second
+          f.tick+=0.33;
+          const near=[];queryEnemies(o.x,o.y,130,e=>{if(e.vulnMul!==0&&dist2(o.x,o.y,e.x,e.y)<130*130)near.push(e);});
+          near.sort((a,b)=>dist2(o.x,o.y,a.x,a.y)-dist2(o.x,o.y,b.x,b.y));
+          for(const e of near.slice(0,4)){stFx(e.x+6,e.y-90,e.x,e.y,2);damageEnemy(e,f.dmg*0.8,o);}
+        }
+        foesIn(o.x,o.y,f.r,e=>{
+          if(e._ride>G.time)return;
+          e._ride=G.time+0.4;
+          stFx(o.x,o.y-3,e.x,e.y,2);damageEnemy(e,f.dmg,o);sfx('stfork');
+          if(!e.dead)knockFoe(e,Math.atan2(e.y-o.y,e.x-o.x),36); // out of the road
+        });
+      },
+      draw(g,f,x,y,k,W){const L=f.line;let a=null;
+        for(let i=0;i+1<L.length;i+=2){const b=W(L[i],L[i+1]);if(a){g.globalAlpha=0.25+0.75*i/L.length;stBolt(g,a[0],a[1],b[0],b[1],i*3,1+3*i/L.length,5);}a=b;}
+        g.globalAlpha=1;},
+      glow(f,x,y,k,W){for(let i=0;i<f.line.length;i+=4){const b=W(f.line[i],f.line[i+1]);glow(b[0],b[1],16,STORM.mid,0.3*i/f.line.length+0.05);}glow(x,y,30,STORM.body,0.35);}
+    }
+  },
+  hooks:{
+    tick(p,dt){
+      const v=p.pv;
+      v.still=(v.still||0)+dt; // `move` zeroes it on every step really taken
+      if(v.still>0.3)p.chg=Math.max(0,p.chg-dt/0.9);
+      if(v.still>0.12){v.run=0;stEndLine(p);v.ln=null;}
+      if(p.chg>=0.99){
+        if(!v.full){v.full=1;sfx('stfull');addSparkles(p.x,p.y-8,STORM.lit,5,50);if(p.pas.circuit)giveJolt(p,p);}
+      }else if(p.chg<0.9)v.full=0;
+      // the charge jumps to a friend you run past
+      if(p.chg>=0.4)for(const q of G.players){
+        if(q===p||q.dead||dist2(p.x,p.y,q.x,q.y)>JOLT_NEAR*JOLT_NEAR)continue;
+        const s=v.lent||(v.lent=[0,0,0,0]);
+        if(G.time<s[q.idx])continue;
+        s[q.idx]=G.time+JOLT_WAIT;
+        if(!giveJolt(p,q))continue;
+        p.chg=Math.min(1,p.chg+0.4);
+        if(p.pas.circuit)giveJolt(p,p);
+        stFx(p.x,p.y-4,q.x,q.y-4,3);addSparkles(q.x,q.y-6,STORM.body,8,70);sfx('stjolt');
+      }
+    },
+    move(p,px,dt){
+      const v=p.pv,l=Math.hypot(p.faceX,p.faceY)||1,fx=p.faceX/l,fy=p.faceY/l,riding=v.ride>G.time;
+      v.still=0;
+      // straightness: a second of clean running doubles the fill, a hard turn starts over
+      const same=(v.hx||0)*fx+(v.hy||0)*fy;
+      v.hx=lerp(v.hx||0,fx,Math.min(1,dt*7));v.hy=lerp(v.hy||0,fy,Math.min(1,dt*7));
+      v.run=same>0.8?Math.min(1,(v.run||0)+dt):Math.max(0,(v.run||0)-dt*4);
+      p.chg=Math.min(1,p.chg+px/250*(1+v.run));
+      const fast=(p.pas.tailwind?PASSIVES.tailwind.vals[p.pas.tailwind-1]*p.chg:0)+(riding?0.4:0);
+      if(fast)moveCollide(p,fx*px*fast,fy*px*fast);
+      const w=p.weapons.tline;if(!w)return;
+      if(!v.ln){v.ln=[p.x,p.y];return;}
+      const dx=p.x-v.ln[0],dy=p.y-v.ln[1],d=Math.hypot(dx,dy);
+      if(d>14&&(dx*fx+dy*fy)/d<0.82){stEndLine(p);v.ln=[p.x,p.y];}
+      else if(d>=lineMax(w.lv+(w.evo===true?2:0))){stEndLine(p);v.ln=[p.x,p.y];}
+    },
+    power:p=>p.pas.overch?1+PASSIVES.overch.vals[p.pas.overch-1]*p.chg:1,
+    // a jolted friend's hit throws one bolt on, at most four a second; it is the storm's damage
+    partyHit(p,e,dmg,who){
+      const v=who&&who.pv;
+      if(!v||!(v.joltT>G.time)||v.joltBy!==p.idx||G.time<(v.joltCd||0))return;
+      v.joltCd=G.time+0.25;
+      let n=null,bd=90*90;
+      queryEnemies(e.x,e.y,90,o=>{if(o===e||o.dead||o.vulnMul===0)return;const d=dist2(e.x,e.y,o.x,o.y);if(d<bd){bd=d;n=o;}});
+      const x=e.x,y=e.y;
+      if(!e.dead){stFx(who.x,who.y-6,x,y,1);damageEnemy(e,v.jolt,p);}
+      if(n){stFx(x,y,n.x,n.y,1);damageEnemy(n,v.jolt,p);}
+    }
+  },
+  draw(g,p,x,y){
+    const v=p.pv||{},c=p.chg||0,l=Math.hypot(p.faceX||0,p.faceY||0)||1,bx=-(p.faceX||0)/l,by=-(p.faceY||0)/l;
+    // the line being drawn: loose sparks on the ground, joined up once it is long enough to strike
+    if(v.ln&&p.weapons.tline){
+      const X=x+v.ln[0]-p.x,Y=y+v.ln[1]-p.y+5,dx=x-X,dy=y+5-Y,d=Math.hypot(dx,dy),n=Math.floor(d/7);
+      g.fillStyle=d>=LINE_MIN?STORM.lit:STORM.body;g.globalAlpha=d>=LINE_MIN?0.95:0.6;
+      for(let i=0;i<n;i++){const t=i/n,o=Math.round((h2(i,Math.floor(G.time*9),5)*2-1)*2.5);g.fillRect(Math.round(X+dx*t),Math.round(Y+dy*t)+o,d>=LINE_MIN?3:2,d>=LINE_MIN&&i&1?2:1);if(d>=LINE_MIN&&i%3===0)glow(X+dx*t,Y+dy*t,9,STORM.mid,0.22);}
+      g.globalAlpha=1;
+    }
+    // the charge itself: forks streaming off the runner's back, longer with charge; full = they stand up all round
+    if(c>0.1){
+      const n=c>=0.98?4:1+Math.floor(c*2.5),s=Math.floor(G.time*14);
+      g.globalAlpha=0.5+0.5*c;
+      for(let i=0;i<n;i++){const a=(h2(i,s,2)*2-1)*0.55,ca=Math.cos(a),sa=Math.sin(a),L=(5+15*c)*(0.6+0.4*h2(i,s,4));
+        stBolt(g,x+bx*4,y-3+by*4,x+bx*4+(bx*ca-by*sa)*L,y-3+by*4+(bx*sa+by*ca)*L,i*7,1,3);}
+      if(c>=0.98)for(let i=0;i<3;i++){const a=-Math.PI/2+(i-1)*0.7;stBolt(g,x+Math.cos(a)*7,y-6+Math.sin(a)*7,x+Math.cos(a)*15,y-7+Math.sin(a)*14,i*11,1,3);}
+      g.globalAlpha=1;
+      if(c>0.5)glow(x,y-2,10+10*c,STORM.mid,0.12+0.2*(c-0.5));
+    }
+    for(const q of G.players){ // friends carrying my charge
+      const w=q.pv;if(q.dead||!w||!(w.joltT>G.time)||w.joltBy!==p.idx)continue;
+      const X=x+q.x-p.x,Y=y+q.y-p.y,s=Math.floor(G.time*12);
+      for(let i=0;i<3;i++){const a=h2(i,s,q.idx+1)*TAU;stBolt(g,X+Math.cos(a)*6,Y-3+Math.sin(a)*7,X+Math.cos(a+0.7)*13,Y-3+Math.sin(a+0.7)*13,i,1,3);}
+      glow(X,Y-2,14,STORM.mid,0.24);
+    }
+  },
+  snd:{
+    stfork:[90,()=>{noiseHit(0.05,0.07,6500);beep(1500,0.07,'sawtooth',-1200,0.045);}],
+    stline:[140,()=>{noiseHit(0.32,0.16,2400);beep(150,0.28,'sawtooth',-90,0.10);beep(1700,0.09,'sawtooth',-1400,0.05);}],
+    stclap:[140,()=>{noiseHit(0.36,0.2,1100);beep(95,0.32,'triangle',-55,0.17);beep(2000,0.06,'square',-1500,0.04);}],
+    stfull:[500,()=>{beep(740,0.07,'square',420,0.035);beep(1480,0.09,'triangle',300,0.03);}],
+    stjolt:[160,()=>{beep(900,0.06,'square',700,0.05);noiseHit(0.05,0.06,5000);}],
+    strod:[300,()=>{noiseHit(0.08,0.12,900);beep(420,0.22,'sawtooth',260,0.045);}],
+    stride:[400,()=>{noiseHit(0.5,0.18,3000);beep(220,0.5,'sawtooth',900,0.09);}]
+  },
+  es:{
+    'PATH OF STORMS':'SENDA DE LAS TORMENTAS','STORMS':'TORMENTAS',
+    'lightning that lives in your legs':'el rayo vive en tus piernas',
+    'RUN TO CHARGE. LONG STRAIGHT LINES STRIKE HARDEST. RUN PAST FRIENDS TO CHARGE THEM TOO.':'CORRE PARA CARGARTE. LAS RECTAS LARGAS GOLPEAN MÁS. PASA JUNTO A TUS AMIGOS Y CÁRGALOS.',
+    'FORKED STRIDE':'ZANCADA BIFURCADA','as you run, lightning forks to your left and right':'al correr, el rayo se bifurca a tu izquierda y a tu derecha',
+    'STORM GAIT':'PASO DE TORMENTA','the forks leap from foe to foe to foe':'los rayos saltan de enemigo en enemigo',
+    'SKYSPLITTER':'PARTECIELOS','one foe on each side, struck by the whole sky':'un enemigo a cada lado, golpeado por el cielo entero',
+    'THUNDERLINE':'LÍNEA DE TRUENO','run a straight line and it erupts behind you':'corre en línea recta y estallará a tu espalda',
+    'STORMFRONT':'FRENTE DE TORMENTA','longer lines, wider thunder':'líneas más largas, trueno más ancho',
+    'LIVE RAIL':'RAÍL VIVO','the line stays on the ground and burns whoever crosses':'la línea queda en el suelo y quema a quien la cruce',
+    'THUNDERCLAP':'TRUENO','at full charge, run INTO the horde: it blows them apart':'con la carga llena, lánzate CONTRA la horda: la hace saltar',
+    'HAMMER OF THE SKY':'MARTILLO DEL CIELO','a clap that empties the street':'un trueno que vacía la calle',
+    'ROLLING THUNDER':'TRUENO RODANTE','half a charge is enough: clap after clap':'media carga basta: trueno tras trueno',
+    'LIVE WIRE':'CABLE VIVO','a rod in the ground, a burning wire to you and every friend near: sweep it':'una vara en el suelo y un cable ardiente hasta ti y cada amigo cercano: barre con él',
+    'TWIN RODS':'VARAS GEMELAS','two rods, and a wire between them':'dos varas, y un cable entre ellas',
+    'SNAPWIRE':'CABLE TENSO','run until the wire snaps: all of it explodes':'corre hasta romper el cable: estalla entero',
+    'RIDE THE LIGHTNING':'CABALGA EL RAYO','you ARE the bolt: run through the horde':'TÚ eres el rayo: atraviesa la horda',
+    'TAILWIND':'VIENTO A FAVOR','charge carries you: up to 8% faster on your feet':'la carga te lleva: hasta un 8% más rápido',
+    'up to 13% faster':'hasta un 13% más rápido','up to 18% faster':'hasta un 18% más rápido',
+    'OVERCHARGE':'SOBRECARGA','the more charge you carry the harder you hit: up to +16%':'cuanta más carga llevas, más fuerte pegas: hasta +16%',
+    'up to +28% spell damage':'hasta +28% de daño de hechizos','up to +40% spell damage':'hasta +40% de daño de hechizos',
+    'CLOSED CIRCUIT':'CIRCUITO CERRADO','the charge you lend friends bites 35% harder, and a full charge jolts you too':'la carga que prestas muerde un 35% más, y la carga llena también te electriza a ti',
+    'lent charge bites 70% harder':'la carga prestada muerde un 70% más','lent charge bites twice as hard':'la carga prestada muerde el doble'
+  }
+});
+// close the line the runner has been drawing. Long enough: it waits in pv.lnHit
+// for THUNDERLINE, which throws it as soon as it is ready (1.2s at most)
+function stEndLine(p){
+  const v=p.pv,l=v.ln,w=p.weapons.tline;
+  if(!l||!w||dist2(l[0],l[1],p.x,p.y)<LINE_MIN*LINE_MIN)return;
+  v.lnHit=[l[0],l[1],p.x,p.y,G.time+1.2];
+  if(w.t<0.23)w.t=0; // that was only fireSpell's re-check pause, not a cooldown
+}
 // ---- end storm ----
 
 

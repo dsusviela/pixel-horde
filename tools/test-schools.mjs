@@ -297,14 +297,17 @@ function plainFx(G){
   for(const e of G.enemies)for(const k in e)if(k!=='spr'&&typeof e[k]==='function')return 'enemy.'+k;
   return null;
 }
-// immortal ring of dummies: damage dealt in `sec` seconds by one spell
+// immortal ring of dummies: damage dealt in `sec` seconds by one spell. A path
+// with gait:'run' paces through the middle of it, or it would deal nothing.
 function output(id,w,pas,sec=12,seed=21){
   const g=solo(seed),G=g.G,me=G.players[0];
   me.weapons={[id]:Object.assign({t:0,ang:0},w)};me.pas=pas||{};me.school=W0[id].school||PATHS[0];
   const ds=[];for(let i=0;i<8;i++){const e=g.ev('spawnEnemy')('chaser',me.x+Math.cos(i*0.785)*40,me.y+Math.sin(i*0.785)*40);e.hp=e.maxhp=1e8;e.sp=0;e.dmg=0;ds.push(e);}
+  const run=me.school&&(g.ev('PATHS')[me.school]||{}).gait==='run',x0=me.x;let dir=0.9;
   const at=ds.map(e=>[e.x,e.y]);let minHp=1e9,maxPlants=0;
   for(let i=0;i<60*sec;i++){
     G.xp=0;G.spawnT=9;G.enemies=G.enemies.filter(e=>ds.indexOf(e)>=0);ds.forEach((e,j)=>{e.x=at[j][0];e.y=at[j][1];});
+    if(run){if(Math.abs(me.x-x0)>70)dir=me.x>x0?-0.9:0.9;g.pads[0].axes[0]=dir;}
     me.hp=me.maxhp;me.invuln=1;me.weapons[id].lv=w.lv; // paid health shows as hp below max right after the step
     g.step(1/60);minHp=Math.min(minHp,me.hp);
     maxPlants=Math.max(maxPlants,G.fx.filter(f=>f.plant).length);
@@ -342,7 +345,7 @@ for(const [path,ids] of [[null,['blaster']],...PATHS.map(id=>[id,spellsOf(id)])]
   const rate=W0[id].ult?1:1/(0.8*Math.pow(id==='blaster'?0.9:W0[id].sp.r,2));
   const base={lv:W0[id].max},w=W0[id].ult?base:{lv:W0[id].max,evo:true};
   const solo1=output(id,w,{}),plain=output(id,base,{}),mir=output(id,w,{mirror:4});
-  say(mir.dealt<=(solo1.dealt+0.96*plain.dealt*rate)*1.25&&mir.minHp>=solo1.minHp-1&&mir.maxPlants<=solo1.maxPlants,
+  say(plain.dealt>0&&mir.dealt<=(solo1.dealt+0.96*plain.dealt*rate)*1.25&&mir.minHp>=solo1.minHp-1&&mir.maxPlants<=solo1.maxPlants,
     id+': mirrors bounded (x'+(mir.dealt/Math.max(1,solo1.dealt)).toFixed(2)+', no extra price or plants)');
 }
 
@@ -402,6 +405,50 @@ for(const path of PATHS)for(const pid of S0[path].passives){
     ev('damageEnemy')(heap[0],2,a);
     const per=ev('PASSIVES').shatter.vals[2]*(9+1.3*G.level);
     say(heap[0].dead&&heap[1].dead&&Math.abs(1e5-heap[5].hp-per)<0.01,'shatter: one burst per corpse, not one per frost mage, and no chain ('+(1e5-heap[5].hp).toFixed(1)+')');
+  }
+}
+
+// ---- PATH OF STORMS: the run is the weapon ----
+if(PATHS.indexOf('storm')>=0){
+  const mk=(n=1)=>{const g=solo(12,'classic',n),G=g.G,a=G.players[0];a.school='storm';a.weapons={};G.level=8;
+    const go=(x,y,sec,i=0)=>{g.pads[i].axes[0]=x;g.pads[i].axes[1]=y;for(let f=0;f<sec*60;f++){G.xp=0;G.spawnT=9;for(const p of G.players){p.hp=p.maxhp;p.invuln=1;}g.step(1/60);}};
+    const foe=(x,y,o)=>{const e=g.ev('spawnEnemy')('chaser',x,y);e.hp=e.maxhp=1e7;e.sp=0;e.dmg=0;return Object.assign(e,o||{});};
+    return {g,G,a,go,foe};};
+  {
+    const {a,go}=mk();go(1,0,1.2);const line=a.chg;a.chg=0;a.pv.run=0;for(let i=0;i<12;i++)go(i&1?0:1,i&1?1:0,0.1);const zig=a.chg;
+    a.chg=1;go(0,0,1.5);
+    say(line>zig*1.25&&a.chg===0,'storm: a straight run charges faster than a zigzag ('+line.toFixed(2)+' vs '+zig.toFixed(2)+'), standing still empties');
+  }
+  {
+    const {g,a,foe,go}=mk();const e=foe(a.x+30,a.y-40);a.weapons={stride:{lv:4,t:0,ang:0},clap:{lv:4,t:0,ang:0}};go(0,0,2);
+    say(e.hp===e.maxhp,'storm: without charge neither FORKED STRIDE nor THUNDERCLAP fires');
+  }
+  {
+    const {G,a,foe,go}=mk();a.weapons={tline:{lv:4,t:0,ang:0}};const on=foe(a.x+50,a.y+8),off=foe(a.x+50,a.y+75);
+    go(1,0,1);const early=on.hp;go(0,0,0.4);
+    say(early===on.maxhp&&on.hp<on.maxhp&&off.hp===off.maxhp,'thunderline: strikes when the line ends, on the line and nowhere else ('+(on.maxhp-on.hp).toFixed(0)+')');
+    const {a:b,foe:f2,go:g2}=mk();b.weapons={tline:{lv:4,t:0,ang:0}};const s2=f2(b.x+20,b.y+8);g2(1,0,0.6);g2(0,0,0.4);
+    say(on.maxhp-on.hp>(s2.maxhp-s2.hp)*1.2&&s2.hp<s2.maxhp,'thunderline: a longer line hits harder');
+  }
+  {
+    const {g,G,a,foe}=mk();a.weapons={clap:{lv:4,t:0,ang:0}};const e=foe(a.x+30,a.y),b=foe(a.x-40,a.y,{boss:true});g.ev('rebuildGrid')();
+    a.chg=1;const bx=b.x;g.ev('fireSpell')(a,'clap',a.weapons.clap,1/60);
+    say(a.chg===0&&e.hp<e.maxhp&&b.hp<b.maxhp&&e._kT>0&&!(b._kT>0)&&b.x===bx,'thunderclap: spends the charge, throws the horde back, never a boss');b.boss=false;b.dead=true;
+  }
+  {
+    const {g,G,a,foe}=mk(3),[,q,c]=G.players,ev=g.ev;c.school='storm';c.weapons={};q.weapons={};
+    const e=foe(q.x+200,q.y),d=(who)=>{const h=e.hp;for(const p of G.players)p.pv.joltCd=0;ev('damageEnemy')(e,1,who);return h-e.hp-1;};ev('rebuildGrid')();
+    const none=d(q);ev('giveJolt')(a,q);const one=d(q),again=(()=>{const h=e.hp;ev('damageEnemy')(e,1,q);return h-e.hp-1;})();ev('giveJolt')(c,q);const two=d(q);
+    say(none===0&&one>5&&again===0&&Math.abs(two-one)<0.01,'storm: a charged friend hits with lightning ('+one.toFixed(0)+'), at most four times a second, and two storm mages do not stack');
+    a.chg=1;q.x=a.x+20;q.y=a.y;q.pv={};g.step(1/60);say(q.pv.joltT>G.time,'storm: the charge jumps to a friend you pass');
+  }
+  {
+    const {g,G,a,go}=mk(2),q=G.players[1];a.weapons={wire:{lv:4,t:0,ang:0}};q.weapons={};
+    const run=both=>{G.fx.length=0;const e=g.ev('spawnEnemy')('chaser',a.x+60,a.y);e.hp=e.maxhp=1e7;e.sp=e.dmg=0;
+      g.ev('plant')(a,{kind:'strod',x:a.x+120,y:a.y,r:170,dps:100,tick:0,snap:0,seed:1,t:9},1);q.x=both?a.x-10:a.x+900;q.y=a.y;a.chg=1;g.ev('rebuildGrid')();
+      for(const f of G.fx)if(f.kind==='strod')g.ev('PATH_FX').strod.tick(f,0.01);e.dead=true;return 1e7-e.hp;};
+    const one=run(false),two=run(true);
+    say(one>0&&Math.abs(one-two)<0.01,'live wire: two wires over one foe burn it once ('+one.toFixed(0)+')');
   }
 }
 

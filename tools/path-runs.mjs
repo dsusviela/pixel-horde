@@ -104,6 +104,8 @@ const TAGS=guard=>`globalThis.__T={cur:'',by:{},boss:{},fx:{},b:new WeakMap(),hi
   for(const id in PATHS){const P=PATHS[id];
     for(const k in P.fx||{}){T.fx[k]=id;const t=P.fx[k].tick;if(t)P.fx[k].tick=(...a)=>run(id,()=>t(...a));}
     for(const h in P.hooks||{}){const t=P.hooks[h];P.hooks[h]=(...a)=>run(id,()=>t(...a));}}
+  // what a second path makes of every hit is the second path's work
+  if(typeof secondHook==='function'){const sh=secondHook;secondHook=function(p,n,e){const b0=G.bullets.length;run(p.school2,()=>sh(p,n,e));for(let i=b0;i<G.bullets.length;i++)T.b.set(G.bullets[i],p.school2);};}
   // a bolt in flight hits by (owner, damage): remember what each path's bolts carry
   const own=(o,dmg)=>{ // not thrown by anything we wrapped: an old path's bolt or ground effect
     for(const b of G.bullets)if(b.owner===o&&b.dmg===dmg&&T.b.has(b))return T.b.get(b);

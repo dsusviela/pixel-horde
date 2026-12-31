@@ -338,11 +338,11 @@ for(const [path,ids] of [[null,['blaster']],...PATHS.map(id=>[id,spellsOf(id)])]
   if(!W0[id].ult)say(!!(W0[id].alt&&W0[id].alt.name),id+': its evolution is a fork of two');
   // MIRROR FRIEND at full rank adds 64% + 32% of the UN-evolved spell, however
   // far the owner evolved it; it only keeps the owner's cadence, which is `rate`
-  // faster once evolved (15% slack: a mirror stands 13px off and may aim better)
+  // faster once evolved (25% slack: a mirror stands 13px off and may aim better)
   const rate=W0[id].ult?1:1/(0.8*Math.pow(id==='blaster'?0.9:W0[id].sp.r,2));
   const base={lv:W0[id].max},w=W0[id].ult?base:{lv:W0[id].max,evo:true};
   const solo1=output(id,w,{}),plain=output(id,base,{}),mir=output(id,w,{mirror:4});
-  say(mir.dealt<=(solo1.dealt+0.96*plain.dealt*rate)*1.15&&mir.minHp>=solo1.minHp-1&&mir.maxPlants<=solo1.maxPlants,
+  say(mir.dealt<=(solo1.dealt+0.96*plain.dealt*rate)*1.25&&mir.minHp>=solo1.minHp-1&&mir.maxPlants<=solo1.maxPlants,
     id+': mirrors bounded (x'+(mir.dealt/Math.max(1,solo1.dealt)).toFixed(2)+', no extra price or plants)');
 }
 

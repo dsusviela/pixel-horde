@@ -1214,7 +1214,7 @@ const ES={
   'SHADOW BULLETS':'BALAS DE SOMBRA','bolts of grave-cold shadow':'proyectiles de sombra fría como la tumba',
   'GRAVE VOLLEY':'ANDANADA SEPULCRAL','the dead lend their fingers':'los muertos prestan sus dedos',
   'GRAVE LANCE':'LANZA SEPULCRAL','the volley closes into two heavy bolts':'la andanada se cierra en dos proyectiles pesados',
-  'DECAYING PRESENCE':'PRESENCIA PUTREFACTA','everything near you rots':'todo se pudre cerca de ti',
+  'DECAYING PRESENCE':'PRESENCIA PÚTRIDA','everything near you rots':'todo se pudre cerca de ti',
   'ENTROPIC FIELD':'CAMPO ENTRÓPICO','rot becomes law':'la podredumbre se hace ley',
   'HEART OF ROT':'CORAZÓN PODRIDO','the rot draws in close and doubles its hunger':'la podredumbre se encoge y dobla su hambre',
   'PLAGUE':'PLAGA','BLACK PLAGUE':'PESTE NEGRA','TWIN FEVER':'FIEBRE GEMELA','every infection is thrown twice':'cada infección se lanza dos veces',
@@ -3939,11 +3939,11 @@ definePath('frost',{
   how:'CHILL FOES, THEN FREEZE THEM. FROZEN FOES BREAK UNDER EVERYONE\u2019S HITS.',
   actives:['icicle','fnova','blizzard','glacier'],first:['icicle','fnova','blizzard'],ult:'abszero',
   spells:{
-    icicle:{name:'ICICLE VOLLEY',col:'#a8f0ff',max:6,desc:'a fan of ice that pierces one foe and chills all it touches',
+    icicle:{name:'ICICLE VOLLEY',col:'#a8f0ff',max:6,desc:'a fan of ice that pierces and chills',
       evoName:'HAILSTORM',evoDesc:'a wall of ice, shard after shard',
       alt:{name:'WINTER\u2019S TEETH',desc:'few shards, but they run through everything',hits:-3,dmg:1.45},
       sp:{a:15,b:4,c:1.0,r:0.92,h:2,hp:0.6,fx:'icicle'}},
-    fnova:{name:'FROST NOVA',col:'#5fb8d8',max:6,desc:'cold bursts out of you and freezes foes already chilled',
+    fnova:{name:'FROST NOVA',col:'#5fb8d8',max:6,desc:'a cold burst that freezes chilled foes',
       evoName:'FLASH FREEZE',evoDesc:'wider, and it freezes at first touch',
       alt:{name:'AFTERSHOCK',desc:'every nova rings out twice',again:0.7,dmg:0.85},
       sp:{a:20,b:10.5,c:2.3,r:0.93,h:1,hp:0,fx:'fnova'}},
@@ -4040,11 +4040,13 @@ definePath('frost',{
       },
       draw(g,f,x,y,k){ // rime on the floor, snow driven across it on a slant
         const fade=Math.min(1,f.t/0.4,(f.dur-f.t)/0.25+0.2);
-        for(let i=0;i<26;i++){const a=h2(i,f.seed,3)*TAU,d=f.r*Math.sqrt(h2(i,f.seed,5)),s=1+(i%3);
-          g.globalAlpha=fade*0.4;g.fillStyle=i&1?FROST.mid:FROST.deep;g.fillRect(Math.round(x+Math.cos(a)*d)-s,Math.round(y+Math.sin(a)*d),s*2+1,1);}
-        g.globalAlpha=fade*0.9;
-        for(let i=0;i<22;i++){const u=(h2(i,f.seed,9)+G.time*(1.1+0.6*h2(i,2,f.seed)))%1,v=h2(i,f.seed,11)*2-1,w=Math.sqrt(1-v*v);
-          g.fillStyle=i%3?FROST.lit:FROST.body;g.fillRect(x+(u*2-1)*f.r*w,y+v*f.r+(u-0.5)*14,i&1?2:1,1);}
+        g.globalAlpha=fade*0.5;
+        for(let i=0;i<40;i++){const a=h2(i,f.seed,3)*TAU,d=f.r*Math.sqrt(h2(i,f.seed,5)),s=2+(i%4),rx=Math.round(x+Math.cos(a)*d),ry=Math.round(y+Math.sin(a)*d);
+          g.fillStyle=i&1?FROST.body:FROST.mid;g.fillRect(rx-s,ry,s*2+1,1);if(i%3===0)g.fillRect(rx-s+2,ry-1,s,1);}
+        g.globalAlpha=fade*0.95;
+        for(let i=0;i<56;i++){const u=(h2(i,f.seed,9)+G.time*(1.1+0.6*h2(i,2,f.seed)))%1,v=h2(i,f.seed,11)*2-1,w=Math.sqrt(1-v*v);
+          const fx=Math.round(x+(u*2-1)*f.r*w),fy=Math.round(y+v*f.r+(u-0.5)*22);
+          g.fillStyle=i%3?FROST.lit:FROST.body;g.fillRect(fx,fy,2,i%4?1:2);g.fillRect(fx-2-(i&1),fy-1,2+(i&1),1);}
         g.globalAlpha=1;},
       glow(f,x,y){glow(x,y,f.r,FROST.body,0.10);}
     },
@@ -4108,10 +4110,10 @@ definePath('frost',{
     'PATH OF WINTER':'SENDA DEL INVIERNO','WINTER':'INVIERNO',
     'cold that slows, stops and breaks the horde':'frío que frena, detiene y rompe a la horda',
     'CHILL FOES, THEN FREEZE THEM. FROZEN FOES BREAK UNDER EVERYONE\u2019S HITS.':'ENFRÍA Y LUEGO CONGELA. LOS CONGELADOS SE ROMPEN CON LOS GOLPES DE TODOS.',
-    'ICICLE VOLLEY':'ANDANADA DE CARÁMBANOS','a fan of ice that pierces one foe and chills all it touches':'un abanico de hielo que atraviesa a un enemigo y enfría cuanto toca',
+    'ICICLE VOLLEY':'ANDANADA DE CARÁMBANOS','a fan of ice that pierces and chills':'un abanico de hielo que atraviesa y enfría',
     'HAILSTORM':'GRANIZADA','a wall of ice, shard after shard':'un muro de hielo, esquirla tras esquirla',
     'WINTER\u2019S TEETH':'DIENTES DEL INVIERNO','few shards, but they run through everything':'pocas esquirlas, pero lo atraviesan todo',
-    'FROST NOVA':'NOVA DE ESCARCHA','cold bursts out of you and freezes foes already chilled':'el frío estalla desde ti y congela a los ya enfriados',
+    'FROST NOVA':'NOVA DE ESCARCHA','a cold burst that freezes chilled foes':'estallido que congela a los ya enfriados',
     'FLASH FREEZE':'HELADA SÚBITA','wider, and it freezes at first touch':'más amplia, y congela al primer toque',
     'AFTERSHOCK':'RÉPLICA','every nova rings out twice':'cada nova resuena dos veces',
     'BLIZZARD':'VENTISCA','a snowstorm settles on the thickest knot':'una tormenta de nieve cae sobre el grupo más denso',
@@ -12859,7 +12861,7 @@ function renderLevelup(vw,vh){
       // text column: right of the colour chip, with a margin before the border
       const tx=x+15*k,availW=cardW-20*k;
       let ns=F(7);
-      while(ns>5&&uiTextW(tr(name),ns)>availW)ns--;
+      while(ns>4&&uiTextW(tr(name),ns)>availW)ns--;
       text(ctx,name,tx,y+5*k,ns,col);
       const lineH=Math.max(6,F(6)+1);
       const maxLines=Math.max(1,Math.floor((rowH-8*k-15*k)/lineH));
@@ -12894,15 +12896,18 @@ function renderPathRow(ctx,pick,y,rowH,vw,k,F){
   if(sd.tag)text(ctx,sd.tag,tx+uiTextW(tr(sd.name),F(8))+8*k,cy+6*k,F(5),'#ffd23e');
   const fit=fitText(tr(sd.how),cw,F(6),Math.max(1,Math.floor((ch-26*k)/lh)),5);
   fit.lines.forEach((ln,li)=>text(ctx,ln,tx,cy+17*k+li*lh,fit.size,'#e8e0d0'));
-  if(ch>44*k)text(ctx,fitText(tr(sd.desc),cw,F(5),1,4).lines[0]||'',tx,cy+ch-10*k,F(5),'#7a7060');
+  // one line that always fits its box, drawn at the size it was fitted to
+  const line1=(str,x,y,w,size,col)=>{const f=fitText(tr(str),w,size,1,Math.ceil(size*0.8));text(ctx,f.lines[0]||'',x,y,f.size,col);};
+  const roomy=ch-14*k>=3*(F(6)+F(5)+2*k); // four players on one TV: names only, never a pile of small print
+  if(17*k+(fit.lines.length+1)*lh+F(5)<ch)line1(sd.desc,tx,cy+ch-F(5)-3*k,cw,F(5),'#7a7060');
   const sx=x0+W*0.52;
   text(ctx,'STARTS WITH',sx,cy+5*k,F(5),'#7a7060');
-  const step=Math.min(16*k,(ch-14*k)/3);
+  const top=5*k+F(5)+2*k,step=Math.min(F(6)+F(5)+5*k,(ch-top-2*k)/3);
   sd.first.forEach((sid,i)=>{
-    const wd=WEAPONS[sid],yy=cy+13*k+i*step;
+    const wd=WEAPONS[sid],yy=cy+top+i*step;
     ctx.fillStyle=wd.col;ctx.fillRect(Math.round(sx),Math.round(yy+k),4*k,4*k);
     text(ctx,wd.name,sx+7*k,yy,F(6),'#d8c9a3');
-    if(step>=13*k)text(ctx,fitText(tr(wd.desc),W*0.46-10*k,F(5),1,4).lines[0],sx+7*k,yy+7.5*k,F(5),'#8a7f6c');
+    if(roomy)line1(wd.desc,sx+7*k,yy+F(6)+k,W*0.46-10*k,F(5),'#8a7f6c');
   });
   if(pick.done)text(ctx,'OK!',x0+W-24*k,cy+5*k,F(8),'#57e86b');
 }

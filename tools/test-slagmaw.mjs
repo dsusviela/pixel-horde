@@ -33,11 +33,13 @@ for(const NP of (process.env.NP?process.env.NP.split(",").map(Number):[1,2,3,4])
     // every row is drafted (a forced finish with rows still open discards them
     // — P2/P3 would never get their PATH)
     if(G.state==='levelup'){for(const pk of G.levelupPicks)if(!pk.done)g.ev('takeOffer')(pk,true);if(G.levelupPicks.every(pk=>pk.done))g.ev('finishLevelup')();continue;}
-    // bot: everyone walks at the nearest killable thing
+    // bot: everyone walks at the nearest killable thing; with company, all but
+    // the first go and meet the offerings, which out-heal a party that lets them in
     for(const p of G.players){
       const pad=g.pads[p.padIndex];if(!pad)continue;
       let best=null,bd=1e12;
-      for(const e of G.enemies){if(e.dead||e.vulnMul===0)continue;const d=(e.x-p.x)**2+(e.y-p.y)**2;if(d<bd){bd=d;best=e;}}
+      const meet=p.idx>0&&G.enemies.some(e=>e.offering&&!e.dead);
+      for(const e of G.enemies){if(e.dead||e.vulnMul===0||(meet&&!e.offering))continue;const d=(e.x-p.x)**2+(e.y-p.y)**2;if(d<bd){bd=d;best=e;}}
       if(best&&bd>40*40){const d=Math.sqrt(bd);pad.axes[0]=(best.x-p.x)/d;pad.axes[1]=(best.y-p.y)/d;}
       else{pad.axes[0]=0;pad.axes[1]=0;}
     }

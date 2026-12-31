@@ -39,7 +39,6 @@ reload the page with a cache-busting query and pick up a fresh deploy.
   Sprite work lands here first (`tools/art/land.mjs`), then is ported to
   `index.html` as a hunk-filtered diff of the two files.
 - `net.js` — online multiplayer client layer (inert unless activated by URL).
-- `server/` — Cloudflare Worker relay for online multiplayer.
 - `tools/` — local dev relay + headless protocol/net/game tests.
 
 ## Rendering (visual revamp)
@@ -94,7 +93,7 @@ the volcano ground stay hand-drawn.
 
 Host-authoritative over WebSockets: the host browser runs the simulation,
 guests send gamepad input and render streamed snapshots (~15Hz). The relay is
-a dumb room server (Cloudflare Durable Object) — no game logic server-side.
+a dumb room server (`tools/relay-local.mjs`) — no game logic server-side.
 With no URL params the game is exactly the offline couch co-op build.
 
 **Host a room** — open the game with `?host`:
@@ -112,13 +111,11 @@ total) — join, pick a color, drop in mid-run, choose level-up boons, all with
 your local keyboard or controller. Guests never simulate: they render the
 host's snapshots, so the host's connection is the room.
 
-**Relay server** — served over the web (GitHub Pages) the game defaults to
-the deployed worker `wss://pixel-horde-relay.dsusviela.workers.dev`; opened
-from disk or localhost it defaults to the dev relay `ws://localhost:8787`
-(`cd tools && npm install && node relay-local.mjs`). Override per-URL with
-`?relay=wss://...`, or page-globally with `window.PH_RELAY='wss://...'`
-before `net.js` loads. Redeploy the worker with `cd server && npx wrangler
-deploy`.
+**Relay server** — there is no hosted relay. Opened from disk or localhost the
+game uses `ws://localhost:8787` (`cd tools && npm install && node
+relay-local.mjs`). Served over the web (GitHub Pages) online play is off unless
+a relay is named per-URL with `?relay=wss://...`, or page-globally with
+`window.PH_RELAY='wss://...'` before `net.js` loads.
 
 v1 limitations: no reconnect (a dropped guest re-joins by reloading; if the
 relay drops, the host keeps playing solo), JSON snapshots (fine on a LAN or

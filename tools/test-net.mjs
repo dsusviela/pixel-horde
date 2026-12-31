@@ -199,7 +199,7 @@ class FakeWS {
   close() {}
 }
 {
-  const hostSb = makeSandbox({ search:'?host=TSTB', WebSocketImpl: FakeWS });
+  const hostSb = makeSandbox({ search:'?host=TSTB&relay=ws://fake', WebSocketImpl: FakeWS });
   const hostNET = loadNet(hostSb);
   ok(hostNET && hostNET.mode === 'host' && hostNET.code === 'TSTB', 'host mode + code from ?host=TSTB');
 
@@ -207,6 +207,10 @@ class FakeWS {
   const noNET = loadNet(noSb);
   ok(noNET.mode === 'off' && noNET.virtualPads().length === 0 && noNET.guestFrame(0.016) === false,
     'no URL params -> NET off, hooks inert');
+
+  // no hosted relay is built in: a page served over the web must not phone anyone
+  const webNET = loadNet(makeSandbox({ search:'?host=TSTB', WebSocketImpl: FakeWS }));
+  ok(webNET.mode === 'off' && !webNET.relay, 'hosted page with no relay named -> NET off');
 
   buildHostG(hostSb);
   // feel events flow through the installed wrappers
@@ -235,7 +239,7 @@ class FakeWS {
 
   const parsed = JSON.parse(str);
 
-  const guestSb = makeSandbox({ search:'?join=TSTB', WebSocketImpl: FakeWS });
+  const guestSb = makeSandbox({ search:'?join=TSTB&relay=ws://fake', WebSocketImpl: FakeWS });
   const guestNET = loadNet(guestSb);
   ok(guestNET.mode === 'guest' && guestNET.code === 'TSTB', 'guest mode + code from ?join=TSTB');
   ok(guestSb.ensureChunkEntities !== undefined && (guestSb.ensureChunkEntities(), !guestSb._chunkSpawns),

@@ -11,9 +11,9 @@
 //   ?host            host a room with a generated 4-char code
 //   ?host=CODE       host a room with a chosen code (4-8 chars A-Z 0-9)
 //   ?join=CODE       join a room as a guest
-//   ?relay=wss://... override the relay server URL
+//   ?relay=wss://... the relay server URL (no hosted relay is built in)
 //
-// Relay protocol (see server/worker.js and tools/relay-local.mjs):
+// Relay protocol (see tools/relay-local.mjs):
 //   connect  RELAY + '/ws/' + CODE + '?role=host'|'guest'
 //   -> host  {t:'hosting'}  {t:'join',id}  {t:'leave',id}
 //            guest JSON arrives stamped {from:id}
@@ -44,13 +44,14 @@ if(params.has('host')){
   if(/^[A-Z0-9]{4,8}$/.test(jv)){code=jv;mode='guest';}
   else console.warn('[net] ?join code must be 4-8 chars A-Z 0-9 — staying offline');
 }
-// Default relay: the deployed worker when the game is served over the web
-// (e.g. GitHub Pages), the local dev relay when opened from disk/localhost.
+// Default relay: the local one when the game is opened from disk/localhost.
+// Served over the web there is none: online play stays off unless ?relay= or
+// window.PH_RELAY names one.
 var LOCAL_PAGE=typeof location!=='undefined'&&
   (location.protocol==='file:'||location.hostname==='localhost'||location.hostname==='127.0.0.1');
 var RELAY=params.get('relay')
   ||(typeof window!=='undefined'&&window.PH_RELAY)
-  ||(LOCAL_PAGE?'ws://localhost:8787':'wss://pixel-horde-relay.dsusviela.workers.dev');
+  ||(LOCAL_PAGE?'ws://localhost:8787':'');
 
 // ---------- shared state ----------
 var ws=null;
@@ -707,6 +708,9 @@ function stop(){
 if(mode!=='off'){
   if(typeof WebSocket==='undefined'){
     console.warn('[net] WebSocket unavailable — staying offline');
+    mode='off';
+  }else if(!RELAY){
+    console.warn('[net] no relay server set — staying offline');
     mode='off';
   }else{
     if(mode==='host')wrapHost();

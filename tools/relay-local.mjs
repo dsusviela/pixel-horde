@@ -1,5 +1,4 @@
-// Local dev stand-in for server/worker.js — same protocol, same close codes,
-// so the client can't tell the difference. One process serves many rooms.
+// The room relay for online play: one process serves many rooms, no game logic.
 //
 //   cd tools && npm install && node relay-local.mjs   (ws://localhost:8787)
 import { WebSocketServer } from 'ws';

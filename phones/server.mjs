@@ -95,7 +95,7 @@ export async function start({ port = 8470, host = null, code = pickCode(), bind 
     else if (/^\/[A-Za-z0-9]{4}$/.test(p)) p = '/phone'; // the QR link; the code is checked on /pad
     if (p === '/tv-key') {
       if (!local) return no(404);
-      res.writeHead(200, headers('text/plain')); res.end(key); return;
+      res.writeHead(200, headers('text/plain', { 'Content-Length': key.length })); res.end(key); return;
     }
     const e = Object.hasOwn(FILES, p) ? FILES[p] : null;
     if (!e || (e.tv && !local)) return no(404);

@@ -46,6 +46,7 @@ export class WS {
     socket.setKeepAlive(true, 5000);
     socket.on('data', (d) => this._data(d));
     socket.on('error', () => {});
+    socket.on('end', () => socket.destroy()); // http leaves sockets half open; a phone that hung up is gone now
     socket.on('close', () => this._gone(1006));
     if (head && head.length) setImmediate(() => this._data(head));
   }

@@ -63,7 +63,7 @@ function makeSprites() {
 
 function defaultG() {
   return {
-    state:'title', mode:'endless', modeSel:0, time:0, shake:0,
+    state:'title', mode:'classic', modeSel:0, time:0, shake:0,
     players:[], enemies:[], bullets:[], ebullets:[], gems:[], pickups:[], crates:[],
     particles:[], texts:[], fx:[], timers:[],
     xp:0, level:1, kills:0,

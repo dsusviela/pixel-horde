@@ -111,10 +111,10 @@ for(const school of PATHS){
     say(new Set(S).size===Math.min(4,n),'lost pads: everyone lands on a different path');
   }
   // second path, every mode: kill the first boss with one player down
-  for(const mode of ['classic','endless','rush']){
+  for(const mode of ['classic','rush']){
     const g=solo(5,mode,2),G=g.G;G.freeLevels=0;G.pickups.length=0;
     const [a,b]=G.players;a.school=ids[0];b.school=ids[1%n];
-    if(mode==='endless')g.ev('spawnBoss')();else{G.waveState='boss';g.ev('spawnClassicBoss')(0);}
+    G.waveState='boss';g.ev('spawnClassicBoss')(0);
     b.dead=true;b.hp=0;
     const e=G.boss||G.enemies.find(q=>q.boss);e.vulnMul=1;
     g.ev('damageEnemy')(e,1e12,a);

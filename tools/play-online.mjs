@@ -1,7 +1,7 @@
 // Real-browser online session: one host page and N guest pages in Chromium,
 // over tools/relay-local.mjs, all driven by real key presses.
 //
-//   node tools/play-online.mjs [--guests 1] [--mode classic|endless|rush]
+//   node tools/play-online.mjs [--guests 1] [--mode classic|rush]
 //        [--until wave=2|boss|bosses=1] [--timeout 180] [--shots DIR]
 //        [--net FILE]  serve another net.js (to compare with an old version)
 //
@@ -66,7 +66,7 @@ try {
     await sleep(300); await tap(g, 'Space'); all.push(g);
   }
   ok(await wait(host, `G.players.length===${GUESTS + 1}`), 'everyone joined');
-  await host.page.evaluate((m) => { G.modeSel = ['classic', 'endless', 'rush'].indexOf(m); G.rushStart = 1; }, MODE);
+  await host.page.evaluate((m) => { G.modeSel = MODES.indexOf(m); G.rushStart = 1; }, MODE);
   await tap(host, 'Space');
   ok(await wait(host, () => G.state !== 'modesel' && G.state !== 'title'), 'run started');
 

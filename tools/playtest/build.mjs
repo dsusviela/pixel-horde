@@ -31,7 +31,7 @@ const HEAD=`<meta name="viewport" content="width=device-width,initial-scale=1,ma
 ${fs.readFileSync(path.join(HERE,'play.css'),'utf8')}</style>
 </head>`;
 patch('head','</head>',HEAD);
-patch('drop net.js and add the overlay','<script src="net.js"></script>','<script>\n'+fs.readFileSync(path.join(HERE,'road-bots.js'),'utf8').replace(/^\/\/.*\n/gm,'')+'\n</script>\n<script>\n'+fs.readFileSync(path.join(HERE,'play.js'),'utf8').replace(/<\/script/g,'<\\/script')+'\n</script>');
+patch('drop net.js and add the overlay','<script src="net.js"></script>','<script>\n'+fs.readFileSync(path.join(HERE,'play.js'),'utf8').replace(/<\/script/g,'<\\/script')+'\n</script>');
 // The phone shows a window on the world; the game keeps its TV-shaped one, so arenas,
 // leash and spawns do not change shape with the way the phone is held.
 patch('small view window','Math.max(320,c.w)','c.w','function render(){');

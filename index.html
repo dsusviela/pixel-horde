@@ -14,7 +14,7 @@
 'use strict';
 // ============================================================
 // PIXEL HORDE — couch co-op survival for 1-4 gamepads (keyboard plays as one more pad)
-// CLASSIC: 20 waves, 3 phased raid bosses.  ENDLESS: survive.
+// CLASSIC: 20 waves, 3 phased raid bosses.  BOSS RUSH: every boss, back to back.
 // Single file, no assets. Open in Chrome/Edge, press A on a pad.
 // ============================================================
 
@@ -245,9 +245,6 @@ const eliteMarkSprite=makeSprite(['..KK..','.KYYK.','KYHYYK','KYYYYK','.KYYK.','
 const classicIcon=makeSprite([
 '..YYYYYY..','.YWWWWWWY.','YWYYYYYYWY','YWY.YY.YWY','YWYYYYYYWY',
 'YWY.YY.YWY','YWYYYYYYWY','.YWWWWWWY.','..YYYYYY..','...Y..Y...'],{Y:'#ffd23e',W:'#fff2c0'});
-const endlessIcon=makeSprite([
-'..CC..CC..','.CWCCCCWC.','CWC.CC.CWC','CC.CCCC.CC','CC.CCCC.CC',
-'CWC.CC.CWC','.CWCCCCWC.','..CC..CC..','..........','..........'],{C:'#39d5ff',W:'#d8f8ff'});
 // boss rush: a horned skull over crossed bones — no waves, just the roster
 const rushIcon=makeSprite([
 '..RRRRRR..','.RWWWWWWR.','RWRWWWWRWR','RWWRWWRWWR','RWWWWWWWWR',
@@ -822,8 +819,7 @@ function sfx(name){
 // director reads game state every tick and picks the track: menu bells, one
 // combat theme per classic act (drums drop to a breather between waves), an
 // omen heartbeat in the intermission before a boss, a theme per raid boss
-// that climbs with its phases, and an endless groove that gains tempo and
-// layers as the run gets old. Stage changes are played up: tracks crossfade,
+// that climbs with its phases. Stage changes are played up: tracks crossfade,
 // boss themes slam in, and a phase gate fires a drum-fill break before the
 // faster section restarts from the downbeat.
 const MUS={timer:null,cur:'',gain:null,next:0,step:0,ph:0,att:0.5};
@@ -1053,26 +1049,6 @@ function worldeaterStep(t){
   if(ph===4&&s===6)musNote(semiF(root*2,1),t,dur*1.6,'square',0.04);
   return dur;
 }
-// endless: a groove over a cycling Am-Am-C-G progression; every 75 seconds
-// survived buys another notch of tempo and one more layer
-function endlessStep(t){
-  const tier=Math.min(5,(G.time/75)|0);
-  const dur=60/(106+7*tier)/4,s=MUS.step%16,bar=(MUS.step/16)|0;
-  const root=semiF(110,[0,0,3,-2][bar%4]);
-  if(s===0||s===8||(tier>=2&&(s===6||s===14)))musThump(t,s===0?0.28:0.20);
-  if(tier>=1&&(s===4||s===12))musHiss(t,0.06,6000);
-  if(tier>=3&&s%2===1)musHiss(t,0.03,8000);
-  const R=[0,,0,,7,,5,,0,,3,,5,,7,],n=R[s];
-  if(n!=null){
-    const f=semiF(root,n);
-    musNote(f,t,dur*1.8,'sawtooth',0.05);
-    if(tier>=4)musNote(f*1.4983,t,dur*1.5,'sawtooth',0.022);
-  }
-  if(tier>=2){const L=[12,,10,,12,,15,,17,,15,,12,,10,],l=L[s];
-    if(l!=null)musNote(semiF(root*2,l),t,dur*1.9,'square',0.026);}
-  if(s===0)musNote(root/2,t,dur*16,'sine',0.045);
-  return dur;
-}
 function menuStep(t){
   const s=MUS.step%16,dur=0.22;
   if(s===0)musNote(55,t,dur*16,'sine',0.05);
@@ -1080,7 +1056,7 @@ function menuStep(t){
   if(s===0&&((MUS.step/16)|0)%4===2)musNote(110*1.4983,t,dur*12,'sine',0.03);
   return dur;
 }
-const MUS_TRACKS={menu:menuStep,omen:omenStep,act:actStep,endless:endlessStep,volcano:volcanoStep,
+const MUS_TRACKS={menu:menuStep,omen:omenStep,act:actStep,volcano:volcanoStep,
   slagmaw:slagmawStep,geminox:geminoxStep,pyraxis:pyraxisStep,worldeater:worldeaterStep};
 const MUS_BOSS_IDS=['slagmaw','geminox','pyraxis','worldeater'];
 function musDesired(){
@@ -1092,8 +1068,6 @@ function musDesired(){
     const id=b.def.mus||b.def.id;
     if(MUS_TRACKS[id])return id;
   }
-  if(G.mode==='endless')return 'endless';
-  if(G.road)return G.biome==='volcano'?'volcano':'act';
   if(G.wave>=waveCount())return ''; // the Worldeater has fallen — silence under the fanfare
   if((G.waveState==='inter'&&isBossWave(G.wave+1))||(G.waveState==='pre'&&isBossWave(G.wave)))return 'omen';
   // the Slagmaw arc: from the descent through wave 4 the mountain has its
@@ -1247,20 +1221,15 @@ const ES={
   'the touch quickens: once every 4s per player':'el toque se acelera: cada 4s por jugador','the touch quickens: once every 3s per player':'el toque se acelera: cada 3s por jugador',
   'infect one foe; its death spreads twice':'infecta a un enemigo; su muerte se propaga dos veces',
   'a stronger, wider death chain':'una cadena de muerte más fuerte y amplia',
-  'THE ROAD':'EL CAMINO','ACT 1: THE ROAD DOWN':'ACTO 1: EL DESCENSO','- walk toward the light':'- camina hacia la luz','- your feet are the weapon':'- tus pies son el arma',
-  '- what you do stays done':'- lo que haces permanece','- Slagmaw at the end':'- Slagmaw al final','THE FIRST ROAD IS WALKED':'EL PRIMER CAMINO, ANDADO','THE ROAD GOES ON':'EL CAMINO SIGUE',
-  'LANTERN FIELD':'CAMPO DE FAROLES','BARROW RINGS':'ANILLOS DE TÚMULOS','LAVA FORD':'VADO DE LAVA','CRYSTAL PASS':'PASO DE CRISTAL','SLAGMAW':'SLAGMAW',
-  'CLASSIC':'CLÁSICO','ENDLESS':'SIN FIN','BOSS RUSH':'ASALTO DE JEFES',
+  'CLASSIC':'CLÁSICO','BOSS RUSH':'ASALTO DE JEFES',
   'NOTHING BUT BOSSES':'SOLO JEFES',
   '- every raid boss, back to back':'- todos los jefes, uno tras otro',
   '- no trash, no farming':'- sin chusma, sin farmeo',
   '- each kill drops its spell':'- cada muerte suelta su hechizo',
   '- pure mechanics check':'- mecánicas puras',
-  '20 WAVES / 3 BOSSES':'20 OLEADAS / 3 JEFES','SURVIVE FOREVER':'SOBREVIVE PARA SIEMPRE',
+  '20 WAVES / 3 BOSSES':'20 OLEADAS / 3 JEFES',
   '- a finite raid':'- una incursión finita','- bosses at 10 / 15 / 20':'- jefes en 10 / 15 / 20',
   '- breathers between waves':'- respiro entre oleadas','- clear wave 20 to WIN':'- supera la oleada 20 y GANA',
-  '- the original horde':'- la horda original','- ramps with the clock':'- se endurece con el reloj',
-  '- bosses every ~3 min':'- jefes cada ~3 min','- no win, only time':'- no se gana, solo aguantas',
   'LEFT/RIGHT: choose   UP/DOWN: your color   (A)/SPACE: start   (B)/BACKSPACE: back':'IZQ/DER: elegir   ARRIBA/ABAJO: tu color   (A)/ESPACIO: empezar   (B)/RETROCESO: atrás',
   // hud / pause
   'DOWN':'KO','FRIENDS: PRESS (A) TO DROP IN':'AMIGOS: PULSA (A) PARA ENTRAR',
@@ -1295,7 +1264,7 @@ const ES={
   '(START/ESC) RUN IT AGAIN     (BACK/BACKSPACE) TITLE':'(START/ESC) OTRA RONDA     (BACK/RETROCESO) TÍTULO',
   '(START/ESC) RUN IT BACK     (BACK/BACKSPACE) TITLE':'(START/ESC) REVANCHA     (BACK/RETROCESO) TÍTULO',
   // flashes
-  'SURGE INCOMING!':'¡LLEGA UN ALUVIÓN!','SURGE!':'¡ALUVIÓN!','BOSS DOWN!':'¡JEFE ABATIDO!',
+  'SURGE!':'¡ALUVIÓN!','BOSS DOWN!':'¡JEFE ABATIDO!',
   'THE PARTY RALLIES':'EL GRUPO SE REAGRUPA','THE HORDE IS BROKEN':'LA HORDA ESTÁ ROTA',
   'HUNTING THE LAST OF THEM':'CAZANDO A LOS ÚLTIMOS','THE WORLDEATER FALLS':'EL DEVORAMUNDOS CAE',
   'OBLIVION':'OLVIDO','UNMADE — 30 SECONDS':'DESHECHO — 30 SEGUNDOS',
@@ -1333,7 +1302,7 @@ const ES={
   'MAGMA TIDE!':'¡MAREA DE MAGMA!','THE SHEDDER!':'¡EL MUDADOR!','HIT IT — IT SHEDS XP. YOUR COLOUR WHEN IT LANDS':'GOLPÉALO — SUELTA XP. TU COLOR CUANDO ATERRICE','IT LEAPS — FIND YOUR COLOUR':'SALTA — BUSCA TU COLOR','IT BURROWS AWAY':'SE ENTIERRA','THE DANCE TURNS!':'¡EL BAILE GIRA!','THE ROWS ERUPT — STEP ACROSS':'LAS FILAS ESTALLAN — CRUZA','THE FLOOR ERUPTS IN ORDER — WALK IT':'EL SUELO ESTALLA EN ORDEN — CAMÍNALO','THE FLOOR RESTS':'EL SUELO DESCANSA','THE FLOOR CLEARS — BURN IT DOWN':'EL SUELO SE LIMPIA — QUEMADLO',
   'SIPHON PYLONS RISE!':'¡SE ALZAN PILONES DE DRENAJE!','THE TWINS FEED!':'¡LOS GEMELOS SE ALIMENTAN!',
   'SLAG OFFERINGS CRAWL TO THE FORGE!':'¡LAS OFRENDAS DE ESCORIA REPTAN A LA FORJA!',
-  'BRUTE KING':'REY BRUTO','WARLOCK':'BRUJO','THE WORLDEATER':'EL DEVORAMUNDOS',
+  'THE WORLDEATER':'EL DEVORAMUNDOS',
   'THE LAST WALL BETWEEN THE WORLD AND NOTHING':'EL ÚLTIMO MURO ENTRE EL MUNDO Y LA NADA',
   // mechanic callouts
   'RUN TO A GAP':'CORRE A UN HUECO','SPREAD OUT — DROP IT AWAY':'SEPARAOS — SOLTADLO LEJOS',
@@ -1739,7 +1708,6 @@ function lavaAt(tx,ty){
 // exists for boss-arena pillar OVERRIDES (LOS mechanics need them).
 function tileType(tx,ty){
   if(G.terrain==='pressure'&&lavaAt(tx,ty))return T_LAVA;
-  if(G.road&&G.terrain==='road')return roadTile(tx,ty);
   return T_GRASS;
 }
 const tileCache=new Map();
@@ -1756,7 +1724,6 @@ function hazardAt(x,y){
   const tx=Math.floor(x/TILE),ty=Math.floor(y/TILE);
   if(G.creep&&G.creep.has(tx+','+ty))return 'mud';
   const t=tileAt(tx,ty);
-  if(t===T_LAVA&&G.road&&roadRock(x,y))return null; // cooled under your feet
   return t===T_MUD?'mud':(t===T_ACID?'acid':(t===T_LAVA?'lava':null));
 }
 // cosmetic basalt seams (volcano ground only): an iso-band of a value noise
@@ -1796,7 +1763,7 @@ function chunkCanvas(cx,cy){
   // <=2 squat props placed here, so every chunk invalidation resets them.
   c=document.createElement('canvas');c.width=c.height=CHPX*DEN;
   const g=c.getContext('2d');g.imageSmoothingEnabled=false;g.setTransform(DEN,0,0,DEN,0,0);
-  const bio=G.road?roadBiome(cx):G.biome; // the road runs from the meadow into the mountain
+  const bio=G.biome;
   const PAL=BIOME_PAL[bio]||BIOME_PAL.surface,TL=TILES[bio]||TILES.surface,volc=bio==='volcano';
   const rockSpr=(TL.rock||TILES.volcano.rock)[0],propList=PROPS[bio]||[],props=[];
   const rng=makeRng((cx*50331653)^(cy*1000003)^17);
@@ -1821,8 +1788,7 @@ function chunkCanvas(cx,cy){
       g.drawImage(TILES.volcano.lava[(h*3)|0],px,py,TILE,TILE);
       const m=(tileAt(wx,wy-1)!==T_LAVA?1:0)|(tileAt(wx+1,wy)!==T_LAVA?2:0)|(tileAt(wx,wy+1)!==T_LAVA?4:0)|(tileAt(wx-1,wy)!==T_LAVA?8:0);
       if(m)g.drawImage(TILES.volcano.lavaCrust[m],px,py,TILE,TILE);
-      if(G.road){g.fillStyle='rgba(26,3,6,0.46)';g.fillRect(px,py,TILE,TILE);} // a whole sea of it: darker, so rock, foes and tells stand out
-      stamp(px+8,py+8,12,VOLC.lava,G.road?0.3:0.6);
+      stamp(px+8,py+8,12,VOLC.lava,0.6);
       continue;
     }
     if(t===T_GRASS||t===T_ROCK){
@@ -1840,10 +1806,9 @@ function chunkCanvas(cx,cy){
         if(TL.tuft&&h2(wx,wy,9)<0.09)g.drawImage(TL.tuft[(h*TL.tuft.length)|0],px,py,TILE,TILE);
         if(TL.pip&&h2(wx,wy,10)<0.02)g.drawImage(TL.pip[(h*TL.pip.length)|0],px,py,TILE,TILE);
       }
-      if(G.road){const dy=Math.abs(wy*TILE+8-roadY(wx*TILE+8));if(dy<26+h*12){g.fillStyle=volc?'rgba(200,180,165,'+(0.08+0.03*h2(wx,wy,33)).toFixed(3)+')':'rgba(150,112,70,'+(0.38+0.08*h2(wx,wy,33)).toFixed(3)+')';g.fillRect(px,py,TILE,TILE);}} // the worn road
       // (flowers/mushrooms stay out: ground decoration read as pickups/fx noise)
     }
-    if(t===T_ROCK&&!G.road){ // (the road's crystal stands on the ordinary ground: roadDrawWalls)
+    if(t===T_ROCK){
       g.drawImage(rockSpr,px,py,TILE,TILE);
     }else if(t===T_MUD){
       g.fillStyle='#453626';g.fillRect(px,py,TILE,TILE);
@@ -1958,7 +1923,7 @@ const WEAPONS={
 };
 const WEAPON_IDS=Object.keys(WEAPONS);
 
-// ---------- schools of wizardry (CLASSIC / ENDLESS) ----------
+// ---------- schools of wizardry ----------
 // v0.1 of the school spell system (docs/SKILL_SCHOOLS.md in the production
 // repo). First level-up picks a school; every later card comes from that
 // school plus Magic Missile. Numbers follow the workbook model:
@@ -2415,13 +2380,13 @@ const flameRad=w=>28+wlv(w)*5+(w.evo?12:0);
 
 // ---------- state ----------
 const G={
-  state:'title', mode:'endless', modeSel:0, rushStart:1, time:0, shake:0,
+  state:'title', mode:'classic', modeSel:0, rushStart:1, time:0, shake:0,
   pflash:0, pflashCol:null,
   players:[], enemies:[], bullets:[], ebullets:[], gems:[], pickups:[], crates:[],
   particles:[], texts:[], fx:[], timers:[],
   xp:0, level:1, kills:0,
   cam:{x:0,y:0,w:680,h:400,tw:680},
-  spawnT:1, surgeT:45, bossT:150, bossIdx:0, boss:null, bossTint:'#e33',
+  boss:null, bossTint:'#e33',
   // the Slagmaw arc: ground palette, lava river tiles, the cave cutscene
   biome:'surface', lava:null, descent:null, fade:0, smCasting:0, camLock:null, preVolc:null, rumbleT:0, terrain:null, ventChunks:null,
   levelupPicks:null, levelupT:0, levelupFree:false, freeLevels:0, breakDrafts:0, podDebt:0, podEvery:1, relics:[],
@@ -2437,6 +2402,7 @@ const G={
   path2:false, // true once the first boss is down: every player's next draft is a second path
   bossDmgAcc:0, bossVulnT:0, lastBossDPS:0, plagueSeq:0
 };
+const MODES=['classic','rush']; // the cards of the mode screen, in order
 // the starting-boss pick survives sessions, like controller colours do
 // (clamped against the roster at use time — RUSH_WAVES fills in later)
 try{const v=Math.floor(+localStorage.getItem('ph_rushstart'));if(v>=1)G.rushStart=v;}catch(e){}
@@ -2451,8 +2417,7 @@ function xpNeed(L){
   // Quadratic need holds late levels at ~1.3-1.6 farm waves apart, so each
   // spike is anticipated; weapon evolutions repay the ~2 picks this costs.
   const n=Math.max(1,G.players.length);
-  if(isCampaign())return Math.floor((8+L*9+0.35*L*L)*(0.6+0.4*n));
-  return Math.floor((6+L*4)*(0.6+0.4*n));
+  return Math.floor((8+L*9+0.35*L*L)*(0.6+0.4*n));
 }
 // CLASSIC banks its level-ups: xp keeps pooling during the fight and the
 // drafts fire back-to-back in the wave break. This reports how many drafts
@@ -2465,18 +2430,14 @@ function bankedLevels(){
   return {banked:k,frac:clamp(xp/nd,0,1)};
 }
 function hpScale(){
-  if(isCampaign())return 1+(effWave()-1)*0.55+(G.level-1)*0.10;
-  return 1+G.time*0.012+(G.level-1)*0.06;
+  return 1+(effWave()-1)*0.55+(G.level-1)*0.10;
 }
 function dmgScale(){
-  // campaign: quadratic, fitted by tools/balance-model.mjs so one chaser hit
+  // quadratic, fitted by tools/balance-model.mjs so one chaser hit
   // climbs from ~9.5% of a player's max hp at wave 2 to ~16% by wave 18 —
   // party hp roughly doubles over a run (rallies, charms) and the old linear
   // 1+0.09w let late mobs fall to a smaller relative bite than wave-2 chaff.
-  // endless: slope raised 0.0035 → 0.005; golden-boon max-hp growth was
-  // outrunning the old curve from ~6 minutes on (balance-model endless probe).
-  if(isCampaign()){const w=effWave();return 1+0.076*w+0.0048*w*w;}
-  return 1+G.time*0.005;
+  const w=effWave();return 1+0.076*w+0.0048*w*w;
 }
 function flash(msg){G.flashMsg=msg;G.flashT=2.2;}
 // a sub-line still on screen is never overwritten: the newcomer waits its
@@ -2543,7 +2504,7 @@ function joinPlayer(padIndex,joinBtn){
     // an aura's entire effect is the stat grant at claim time — hand it over
     if(RELICS[id].fx==='aura')applyAura(p,RELICS[id]);
   }
-  if(isCampaign()&&G.state==='play'&&G.level>2){
+  if(G.state==='play'&&G.level>2){
     p.maxhp=Math.min(280,100+15*(G.level-1));p.hp=p.maxhp;
     p.dmgMul=1+0.04*(G.level-1);p.speedMul=Math.min(1.5,1+0.012*(G.level-1));
     p.magnet+=Math.min(30,2*G.level);
@@ -2572,7 +2533,7 @@ function startRun(mode){
   G.players=[];G.enemies=[];G.bullets=[];G.ebullets=[];G.gems=[];G.pickups=[];G.grand=null;G.duetLog=null;
   G.crates=[];G.particles=[];G.texts=[];G.fx=[];G.timers=[];G.hitRef=0;G.dpsT=0;
   G.xp=0;G.level=1;G.kills=0;G.time=0;G.shake=0;
-  G.spawnT=1;G.surgeT=45;G.bossT=150;G.bossIdx=0;G.boss=null;G.bossTint='#e33';
+  G.boss=null;G.bossTint='#e33';
   G.levelupPicks=null;G.levelupT=0;G.levelupFree=false;G.freeLevels=0;G.podDebt=0;G.podEvery=1;G.relics=[];
   G.spawnedChunks=new Set();
   G.cam={x:0,y:0,w:680,h:400,tw:680};
@@ -2589,12 +2550,8 @@ function startRun(mode){
   G.tileOverride.clear();chunkCanvases.clear();
   pads.forEach((pi,i)=>{G.players.push(makePlayer(i,pi,(i%2)*30-15,Math.floor(i/2)*30-15));});
   G.startWave=mode==='rush'?clamp(G.rushStart||1,1,RUSH_WAVES.length):1;
-  G.road=null;
-  if(mode==='road')G.wave=1; // roadStart below, once the run is live
-  else if(isCampaign()){G.wave=G.startWave-1;nextWave();}
-  else{G.wave=0;G.waveState='fight';}
+  G.wave=G.startWave-1;nextWave();
   G.state='play';
-  if(mode==='road'){roadStart();return;}
   // BOSS RUSH has no trash to farm, so the run opens with the loadout draft
   // that classic waves 1-4 would have paid for — party level 5, what
   // spawnClassicBoss expects at the first boss (effWave 3 + 2) — and, when the
@@ -2771,11 +2728,10 @@ const CLASSIC_GROWTH=[2.6,2.6,1.8];
 // closer to true throughput and every ρ had to come down with it.
 const CLASSIC_RHO=[0.75,0.75,1.2,1.85]; // v3 slots: hulk (unmeasured, borrows slagmaw's), slagmaw, pyraxis, worldeater
 // classic and rush share the wave machine, the arena and the boss roster
-const isCampaign=()=>G.mode!=='endless';
 const waveTable=()=>G.mode==='rush'?RUSH_WAVES:CLASSIC_WAVES;
 const waveCount=()=>waveTable().length;
 const waveDef=w=>waveTable()[clamp(w,1,waveCount())-1];
-const isBossWave=w=>G.mode==='rush'?w>=1:G.mode==='classic'&&waveDef(w).boss!==undefined;
+const isBossWave=w=>G.mode==='rush'?w>=1:waveDef(w).boss!==undefined;
 // rush wave 1..4 stands in for classic waves 5/10/15/20 — every scaling curve
 // that reads the wave number (hp, damage, expected party level) sees the same
 // numbers it would at the matching classic boss, so the fights tune identically
@@ -2783,34 +2739,25 @@ const effWave=()=>G.mode==='rush'?rushEff(G.wave):G.wave;
 
 // ---------- enemies ----------
 const ETYPES={
-  chaser:{spr:chaserSprite,r:5,hp:18,sp:42,dmg:8,xp:1,from:0},
-  swarm:{spr:swarmSprite,r:3.5,hp:8,sp:76,dmg:5,xp:1,from:40},
-  spitter:{spr:spitSprite,r:5,hp:26,sp:38,dmg:7,xp:2,from:90},
-  tank:{spr:tankSprite,r:9,hp:95,sp:22,dmg:16,xp:5,from:150},
-  bomber:{spr:bombSprite,r:4.5,hp:15,sp:66,dmg:0,xp:2,from:210},
-  // volcano fauna — classic waves 2-9 and Slagmaw only (never past the arc);
-  // endless unlocks them late by `from`
-  smasher:{spr:smasherSprite,r:6.5,hp:56,sp:50,dmg:9,xp:3,from:260},
-  burster:{spr:bursterSprite,r:5,hp:22,sp:74,dmg:0,xp:2,from:300},
-  fireslug:{spr:fireslugSprite,r:6,hp:42,sp:30,dmg:6,xp:2,from:340}
+  chaser:{spr:chaserSprite,r:5,hp:18,sp:42,dmg:8,xp:1},
+  swarm:{spr:swarmSprite,r:3.5,hp:8,sp:76,dmg:5,xp:1},
+  spitter:{spr:spitSprite,r:5,hp:26,sp:38,dmg:7,xp:2},
+  tank:{spr:tankSprite,r:9,hp:95,sp:22,dmg:16,xp:5},
+  bomber:{spr:bombSprite,r:4.5,hp:15,sp:66,dmg:0,xp:2},
+  // volcano fauna — classic waves 2-9 and Slagmaw only (never past the arc)
+  smasher:{spr:smasherSprite,r:6.5,hp:56,sp:50,dmg:9,xp:3},
+  burster:{spr:bursterSprite,r:5,hp:22,sp:74,dmg:0,xp:2},
+  fireslug:{spr:fireslugSprite,r:6,hp:42,sp:30,dmg:6,xp:2}
 };
 // one colour per Slagmaw primitive, held across waves 2-5 AND the boss casts
 const VOLC={slam:'#ff7a1f',burst:'#ffd23e',lava:'#ff3c3c',brand:'#6fd8ff'};
-function pickClassicType(){
+function pickEnemyType(){
   const mix=waveDef(G.wave).mix;
   if(!mix)return 'chaser';
   const keys=Object.keys(mix);
   let sum=0;for(const k of keys)sum+=mix[k];
   let r=Math.random()*sum;
   for(const k of keys){r-=mix[k];if(r<=0)return k;}
-  return 'chaser';
-}
-function pickEnemyType(){
-  if(isCampaign())return pickClassicType();
-  const avail=Object.keys(ETYPES).filter(k=>G.time>=ETYPES[k].from);
-  const weights=avail.map(k=>k==='chaser'?1:0.55+Math.min(0.9,(G.time-ETYPES[k].from)/240));
-  let sum=weights.reduce((a,b)=>a+b,0),r=Math.random()*sum;
-  for(let i=0;i<avail.length;i++){r-=weights[i];if(r<=0)return avail[i];}
   return 'chaser';
 }
 function spawnEnemy(type,x,y,eliteMul){
@@ -2826,7 +2773,7 @@ function spawnEnemy(type,x,y,eliteMul){
   // a rehearsal mob's job is to ARRIVE and cast: against a party's combined
   // auto-fire a base smasher died on the approach (2p probes: 0-4 slams a
   // wave by seed), so smashers and bursters grow with the roster like the quota does
-  if((type==='smasher'||type==='burster')&&isCampaign()){
+  if((type==='smasher'||type==='burster')){
     const n=Math.max(1,G.players.length);e.hp=e.maxhp=e.hp*(0.75+0.25*n);
   }
   else if(type==='fireslug')e.fs={dripT:0.3};
@@ -2905,7 +2852,6 @@ function queryEnemies(x,y,r,cb){
     const a=grid.get(gridKey(cx,cy));
     if(a)for(const e of a){if(!e.dead)cb(e);}
   }
-  if(G.aimP&&G.aimP.wallT&&G.road){const t=G.aimP.wallT;if(dist2(x,y,t.x,t.y)<(R+t.r)*(R+t.r))cb(t);} // area spells aimed at crystal reach it too
 }
 // Auto-aim reach grows with the party's level: half the authored spell range
 // at L1, full range from ~L15 — and never past the screen, so a player is
@@ -2914,13 +2860,12 @@ function queryEnemies(x,y,r,cb){
 // their own reach.
 const rangeMul=()=>clamp(0.5+0.035*(G.level-1),0.5,1);
 function nearestEnemy(x,y,maxR){
-  if(G.aimP&&G.aimP.wallT&&G.road)return G.aimP.wallT; // pushing into crystal is aiming at it (THE ROAD)
   if(G.aimScale){maxR=Math.min(maxR*G.aimScale,G.cam.h*0.55);}
   let best=null,bd=maxR*maxR;
   for(const e of G.enemies){
     // vulnMul 0 = shielded/airborne/burrowed: there is no manual aim, so an
     // untouchable target would soak the whole party's auto-fire for nothing
-    if(e.dead||e.vulnMul===0||(G.road&&G.road.dark&&!roadLit(e.x,e.y)))continue; // in the dark, only what the light shows
+    if(e.dead||e.vulnMul===0)continue;
     // Movement IS target selection. Training bounties may opt into the exact
     // boss bias so stepping off them to harvest runners transfers 1:1.
     const d=dist2(x,y,e.x,e.y)*(e.aimBias??(e.boss?0.36:1));
@@ -3038,17 +2983,17 @@ function dropLoot(e){
   }
   const types=['speed','regen','maxhp','damage','magnet'];
   if(e.boss){
-    const n=isCampaign()?Math.max(1,G.players.length):1;
+    const n=Math.max(1,G.players.length);
     // charms buff the WHOLE party, so the drop count must not scale with the
     // roster — n players hoovering n-scaled drops is n² stat growth. The rush
     // pays one per kill: 24 boss kills is already a long charm income.
-    for(let i=0;i<(G.mode==='rush'?1:(isCampaign()?Math.min(3,1+n):3));i++)
+    for(let i=0;i<(G.mode==='rush'?1:Math.min(3,1+n));i++)
       G.pickups.push({x:e.x+(Math.random()*56-28),y:e.y+(Math.random()*40-20),type:types[(Math.random()*5)|0],t:0});
-    for(let i=0;i<(isCampaign()?n:1);i++)
+    for(let i=0;i<n;i++)
       G.pickups.push({x:e.x+(Math.random()*30-15),y:e.y+(Math.random()*24-12),type:'heart',t:0});
     // rush levels come from grantLevels() on the kill, not from banked xp
     if(G.mode==='classic')G.xp+=xpNeed();
-    if(isCampaign())G.pickups.push({x:e.x,y:e.y,type:'pod',t:0});
+    G.pickups.push({x:e.x,y:e.y,type:'pod',t:0});
   }else if(e.type==='tank'&&Math.random()<0.35)G.pickups.push({x:e.x,y:e.y,type:'heart',t:0});
   // the vacuum is a RARE find — at 0.6% it showed up most waves and
   // stopped feeling like a find at all
@@ -3057,7 +3002,6 @@ function dropLoot(e){
 }
 function damageEnemy(e,dmg,owner){
   if(e.dead)return;
-  if(e.wall){if(G.road)roadChip(e.wall[0],e.wall[1],dmg,owner);return;} // crystal
   dmg*=(e.vulnMul??1); // ?? not ||: vulnMul 0 means shielded/airborne/burrowed, not "default to 1"
   // Bizarre Mirage: a dazed foe takes +30% from the WHOLE party — the
   // Illusion school's collaboration window
@@ -3068,12 +3012,12 @@ function damageEnemy(e,dmg,owner){
   // the campaign prices the next boss off the party's measured output on this
   // one (overkill excluded, adds excluded — only the health bar that gates
   // the wave). Rush always did this; classic now uses the same reading.
-  if(e.boss&&isCampaign()&&!inDuet)G.bossDmgAcc+=Math.min(dmg,Math.max(0,e.hp));
+  if(e.boss&&!inDuet)G.bossDmgAcc+=Math.min(dmg,Math.max(0,e.hp));
   // wave patterns price their density off this: the party's measured
   // mob-clearing output, per wave (same philosophy as boss floor-pricing).
   // Saturated frames only (≥8 targets up): with 3 mobs on screen the read
   // measures the spawner's throughput, not the party's capability.
-  if(!e.boss&&!e.shed&&!inDuet&&isCampaign()&&G.enemies.length>=8)G.mobDmgAcc+=Math.min(dmg,Math.max(0,e.hp));
+  if(!e.boss&&!e.shed&&!inDuet&&G.enemies.length>=8)G.mobDmgAcc+=Math.min(dmg,Math.max(0,e.hp));
   e.hp-=dmg;e.flash=0.08;
   if(e.shed){e.hp=e.maxhp;shedOnDamage(e,dmg);}
   if(e.shedChunk)chunkShed(e);
@@ -3199,18 +3143,15 @@ function damageEnemy(e,dmg,owner){
     if(e.boss){
       if(G.boss===e)G.boss=null;
       sfx('boom');G.shake=8;flash('BOSS DOWN!');
-      // endless bosses have no def and never counted — the schools' ultimate
-      // gate needs every mode's boss kills on the same ledger
-      if(!isCampaign())G.bossKills++;
-      // classic and rush increment bossKills further down (def bosses) — at
-      // this line their first kill still reads 0; endless just counted to 1
-      if(schoolsOn()&&G.bossKills===(G.mode==='endless'?1:0)){
+      // bossKills is incremented further down (def bosses): at this line the
+      // first kill still reads 0
+      if(schoolsOn()&&G.bossKills===0){
         after(1.4,()=>{flash('ULTIMATE SPELLS UNLOCKED');subFlash('they will appear in your next drafts',3);sfx('levelup');});
         // the first boss also opens the SECOND PATH: a free draft for everyone,
         // the fallen included, right here in the lull (like the first path's)
         if(!G.path2){G.path2=true;if(G.players.some(p=>p.school&&!p.school2))grantLevels(1);}
       }
-      if(isCampaign()&&e.def){
+      if(e.def){
         if(e.def.onDeath)e.def.onDeath(e);
         G.bossKills++;G.bossTimes.push(G.time);
         // dps over time the boss could actually be hurt: shield/burrow/flight
@@ -3271,7 +3212,6 @@ function explode(x,y,radius,dmg,owner,hurtPlayers,col){
     }
   }
   for(const c of G.crates)if(!c.dead&&dist2(x,y,c.x,c.y)<radius*radius)breakCrate(c);
-  if(G.road&&G.road.place==='crystal')for(let ty=Math.floor((y-radius)/TILE);ty<=Math.floor((y+radius)/TILE);ty++)for(let tx=Math.floor((x-radius)/TILE);tx<=Math.floor((x+radius)/TILE);tx++)if(dist2(tx*TILE+8,ty*TILE+8,x,y)<(radius+6)*(radius+6))roadChip(tx,ty,dmg>0?dmg:20,owner);
 }
 // Every finished run leaves a full stat record: printed to the devtools
 // console and kept (last 10) in localStorage under 'ph_runs', so balance
@@ -3303,10 +3243,10 @@ function recordRun(outcome){
   try{console.log('PIXEL HORDE run:',JSON.stringify(sum,null,1));}catch(e){}
 }
 function killPlayer(p){
-  if(p.dead||(G.road&&roadSpared(p)))return;
+  if(p.dead)return;
   p.hp=0;p.dead=true;p.reviveP=0;p.shield=0;p.chg=0;p.lure=1;p.mark=null;p.arrow=null;p.brandT=0;p.stillT=0;p.pole=0;
   if(p.prison){p.prison.dead=true;p.prison=null;}
-  if(isCampaign())G.deaths++;
+  G.deaths++;
   sfx('die');
   addParticles(p.x,p.y,PCOLORS[p.col],20,90);
   flash('P'+(p.idx+1)+' DOWN! STAND ON THEM!');
@@ -3323,9 +3263,7 @@ function hurtPlayer(p,dmg){
 }
 // boss adds speak the same percentage language as their masters: base reads as
 // % of the party's average max hp, so a grubling stays a threat at boss 20.
-// Endless bosses keep the old flat curve — their fights stay short by design.
 function addDmg(base){
-  if(!isCampaign())return base*dmgScale();
   const n=Math.max(1,G.players.length);
   return (base/100)*(G.players.reduce((s,p)=>s+p.maxhp,0)/n);
 }
@@ -7146,7 +7084,7 @@ function startLevelup(free){
   G.levelupFree=!!free;
   // a boss kill levels the whole party, dead included: they're about to be
   // rallied back at the intermission and must not permanently miss their pick
-  const bossKill=free||(isCampaign()&&G.waveState==='clear'&&isBossWave(G.wave));
+  const bossKill=free||(G.waveState==='clear'&&isBossWave(G.wave));
   const pickers=bossKill?G.players:living;
   G.state='levelup';
   G.levelupT=0;
@@ -7370,7 +7308,7 @@ function lavaTick(dt,alive,P){
   if(o.lavaTickT>0||!G.lava)return;
   o.lavaTickT=0.35;
   for(const p of alive){
-    if(G.lava.has(Math.floor(p.x/TILE)+','+Math.floor(p.y/TILE))&&!(G.road&&roadRock(p.x,p.y))){
+    if(G.lava.has(Math.floor(p.x/TILE)+','+Math.floor(p.y/TILE))){
       bossHit(p,0.05);addParticles(p.x,p.y,VOLC.lava,2,30);
     }
   }
@@ -7424,11 +7362,9 @@ function carveRiver(x,y,dir,bounds,opt){
 // probability `spread` one neighbour catches too, so a trail widens a little
 // behind whatever left it. Capped so a long wave can't tile the world.
 const LAVA_TRAIL_CAP=700; // rivers (P3) share the set, ~250 of these
-const LAVA_TRAIL_ENDLESS=120; // endless has no wave end to clear the floor: there the oldest tile cools instead
 function lavaDrip(x,y,spread){
   if(!G.lava)G.lava=new Set();
   if(G.lava.size>=LAVA_TRAIL_CAP)return;
-  if(G.mode==='endless')while(G.lava.size>=LAVA_TRAIL_ENDLESS)G.lava.delete(G.lava.values().next().value);
   const tx=Math.floor(x/TILE),ty=Math.floor(y/TILE);
   G.lava.add(tx+','+ty);
   if(spread&&Math.random()<spread){
@@ -7999,7 +7935,7 @@ function bossHeal(e,pct){
   // pylons healed 3× the hp over a 3× longer fight). Scale the % down by
   // designed-dur / target-TTK, exactly as rush always did.
   const ttk=G.mode==='rush'?rushTTK(G.wave)
-    :G.mode==='classic'?CLASSIC_TTK[clamp(Math.round(G.wave/5)-1,0,3)]:0;
+    :CLASSIC_TTK[clamp(Math.round(G.wave/5)-1,0,3)];
   const mul=ttk&&e.def?clamp((e.def.dur||100)/ttk,0,1):1;
   e.hp=Math.min(e.maxhp,e.hp+e.maxhp*pct*mul);
 }
@@ -8197,11 +8133,11 @@ const SLAGMAW={
      e.sp=0;G.shake=9;sfx('crack');
      addParticles(e.x,e.y,'#ffd85a',40,170);
      for(const f of G.fx)if(f.kind==='pool')f.t=Math.min(f.t,0.4);
-     a.step=0;a.walk=0;a.addT=5;a.offT=G.road?6:11; // the road's graves answer as soon as the forge opens
+     a.step=0;a.walk=0;a.addT=5;a.offT=11;
    }else if(ph===3){
      a.body=slagmawCrackedSprites[0];e.scale=2;e.hopY=0;e.barCol=VOLC.lava;G.bossTint=VOLC.lava;
      e.sp=38;a.walk=1.5;a.riverT=18;a.step=0;a.pos=null;
-     if(G.road)roadFlood();else{G.lava=G.lava||new Set();slagRivers(e,false);}
+     G.lava=G.lava||new Set();slagRivers(e,false);
      G.shake=12;sfx('crack');
      addParticles(e.x,e.y,VOLC.lava,40,180);
    }
@@ -8294,25 +8230,23 @@ const SLAGMAW={
      a.offT=(a.offT??8)-dt;
      if(a.offT<=0){
        a.offT=10;
-       if(G.road)roadOffer(alive.length);else{
        spawnSlagOfferings(8+3*alive.length); // 11/14/17/20, dealt around the rim
-       sfx('telegraph');}
+       sfx('telegraph');
      }
    }
    // (the wave-2 fauna stays in the waves — owner call 2026-08-28: the fight
    // is the boss, its pups and the offering swarm, nothing else)
    if(e.phase===3){
      a.riverT-=dt;
-     if(a.riverT<=0){a.riverT=18;if(!G.road)slagRivers(e,true);}
+     if(a.riverT<=0){a.riverT=18;slagRivers(e,true);}
      // SLAG SHARDS: the offering walk again, but now it walks, and every
      // shard that reaches it fuses in for +damage — the intercept is the
      // only thing keeping the slam survivable
      a.shardT=(a.shardT??6)-dt;
      if(a.shardT<=0){
        a.shardT=12;
-       if(G.road)roadOffer(alive.length,true);else{
        spawnSlagOfferings(6+2*alive.length,true); // 8/10/12/14
-       sfx('telegraph');}
+       sfx('telegraph');
      }
    }
  },
@@ -8385,7 +8319,7 @@ sfx('vent');
       G.fx.push({kind:'crack',ground:1,boss:e,x:hp.x,y:hp.y,r:34,seed:Math.random(),t:2.4,dur:2.4});
       addParticles(hp.x,hp.y,'#7a6e8f',18,120);}
      addParticles(e.x,e.y,VOLC.burst,26,150);addSparkles(e.x,e.y-8,'#fff8d0',12,90);
-     G.shake=Math.max(G.shake,9);sfx('slam');sfx('boom');if(G.road)roadSlam(e.x,e.y,R);
+     G.shake=Math.max(G.shake,9);sfx('slam');sfx('boom');
      // the slam SHOVES: harmless in P1, the whole point once the lava is out
      // the throw reaches past the disc (R+30): being NEAR the slam moves you,
      // being IN it hurts and moves you further
@@ -8432,7 +8366,6 @@ sfx('vent');
      if(pts.length===2&&dist2(pts[0].x,pts[0].y,pts[1].x,pts[1].y)<90*90)
        pushPool(e,(pts[0].x+pts[1].x)/2,(pts[0].y+pts[1].y)/2,64,44,0.05,VOLC.lava,'circle');
      else for(const q of pts)pushPool(e,q.x,q.y,42,22,0.05,VOLC.lava,'circle');
-     if(G.road)roadBrand(fx0);
      a.marked=null;a.walk=1.4;sfx('brand');
    }
  },
@@ -11565,7 +11498,7 @@ const REF_DPS=55; // solo wave-2 clearing output baseline (calibrated by sim)
 // let the party feel underpowered, and the boss telegraphs drowned in 4p.
 const DPS_FACTOR_CAP=1.5;
 function dpsFactor(){
-  if(isCampaign()&&G.wave<=10)return 1; // the whole raid arc is authored
+  if(G.wave<=10)return 1; // the whole raid arc is authored
   const n=Math.max(1,G.players.length);
   const ref=REF_DPS*(0.55+0.45*n);
   return G.waveDPS>0?clamp(G.waveDPS/ref,1,DPS_FACTOR_CAP):1;
@@ -13171,1042 +13104,6 @@ function updateClassicWaves(dt){
   }
 }
 
-
-// ================= THE ROAD =================
-// G.mode==='road' (docs/LEVELS.md): places strung along one road, walked left
-// to right toward a light that is always in view. Each place has one thing the
-// feet do; what was done there is still standing in Slagmaw's arena. This block
-// owns all of it; the rest of the file only calls the road* hooks when G.road
-// is set, so CLASSIC / ENDLESS / BOSS RUSH never touch it.
-//   startRoad(place,{keep,school,level})   place = 0.. or an id; keep = what the
-//   boss arena should find standing, e.g. {graves:5,piers:4}
-// Plain data for bots and test pages: G.road={place,goal:{x,y},hint,targets:[..],lava}
-// sprites the playground already had: crystal shard tiles, their fracture, the wraith
-const roadCrystalFrames=[["...................K............","..................KMK...........","..................KMK...........",".........K.......KLMDK..........","........KMK......KLMDK..........","........KMK.....KLMMDDK.........",".......KLMDK....KHMMDDK.........",".......KLMDK...KLLMMDDDK........","......KHMMDDK..KLLMMDDDK........","......KHMMDDK.KLLMMMDDDDK.......",".....KLLMMDDDKKLLMMMDDDDK.......",".....KLLMMDDDKKLLMMMDDDDK.......",".....KLLMMDDDKKLLMMMDDDDK.K.....",".....KLLMMDDDKKLLMMMDDDDKKMK....",".....KLLMMDDDKKLLMMMDDDDKKMK....",".....KLLMMDDDKKLLMMMDDDDKLMDK...","....KKLLMMDDDKKLLMMMDDDDKLMDK...","....KKLLMMDDDKKLLMMMDDDDKMMDDK..","...KLKLLMMDDDKKLLMMMDDDDKMMDDK..","...KLKLLMMDDDKMKLMMMDDDDKMMDDK..","..KLMKLLMMDDKLMDKMMMDDDDKMMDDK..","..KLMKLLMMDDKLMDKMMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","...KKKKKKKKKLMMDDKMMDDDDKKKKK...","............KKKKKKKKKKKK........","................................","................................"],["...................K............","..................KMK...........","..................KMK...........",".........K.......KLMDK..........","........KMK......KLMDK..........","........KMK.....KLMMDDK.........",".......KLMDK....KLMMDDK.........",".......KLMDK...KLLMMDDDK........","......KLMMDDK..KLLMMDDDK........","......KLMMDDK.KLHMMMDDDDK.......",".....KLLMMDDDKKLLMMMDDDDK.......",".....KLHMMDDDKKLLMMMDDDDK.......",".....KLHMMDDDKKLLMMMDDDDK.K.....",".....KLLMMDDDKKLLMMMDDDDKKMK....",".....KLLMMDDDKKLLMMMDDDDKKMK....",".....KLLMMDDDKKLLMMMDDDDKLMDK...","....KKLLMMDDDKKLLMMMDDDDKLMDK...","....KKLLMMDDDKKLLMMMDDDDKMMDDK..","...KLKLLMMDDDKKLLMMMDDDDKMMDDK..","...KLKLLMMDDDKMKLMMMDDDDKMMDDK..","..KLMKLLMMDDKLMDKMMMDDDDKMMDDK..","..KLMKLLMMDDKLMDKMMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","...KKKKKKKKKLMMDDKMMDDDDKKKKK...","............KKKKKKKKKKKK........","................................","................................"],["...................K............","..................KMK...........","..................KMK...........",".........K.......KLMDK..........","........KMK......KLMDK..........","........KMK.....KLMMDDK.........",".......KLMDK....KLMMDDK.........",".......KLMDK...KLLMMDDDK........","......KLMMDDK..KLLMMDDDK........","......KLMMDDK.KLLMMMDDDDK.......",".....KLLMMDDDKKLLMMMDDDDK.......",".....KLLMMDDDKKLLMMMDDDDK.......",".....KLLMMDDDKKLLMMMDDDDK.K.....",".....KLLMMDDDKKLHMMMDDDDKKMK....",".....KLHMMDDDKKLLMMMDDDDKKMK....",".....KLHMMDDDKKLLMMMDDDDKLMDK...","....KKLLMMDDDKKLLMMMDDDDKLMDK...","....KKLLMMDDDKKLLMMMDDDDKMMDDK..","...KLKLLMMDDDKKLLMMMDDDDKMMDDK..","...KLKLLMMDDDKMKLMMMDDDDKMMDDK..","..KLMKLLMMDDKLMDKMMMDDDDKMMDDK..","..KLMKLLMMDDKLMDKMMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","...KKKKKKKKKLMMDDKMMDDDDKKKKK...","............KKKKKKKKKKKK........","................................","................................"],["...................K............","..................KMK...........","..................KMK...........",".........K.......KLMDK..........","........KMK......KLMDK..........","........KMK.....KLMMDDK.........",".......KLMDK....KHMMDDK.........",".......KLMDK...KLHMMDDDK........","......KHMMDDK..KLLMMDDDK........","......KLMMDDK.KLLMMMDDDDK.......",".....KLLMMDDDKKLLMMMDDDDK.......",".....KLLMMDDDKKLLMMMDDDDK.......",".....KLLMMDDDKKLLMMMDDDDK.K.....",".....KLLMMDDDKKLLMMMDDDDKKMK....",".....KLLMMDDDKKLLMMMDDDDKKMK....",".....KLLMMDDDKKLLMMMDDDDKLMDK...","....KKLLMMDDDKKLLMMMDDDDKLMDK...","....KKLLMMDDDKKLLMMMDDDDKMMDDK..","...KLKLLMMDDDKKLLMMMDDDDKMMDDK..","...KLKLLMMDDDKMKLMMMDDDDKMMDDK..","..KLMKLLMMDDKLMDKMMMDDDDKMMDDK..","..KLMKLLMMDDKLMDKMMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","...KKKKKKKKKLMMDDKMMDDDDKKKKK...","............KKKKKKKKKKKK........","................................","................................"],["...................K............","..................KMK...........","..................KMK...........",".........K.......KLMDK..........","........KMK......KLMDK..........","........KMK.....KLMMDDK.........",".......KLMDK....KLMMDDK.........",".......KLMDK...KLLMMDDDK........","......KLMMDDK..KLLMMDDDK........","......KLMMDDK.KLHMMMDDDDK.......",".....KLLMMDDDKKLHMMMDDDDK.......",".....KLHMMDDDKKLLMMMDDDDK.......",".....KLLMMDDDKKLLMMMDDDDK.K.....",".....KLLMMDDDKKLLMMMDDDDKKMK....",".....KLLMMDDDKKLLMMMDDDDKKMK....",".....KLLMMDDDKKLLMMMDDDDKLMDK...","....KKLLMMDDDKKLLMMMDDDDKLMDK...","....KKLLMMDDDKKLLMMMDDDDKMMDDK..","...KLKLLMMDDDKKLLMMMDDDDKMMDDK..","...KLKLLMMDDDKMKLMMMDDDDKMMDDK..","..KLMKLLMMDDKLMDKMMMDDDDKMMDDK..","..KLMKLLMMDDKLMDKMMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","...KKKKKKKKKLMMDDKMMDDDDKKKKK...","............KKKKKKKKKKKK........","................................","................................"],["...................K............","..................KMK...........","..................KMK...........",".........K.......KLMDK..........","........KMK......KLMDK..........","........KMK.....KLMMDDK.........",".......KLMDK....KLMMDDK.........",".......KLMDK...KLLMMDDDK........","......KLMMDDK..KLLMMDDDK........","......KLMMDDK.KLLMMMDDDDK.......",".....KLLMMDDDKKLLMMMDDDDK.......",".....KLLMMDDDKKLLMMMDDDDK.......",".....KLLMMDDDKKLLMMMDDDDK.K.....",".....KLLMMDDDKKLHMMMDDDDKKMK....",".....KLHMMDDDKKLHMMMDDDDKKMK....",".....KLLMMDDDKKLLMMMDDDDKLMDK...","....KKLLMMDDDKKLLMMMDDDDKLMDK...","....KKLLMMDDDKKLLMMMDDDDKMMDDK..","...KLKLLMMDDDKKLLMMMDDDDKMMDDK..","...KLKLLMMDDDKMKLMMMDDDDKMMDDK..","..KLMKLLMMDDKLMDKMMMDDDDKMMDDK..","..KLMKLLMMDDKLMDKMMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","..KLMKLLMMDKLMMDDKMMDDDDKMMDDK..","...KKKKKKKKKLMMDDKMMDDDDKKKKK...","............KKKKKKKKKKKK........","................................","................................"]].map(r=>makeSprite(r,{"K":"#100c22","D":"#3b2470","M":"#6a3fb8","L":"#a06ee8","H":"#f0e4ff"},2));
-const roadCrackFrame=makeSprite(["................................","................................","................................","................................","....................KH..........","................................","................................","...................KH...........","................................","................................",".....................KH.........","................................",".........KH.....................","....................KH..........","................................","..........KH....................","..................KH............","................................","........KH.................KH...","...................KH...........","................................",".........KH...............KH....","................................","................................","...........................KH...","................................","................................","................................","................................","................................","................................","................................"],{"K":"#100c22","D":"#3b2470","M":"#6a3fb8","L":"#a06ee8","H":"#f0e4ff"},2);
-const roadGhostSprite=(()=>{const P=pal({"K":"#0d0c16","D":"#312643","M":"#5a4669","L":"#846c89","H":"#a999a7","V":"#c04aff","W":"#e8d5ff","G":"#6fe84a","O":"#ff9a2e","S":"#312643"}),F=[[[".........K..........","........KLK.........",".......KKKKKK.......","......KHHHHLLK......",".....KHHLLLLLLK.....",".....KLLLKKMMMK.....","....KLLKKKKKKMMK....","....KLLKKKKKKMMK....",".....KLWVKKWVDK.....",".....KLVVKKVVDK.....","....KHKDDKKDDKKK....","....KHHKKKKKKDLLK...","...KLDLLMMMMDDLLK...","...KLDLMMMMDDKKLLK..","...KLDKLMMMDDKKLLK..","..KLDKKLMMMDDK.KLLK.","..KLDKKLMMDDK...KK..","..KLDK.KLMDDK.......","...KK..KLMDDK.......","........KMMDK.......","........KKKKK.......","........KMKK........"],["........KLK.........",".......KKKKKK.......","......KHHHHLLK......",".....KHHLLLLLLK.....",".....KLLLKKMMMK.....","....KLLKKKKKKMMK....","....KLLKKKKKKMMK....",".....KLWVKKWVDK.....",".....KLVVKKVVDK.....","....KHKDDKKDDKKK....","....KHHKKKKKKDLLK...","...KLDLLMMMMDDLDK...","...KLDLMMMMDDKLDK...","..KLDKKLMMMDDKKLLK..","..KLDKKLMMMDDKKLLK..","..KLDKKLMMDDK..KLLK.","...KK..KLMDDK...KK..",".......KLMDDK.......",".......KLMDK........",".......KKKKMK.......","........KKKMK.......","...........K........"],["........KLK.........",".......KKKKKK.......","......KHHHHLLK......",".....KHHLLLLLLK.....",".....KLLLKKMMMK.....","....KLLKKKKKKMMK....","....KLLKKKKKKMMK....",".....KLWVKKWVDK.....",".....KLVVKKVVDK.....","....KHKDDKKDDKKK....","....KHHKKKKKKKLLK...","...KLDLMMMMDDKLDK...","...KLDLMMMMDDKLDK...","..KLDKLMMMDDK.KLLK..","..KLDKLMMMDDK.KLDK..","...KK.KLMMDDK.KLDK..","......KLMDDK...KMMK.","......KLMDDK....KK..",".....KMKMMDK.K......",".....KMMKKK.KMK.....","......KK....KMK.....",".............K......"],[".........K..........","........KLK.........",".......KKKKKK.......","......KHHHHLLK......",".....KHHLLLLLLK.....",".....KLLLKKMMMK.....","....KLLKKKKKKMMK....","....KLLKKKKKKMMK....",".....KLWVKKWVDK.....",".....KLVVKKVVDK.....","....KHKDDKKDDKKK....","....KHHKKKKKKDLLK...","...KLDLLMMMMDDLDK...","...KLDLMMMMDDKLDK...","..KLDKKLMMMDDKKLLK..","..KLDKKLMMMDDKKLLK..","..KLDKKLMMDDK..KLLK.","...KK..KLMDDK...KK..",".......KLMDDK.......",".......KLMDK........",".......KKKKMK.......","........KKKMK......."]],[[".........K..........","........KLK.........",".......KKKKKK.......","......KHHHHHHK......",".....KHHHHLLLLK.....",".....KHLLLLLLMK.....","....KLLLLLMMMMMK....","....KLLMMMMMMMMK....",".....KLMMMMMMMK.....",".....KLMMMMMDDK.....","....KHKMMDDDDKKK....","....KHHKKKKKKDLLK...","...KLDLLLMMMMDLLK...","...KLDLLMMMMDKKLLK..","...KLDKLLMMMDKKLLK..","..KLDKKLMMMDDK.KLLK.","..KLDKKLMMMDK...KK..","..KLDK.KLMMDK.......","...KK..KLMMDK.......","........KMMDK.......","........KKKKK.......","........KMKK........"],["........KLK.........",".......KKKKKK.......","......KHHHHHHK......",".....KHHHHLLLLK.....",".....KHLLLLLLMK.....","....KLLLLLMMMMMK....","....KLLMMMMMMMMK....",".....KLMMMMMMMK.....",".....KLMMMMMDDK.....","....KHKMMDDDDKKK....","....KHHKKKKKKDLLK...","...KLDLLLMMMMDLDK...","...KLDLLMMMMDKLDK...","..KLDKKLLMMMDKKLLK..","..KLDKKLMMMDDKKLLK..","..KLDKKLMMMDK..KLLK.","...KK..KLMMDK...KK..",".......KLMMDK.......",".......KLMMK........",".......KKKKMK.......","........KKKMK.......","...........K........"],["........KLK.........",".......KKKKKK.......","......KHHHHHHK......",".....KHHHHLLLLK.....",".....KHLLLLLLMK.....","....KLLLLLMMMMMK....","....KLLMMMMMMMMK....",".....KLMMMMMMMK.....",".....KLMMMMMDDK.....","....KHKMMDDDDKKK....","....KHHKKKKKKKLLK...","...KLDLLMMMMDKLDK...","...KLDLLMMMMDKLDK...","..KLDKLLMMMDK.KLLK..","..KLDKLMMMDDK.KLDK..","...KK.KLMMMDK.KLDK..","......KLMMDK...KMMK.","......KLMMDK....KK..",".....KMKMMDK.K......",".....KMMKKK.KMK.....","......KK....KMK.....",".............K......"],[".........K..........","........KLK.........",".......KKKKKK.......","......KHHHHHHK......",".....KHHHHLLLLK.....",".....KHLLLLLLMK.....","....KLLLLLMMMMMK....","....KLLMMMMMMMMK....",".....KLMMMMMMMK.....",".....KLMMMMMDDK.....","....KHKMMDDDDKKK....","....KHHKKKKKKDLLK...","...KLDLLLMMMMDLDK...","...KLDLLMMMMDKLDK...","..KLDKKLLMMMDKKLLK..","..KLDKKLMMMDDKKLLK..","..KLDKKLMMMDK..KLLK.","...KK..KLMMDK...KK..",".......KLMMDK.......",".......KLMMK........",".......KKKKMK.......","........KKKMK......."]],[["........K...........",".......KLK..........","......KKKKKK........",".....KHHHHLLK.......","....KHHHLLLMMK......","....KHHKLLMMMK......","...KLKKKKKMMMMK.....","...KLKKKKKMMDDK.....","....KKWVKKDDDK......","....KKVVKKDDDKK.....",".....KLKDDDDKMMK....","......KKKKKKMDK.....","......KLDMMMMDDK....","......KLDMMMDDK.....",".....KLDKLMMMDDK....",".....KLDKLMMDDKKK...","....KLDK.KLMMDDKMK..","....KLDK.KLMDDKKK...",".....KK...KMMDDKDK..","...........KMMDKDK..","............KKKKK...","...................."],[".......KLK..........","......KKKKKK........",".....KHHHHLLK.......","....KHHHLLLMMK......","....KHHKLLMMMK......","...KLKKKKKMMMMK.....","...KLKKKKKMMDDK.....","....KKWVKKDDDK......","....KKVVKKDDDKK.....",".....KLKDDDDKMMK....","......KKKKKKMDK.....","......KLDMMMMDDK....","......KLDMMMDDK.....",".....KLDKLMMMDDK....",".....KLDKLMMDDK.KK..","....KDDK.KLMMDDKMMK.",".....KK..KLMDDKKKK..","..........KMMDDKK...","...........KMMDKK...","............KKKK....","....................","...................."],[".......KLK..........","......KKKKKK........",".....KHHHHLLK.......","....KHHHLLLMMK......","....KHHKLLMMMK......","...KLKKKKKMMMMK.....","...KLKKKKKMMDDK.....","....KKWVKKDDDK......","....KKVVKKDDDKK.....",".....KLKDDDDKMMK....","......KKKKKKMDK.....","......KDDMMMMDDK....",".....KLDDMMMDDK.....",".....KLDKLMMMDDK....","....KDDKKLMMDDK..KK.",".....KK..KLMMDDKKMMK",".........KLMDDK..KK.","..........KMMDDK....","...........KMMDK....","............KKK.....","....................","...................."],["........K...........",".......KLK..........","......KKKKKK........",".....KHHHHLLK.......","....KHHHLLLMMK......","....KHHKLLMMMK......","...KLKKKKKMMMMK.....","...KLKKKKKMMDDK.....","....KKWVKKDDDK......","....KKVVKKDDDKK.....",".....KLKDDDDKMMK....","......KKKKKKMDK.....","......KLDMMMMDDK....","......KLDMMMDDK.....",".....KLDKLMMMDDK....",".....KLDKLMMDDK.KK..","....KDDK.KLMMDDKMMK.",".....KK..KLMDDKKKK..","..........KMMDDKK...","...........KMMDKK...","............KKKK....","...................."]],[["...........K........","..........KLK.......","........KKKKKK......",".......KLLHHHHK.....","......KMMLLLHHHK....","......KMMMLLKHHK....",".....KMMMMKKKKKLK...",".....KDDMMKKKKKLK...","......KDDDKKVWKK....",".....KKDDDKKVVKK....","....KMMKDDDDKLK.....",".....KDMKKKKKK......","....KDDMMMMDLK......",".....KDDMMMDLK......","....KDDMMMLKDLK.....","...KKKDDMMLKDLK.....","..KMKDDMMLK.KDLK....","...KKKDDMLK.KDLK....","..KDKDDMMK...KK.....","..KDKDMMK...........","...KKKKK............","...................."],["..........KLK.......","........KKKKKK......",".......KLLHHHHK.....","......KMMLLLHHHK....","......KMMMLLKHHK....",".....KMMMMKKKKKLK...",".....KDDMMKKKKKLK...","......KDDDKKVWKK....",".....KKDDDKKVVKK....","....KMMKDDDDKLK.....",".....KDMKKKKKK......","....KDDMMMMDLK......",".....KDDMMMDLK......","....KDDMMMLKDLK.....","..KK.KDDMMLKDLK.....",".KMMKDDMMLK.KDDK....","..KKKKDDMLK..KK.....","...KKDDMMK..........","...KKDMMK...........","....KKKK............","....................","...................."],["..........KLK.......","........KKKKKK......",".......KLLHHHHK.....","......KMMLLLHHHK....","......KMMMLLKHHK....",".....KMMMMKKKKKLK...",".....KDDMMKKKKKLK...","......KDDDKKVWKK....",".....KKDDDKKVVKK....","....KMMKDDDDKLK.....",".....KDMKKKKKK......","....KDDMMMMDDK......",".....KDDMMMDDLK.....","....KDDMMMLKDLK.....",".KK..KDDMMLKKDDK....","KMMKKDDMMLK..KK.....",".KK..KDDMLK.........","....KDDMMK..........","....KDMMK...........",".....KKK............","....................","...................."],["...........K........","..........KLK.......","........KKKKKK......",".......KLLHHHHK.....","......KMMLLLHHHK....","......KMMMLLKHHK....",".....KMMMMKKKKKLK...",".....KDDMMKKKKKLK...","......KDDDKKVWKK....",".....KKDDDKKVVKK....","....KMMKDDDDKLK.....",".....KDMKKKKKK......","....KDDMMMMDLK......",".....KDDMMMDLK......","....KDDMMMLKDLK.....","..KK.KDDMMLKDLK.....",".KMMKDDMMLK.KDDK....","..KKKKDDMLK..KK.....","...KKDDMMK..........","...KKDMMK...........","....KKKK............","...................."]]].map(d=>d.map(r=>makeSprite(r,P,2)));const c=F[0][0];c.frames=F;return c;})(); // wraith 20x22 den 2, hover frames; frames[dir][frame] (tools/art/ghost.mjs)
-const ROAD_PLACES=[
-  {id:'lantern',name:'LANTERN FIELD',wave:1,len:2250,hint:'carry',alive:20,rate:1.7,pack:7,packFrom:0.06,mix:{chaser:1,swarm:0.6}},
-  {id:'barrow',name:'BARROW RINGS',wave:2,len:2300,hint:'circle',alive:12,rate:0.8,pack:5,packFrom:0.35,mix:{chaser:1,swarm:0.5}},
-  {id:'ford',name:'LAVA FORD',wave:4,len:2560,hint:'cool',biome:'volcano',alive:30,rate:2.4,pack:9,mix:{chaser:1,swarm:0.7,smasher:0.05}},
-  {id:'crystal',name:'CRYSTAL PASS',wave:6,len:1980,hint:'cut',biome:'volcano',alive:24,rate:2,pack:8,mix:{chaser:1,swarm:0.6}},
-  {id:'slagmaw',name:'SLAGMAW',wave:10,len:900,hint:null,biome:'volcano',alive:0,rate:0,mix:{chaser:1}}];
-const ROAD_WALK=230;                 // px of open road between two places
-const ROCK=8,ROCK_LIFE=3.8,ROCK_HOT=0.8,ROCK_R=12; // cooled rock: cell size, seconds afloat, seconds too hot to cool again, reach of one walker
-const LINE_LIFE=7,RUNES=12,GRAVE_R=40;             // the glowing line behind each walker; the stones round a grave
-let ROAD_OPT=null;
-function startRoad(place,opt){ROAD_OPT=Object.assign({},opt||{},{place:place||0});startRun('road');}
-const roadY=x=>46*Math.sin(x/260)+22*Math.sin(x/97+1);  // the road's centre line
-const rkey=(cx,cy)=>(cx+4096)*16384+cy+8192;
-const roadN=()=>0.65+0.35*Math.max(1,G.players.length);
-// ---- layout ----
-function roadNew(){
-  const R={mode:1,place:'',pi:0,t:0,rest:0,goal:{x:0,y:0},hint:null,targets:[],lava:0,
-    places:[],graves:[],piers:[],channels:[],lamps:[],ember:null,fields:[],hearts:[],cut:new Map(),wear:new Map(),gems:0,gemAcc:0,stand:new Map(),braz:[],spires:[],tells:[],push:[0,1,2,3].map(()=>({t:0,n:0,ct:0,need:1,solo:0,at:null})),dim:0,rock:new Map(),hot:new Map(),n:0,trail:[[],[],[],[]],
-    fly:[],sink:[],flashes:[],mouths:[],posts:[],pay:0,mob:0,mobPer:0,mobAcc:0,spawnT:1,ringT:0,tgtT:0,combo:0,comboT:0,
-    done:{},stats:{drown:0,ring:0,seal:0,pier:0,flare:0,lamp:0,shard:0,cut:0,meet:0,heart:0,walk:0,toward:0},biomeX:1e9,flood:0,boss:null};
-  let x=80;
-  for(const P of ROAD_PLACES){
-    const q={id:P.id,x0:x,x1:x+P.len};R.places.push(q);
-    if(P.biome==='volcano'&&R.biomeX>1e8)R.biomeX=Math.round((x-ROAD_WALK*0.5)/CHPX)*CHPX;
-    if(P.id==='barrow')for(const [dx,dy,r] of [[150,34],[420,-34],[700,-52],[740,52],[1080,0,58],[1400,-34],[1660,58],[1720,-46],[2090,0,58]]){ // singles, twins to split up for, two great mounds
-      const gx=x+dx;R.graves.push({x:gx,y:roadY(gx)+dy,r:r||GRAVE_R,big:r?1:0,done:0,awake:0,emitT:0,cov:new Array(RUNES).fill(0),covN:0});}
-    if(P.id==='ford'){
-      // five channels, a bank between each: gather them on the bank, drown them in the channel
-      let cx=x+140;
-      [210,250,330,280,470].forEach((w,i)=>{R.channels.push({a:cx,b:cx+w});
-        const add=(dx,dy)=>R.piers.push({x:cx+dx,y:roadY(cx+dx)+dy,r:34,done:0,frac:0,cells:null});
-        if(i<2||i===3)add(w/2,i?-22:20);else{add(w*0.27,34);add(w*0.73,-34);}
-        cx+=w+150;});
-    }
-    if(P.id==='lantern'){
-      // three beacons, and small lamps between them, off the straight line on both sides
-      R.lampX=[x,x+P.len];
-      [250,400,540,700,920,1060,1210,1370,1590,1740,1880,2030].forEach((d,i)=>R.lamps.push({x:x+d,y:roadY(x+d)+(i&1?-1:1)*(34+(i%3)*14),r:21,done:0}));
-      [810,1480,2140].forEach((d,i)=>R.lamps.push({x:x+d,y:roadY(x+d)+(i&1?-20:20),r:30,big:1,done:0}));
-    }
-    if(P.id==='crystal')[[150,390],[510,800],[930,1260],[1400,1800]].forEach(([a,b],i)=>{R.fields.push({a:x+a,b:x+b});
-      const add=(d,dy)=>R.hearts.push({x:x+d,y:roadY(x+d)+dy,r:20,done:0});if(i<3)add((a+b)/2,[46,-58,64][i]);else add(1600,-40);});
-    if(P.id==='slagmaw')R.arenaX=x+430;
-    x+=P.len+ROAD_WALK;
-  }
-  for(let px=40;px<x;px+=170)if(px<R.lampX[0]-20||px>R.lampX[1]+20)if(!R.fields.some(f=>px>f.a-20&&px<f.b+20))R.posts.push({x:px,y:roadY(px)+(R.posts.length&1?26:-26),lit:0});
-  return R;
-}
-const roadWob=(y,i)=>9*Math.sin(y/37+i*2)+6*Math.sin(y/17+i);
-// terrain of a tile on the road (0 = the ordinary ground); tileAt caches it
-function roadTile(tx,ty){
-  const R=G.road,x=tx*TILE+8,y=ty*TILE+8;
-  for(let i=0;i<R.channels.length;i++){const c=R.channels[i];if(x>c.a+roadWob(y,i)&&x<c.b+roadWob(y+60,i+3))return T_LAVA;}
-  const k=tx+','+ty;if(!R.cut.has(k)&&(R.stand.has(k)||roadCrystal(tx,ty)))return T_ROCK;
-  return 0;
-}
-const roadBiome=cx=>G.road&&cx*CHPX>=G.road.biomeX?'volcano':'surface';
-// is the ground here lava (whatever has cooled on top)? and is there rock on it?
-const roadMolten=(x,y)=>{const tx=Math.floor(x/TILE),ty=Math.floor(y/TILE);return tileAt(tx,ty)===T_LAVA||!!(G.lava&&G.lava.has(tx+','+ty));};
-const roadRock=(x,y)=>G.road.rock.has(rkey(Math.floor(x/ROCK),Math.floor(y/ROCK)));
-const roadLava=(x,y)=>roadMolten(x,y)&&!roadRock(x,y);
-
-// ---- run start ----
-function roadStart(){
-  const O=ROAD_OPT||{place:0};
-  const pi=clamp(typeof O.place==='string'?Math.max(0,ROAD_PLACES.findIndex(p=>p.id===O.place)):O.place|0,0,ROAD_PLACES.length-1);
-  const R=G.road=roadNew();setTerrain('road');
-  const sx=R.places[pi].x0-(pi?70:60);
-  G.players.forEach((p,i)=>{p.x=sx+(i%2)*22-11;p.y=roadY(sx)+((i>>1)*24-12);});
-  G.cam.x=sx;G.cam.y=roadY(sx);G.cam.w=G.cam.tw=640/ZOOM;
-  // places skipped by a late start count as `keep` says (nothing done by default)
-  const K=O.keep||{};
-  const keep=(L,k,of)=>{for(let i=0;i<Math.min(L.length,Math.round(L.length*(k||0)/of));i++)L[i].done=1;};
-  const past=id=>pi>ROAD_PLACES.findIndex(p=>p.id===id); // counted as his arena counts them: 3 beacons, 5 graves, 4 piers, 4 crystals
-  if(past('lantern'))keep(R.lamps.filter(q=>q.big),K.beacons,3);if(past('barrow'))keep(R.graves,K.graves,ROAD_BOSS.grave.length);
-  if(past('ford'))keep(R.piers,K.piers,ROAD_BOSS.pier.length);if(past('crystal'))keep(R.hearts,K.crystals,ROAD_BOSS.crystal.length);
-  R.pi=pi;R.dim=ROAD_PLACES[pi].id==='lantern'?1:0;
-  if(pi===0&&!O.level)grantLevels(1); // the run opens on the PATH draft
-  else roadGear(O.level||[1,3,5,6,7][pi]||7,O.school);
-  roadEnter(pi); // after the gear: its budget is priced at the level you have
-  flash(ROAD_PLACES[pi].name);
-}
-// a late start arrives dressed: drafts taken at random, nothing shown
-function roadGear(levels,school){
-  for(let i=1;i<levels;i++){
-    startLevelup(true);if(!G.levelupPicks)break;
-    for(const pk of G.levelupPicks){
-      if(pk.offers[0]&&pk.offers[0].kind==='school'){const j=pk.offers.findIndex(o=>o.id===(Array.isArray(school)?school[pk.p.idx]:school));if(j>=0)pk.sel=j;}
-      else pk.sel=(Math.random()*pk.offers.length)|0;
-      takeOffer(pk,true);
-    }
-    finishLevelup();
-    for(const p of G.players){p.maxhp+=8;p.hp=p.maxhp;}
-  }
-  G.texts.length=0;G.flashT=0;G.subFlashT=0;G.particles.length=0;
-}
-function roadEnter(pi){
-  const R=G.road,P=ROAD_PLACES[pi];
-  R.pi=pi;R.place=P.id;R.t=0;R.mouths.length=0;
-  R.ember=P.id==='lantern'?{x:R.places[pi].x0+70,y:roadY(R.places[pi].x0+70),on:-1,q:0,cd:0}:null;
-  G.wave=P.wave;G.waveState='fight';G.wavePat=null;
-  // the place's level budget: 1.3 levels ride on the bodies, 1.9 on using your feet
-  R.mob=lvGems(1)*1.3;R.mobPer=R.mob/(90*roadN());R.mobAcc=0;
-  R.gems=P.id==='crystal'?lvGems(1)*0.6:0;R.pay=lvGems(1)*1.9-R.gems;R.unit=lvGems(1);
-}
-// the last place's light was reached: what is behind stays, everyone breathes, the drafts are dealt on the walk
-function roadPass(){
-  const R=G.road;
-  R.rest=3;G.vacuumT=Math.max(G.vacuumT,2.5);
-  const c=G.cam;
-  for(const p of G.players){
-    if(p.dead){p.dead=false;p.reviveP=0;p.hp=p.maxhp*0.5;p.x=c.x;p.y=c.y;}
-    p.invuln=Math.max(p.invuln,2);p.hp=Math.min(p.maxhp,p.hp+p.maxhp*0.35);
-    addSparkles(p.x,p.y-4,'#fff2c0',14,70);
-  }
-  sfx('wavecomplete');G.shake=2;
-  R.flashes.push({kind:'wave',x:R.places[R.pi].x1,y:roadY(R.places[R.pi].x1),t:0.8,dur:0.8});
-  roadEnter(R.pi+1);flash(ROAD_PLACES[R.pi].name);
-}
-
-// ---- pay ----
-// verb xp flies to the nearest walker: what drowned or fell in a ring must not lie out in the lava
-function roadPay(x,y,v){
-  const R=G.road;v=Math.min(v,R.pay);if(v<=0)return;R.pay-=v;
-  let best=null,bd=1e12;for(const p of G.players)if(!p.dead){const d=dist2(x,y,p.x,p.y);if(d<bd){bd=d;best=p;}}
-  if(!best){G.xp+=v;return;}
-  const k=v>R.unit*0.1?6:1;for(let i=0;i<k;i++)R.fly.push({x,y,sx:x+(k>1?Math.random()*60-30:0),sy:y-24-Math.random()*30,p:best,v:v/k,t:0,d:0.55+i*0.06});
-}
-function roadXp(){ // what the next body is worth: the place's budget spread over the bodies it expects
-  const R=G.road;if(R.mob<=0)return 0;
-  R.mobAcc+=R.mobPer;const v=Math.floor(R.mobAcc);R.mobAcc-=v;R.mob-=v;return v;
-}
-function roadSlay(e,how,idx){
-  const R=G.road,p=G.players[idx]||null;
-  e.dead=true;G.kills++;G.killsWave++;if(p)p.kills++;
-  if(e.sm){if(e.sm.tel){e.sm.tel.t=0;e.sm.tel=null;}if(e.sm.st==='cast')G.smCasting=Math.max(0,G.smCasting-1);}
-  R.stats[how]++;R.combo++;R.comboT=1.2;
-  // a body alone is worth little; the pack you led in climbs with every one that follows it down
-  const pay=R.unit*0.0014*Math.min(R.combo,14)*Math.min(R.combo,14);R.stats.led=(R.stats.led||0)+pay/R.unit;R.best=Math.max(R.best||0,R.combo);
-  roadPay(e.x,e.y,Math.min(pay,R.unit*0.12)+(e.xp||0));
-}
-
-// ---- COOL: rock under the feet ----
-function roadCool(p){
-  const R=G.road,now=G.time,x0=Math.floor((p.x-ROCK_R)/ROCK),x1=Math.floor((p.x+ROCK_R)/ROCK),y0=Math.floor((p.y-ROCK_R)/ROCK),y1=Math.floor((p.y+ROCK_R)/ROCK);
-  // where a road leaves the bank: the mouth the horde runs for
-  const wet=roadMolten(p.x,p.y);if(wet&&!p.wet&&p.dryX!=null){R.mouths.push({x:p.dryX,y:p.dryY,cx:p.x+(p.x-p.dryX)*2,cy:p.y+(p.y-p.dryY)*2});if(R.mouths.length>8)R.mouths.shift();}
-  p.wet=wet;if(!wet){p.dryX=p.x;p.dryY=p.y;}
-  let fresh=0;
-  for(let cy=y0;cy<=y1;cy++)for(let cx=x0;cx<=x1;cx++){
-    const x=cx*ROCK+4,y=cy*ROCK+4;
-    if(dist2(x,y,p.x,p.y)>ROCK_R*ROCK_R||!roadMolten(x,y))continue;
-    fresh+=roadCell(cx,cy,x,y,p.idx,0);
-  }
-  if(fresh){
-    if(Math.random()<0.5&&G.particles.length<800)G.particles.push({x:p.x+Math.random()*16-8,y:p.y+4,vx:Math.random()*8-4,vy:-16-Math.random()*14,t:0.5,col:'#cfc6cf',size:1,drag:1});
-    if(now>(R.hissT||0)){R.hissT=now+0.16;noiseHit(0.09,0.045,3600);}
-  }
-}
-// one cell of rock. Cooled twice (a second walker, or your own second pass) it stays for good
-function roadCell(cx,cy,x,y,by,pair){
-  const R=G.road,now=G.time,k=rkey(cx,cy),c=R.rock.get(k);
-  if(!c){
-    if(R.hot.get(k)>now&&!pair)return 0;
-    R.rock.set(k,{x,y,b:now,lt:now,n:++R.n,by,set:0,end:0});
-    if(pair)roadSet(R.rock.get(k));
-    return 1;
-  }
-  if(!c.set&&(pair||c.by!==by||now-c.lt>0.6))roadSet(c);
-  else if(c.set&&c.end<1e8)c.end=now+9;
-  c.n=++R.n;c.lt=now;return 0;
-}
-function roadSet(c){
-  const R=G.road;c.set=G.time;c.end=R.flood?G.time+9:1e9; // in the boss's flood nothing but the islands lasts for good
-  if(G.time>(R.setT||0)){R.setT=G.time+0.13;beep(98+Math.random()*12,0.13,'triangle',-26,0.16);noiseHit(0.07,0.07,700);}
-}
-function roadPairs(alive){ // two walkers side by side cool everything between them, for good
-  for(let i=0;i<alive.length;i++)for(let j=i+1;j<alive.length;j++){
-    const p=alive[i],q=alive[j],d=Math.hypot(p.x-q.x,p.y-q.y);
-    if(d>70||G.time-(p.stepT||0)>0.25||G.time-(q.stepT||0)>0.25)continue;
-    const n=Math.max(1,Math.ceil(d/6));
-    for(let s=0;s<=n;s++){
-      const x=p.x+(q.x-p.x)*s/n,y=p.y+(q.y-p.y)*s/n;
-      for(let cy=Math.floor((y-9)/ROCK);cy<=Math.floor((y+9)/ROCK);cy++)for(let cx=Math.floor((x-9)/ROCK);cx<=Math.floor((x+9)/ROCK);cx++){
-        const wx=cx*ROCK+4,wy=cy*ROCK+4;if(roadMolten(wx,wy))roadCell(cx,cy,wx,wy,p.idx,1);}
-    }
-  }
-}
-function roadRockTick(dt){
-  const R=G.road,now=G.time;
-  for(const [k,c] of R.rock){
-    if(c.set?now<c.end:now-c.b<ROCK_LIFE)continue;
-    R.rock.delete(k);R.hot.set(k,now+ROCK_HOT);
-    if(Math.random()<0.25&&G.particles.length<800)G.particles.push({x:c.x,y:c.y,vx:0,vy:-14,t:0.35,col:VOLC.slam,size:1});
-  }
-  for(const [k,t] of R.hot)if(t<=now)R.hot.delete(k);
-  for(const q of R.piers){
-    if(q.done&&q.cells)continue;
-    if(!q.cells){
-      q.cells=[];
-      for(let cy=Math.floor((q.y-q.r)/ROCK);cy<=Math.floor((q.y+q.r)/ROCK);cy++)for(let cx=Math.floor((q.x-q.r)/ROCK);cx<=Math.floor((q.x+q.r)/ROCK);cx++){
-        const x=cx*ROCK+4,y=cy*ROCK+4;if(dist2(x,y,q.x,q.y)<q.r*q.r)q.cells.push([cx,cy,x,y]);}
-      if(q.done){roadPierFill(q);continue;}
-    }
-    let s=0;for(const c of q.cells){const r=R.rock.get(rkey(c[0],c[1]));if(r&&r.set)s++;}
-    q.frac=Math.min(1,s/(q.cells.length*0.5));
-    if(q.frac>=1){
-      q.done=1;roadPierFill(q);R.stats.pier++;
-      R.flashes.push({kind:'pier',x:q.x,y:q.y,r:q.r,t:0.7,dur:0.7});
-      G.shake=Math.max(G.shake,5);noiseHit(0.8,0.2,2600);beep(65,0.6,'triangle',-20,0.24);seq([392,523,784],90,0.24,'triangle',0.12);
-      for(let i=0;i<26;i++){const a=Math.random()*TAU,r=q.r*Math.random();G.particles.push({x:q.x+Math.cos(a)*r,y:q.y+Math.sin(a)*r,vx:Math.cos(a)*14,vy:-26-Math.random()*30,t:0.8+Math.random()*0.5,col:'#d8d0d8',size:2,drag:1});}
-      if(!R.flood)roadPay(q.x,q.y,R.unit*1.1/R.piers.length);
-      G.pickups.push({x:q.x,y:q.y+10,type:'heart',t:0});
-    }
-  }
-}
-function roadPierFill(q){
-  const R=G.road;for(const c of q.cells){const k=rkey(c[0],c[1]),o=R.rock.get(k);
-    if(o){o.set=o.set||G.time;o.end=1e9;o.isl=1;}else R.rock.set(k,{x:c[2],y:c[3],b:G.time,lt:G.time,n:++R.n,by:0,set:G.time,end:1e9,isl:1});}
-}
-// a foe on the road, before it takes its step. No pathfinding in this game, so
-// the horde gets the one kind it needs here: at a molten edge it holds the bank
-// until rock forms, then runs along the freshest rock, which is in your
-// footsteps. When the rock sinks under it, it goes under. Returns the step, or
-// null when it is dead.
-const roadStep={vx:0,vy:0,sp:0};
-function roadFoe(e,vx,vy,sp,dt){
-  const R=G.road,o=roadStep;o.vx=vx;o.vy=vy;o.sp=sp;
-  if(e.boss||e.flow||sp<=0&&!R.lava)return o;
-  if(R.ember){ // in the dark most of them go for the light, whoever holds it; inside it they slow
-    if(e.hunt==null)e.hunt=Math.random()<0.8?1:0;
-    const E=R.ember,dx=E.x-e.x,dy=E.y-e.y,d=Math.hypot(dx,dy)||1;
-    if(e.hunt&&E.on>=0){o.vx=dx/d;o.vy=dy/d;}
-    if(d<emberR(E))o.sp=sp*0.8;
-    return o;
-  }
-  if(R.fields.length&&R.place==='crystal')return roadFollow(e,o,dt);
-  if(!R.lava||R.flood||e.flow||e.swim||e.boss)return o;
-  const cx=Math.floor(e.x/ROCK),cy=Math.floor(e.y/ROCK),molten=roadMolten(e.x,e.y),here=molten?R.rock.get(rkey(cx,cy)):null;
-  if(molten&&!here){
-    if(e.rk){roadDrown(e);return null;}
-    if(e.sx!=null){e.x=e.sx;e.y=e.sy;}else{e.dead=true;return null;} // shouldered off the bank, not led: it climbs back
-  }else{e.sx=e.x;e.sy=e.y;}
-  if(here){e.rk=here.by+1;o.sp=sp*0.85;}else e.rk=0; // it burns their feet, so they fall behind: the longer the road, the more of them are still on it when it goes
-  if(sp<=0)return o;
-  if(e.rush&&!here){sp*=1.7;o.sp=sp;}
-  const ax=e.x+vx*11,ay=e.y+vy*11;
-  if(!roadLava(ax,ay))return o;
-  // the way is molten: on rock, the freshest in reach (your footsteps); on the bank, the nearest
-  e.lookT=(e.lookT||0)-dt;
-  if(e.lookT<=0){
-    e.lookT=0.12;let bn=here?here.n:0,b=null;const r=here?3:6;
-    for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){const c=R.rock.get(rkey(x,y));if(!c)continue;const v=here?c.n:1e4-(x-cx)*(x-cx)-(y-cy)*(y-cy);if(v>bn){bn=v;b=c;}}
-    e.lookX=b?b.x:null;e.lookY=b?b.y:null;
-  }
-  if(e.lookX==null){
-    if(here)return o; // the tip of the road: straight on, whatever happens
-    // on the bank: run for the mouth of a road that still stands, else wait there
-    let m=null,bd=280*280;for(const q of R.mouths){const d=dist2(e.x,e.y,q.x,q.y);if(d<bd&&roadRock(q.cx,q.cy)){bd=d;m=q;}}
-    if(m){const dx=(bd<144?m.cx:m.x)-e.x,dy=(bd<144?m.cy:m.y)-e.y,d=Math.hypot(dx,dy)||1;o.vx=dx/d;o.vy=dy/d;o.sp=sp*2;
-      if(roadLava(e.x+o.vx*9,e.y+o.vy*9)){o.vx=0;o.vy=Math.sign(dy);}return o;}
-    o.vx=0;o.vy=Math.abs(vy)>0.25?Math.sign(vy):0;o.sp=sp*0.5;
-    if(roadLava(e.x,e.y+o.vy*11))o.vy=0;
-    return o;
-  }
-  const dx=e.lookX-e.x,dy=e.lookY-e.y,d=Math.hypot(dx,dy)||1;o.vx=dx/d;o.vy=dy/d;if(!here)o.sp=sp*2; // they sprint for the road
-  return o;
-}
-// crystal between it and you: it takes the way you cut
-function roadFollow(e,o,dt){
-  const R=G.road;e.lookT=(e.lookT||0)-dt;
-  if(e.lookT<=0){
-    e.lookT=0.16+Math.random()*0.06;e.lookX=null;
-    let p=null,bd=1e12;for(const q of G.players)if(!q.dead){const d=dist2(e.x,e.y,q.x,q.y);if(d<bd){bd=d;p=q;}}
-    if(p&&!losClear(e.x,e.y,p.x,p.y)){
-      let b=null,bt=0;for(const T of R.trail)for(const q of T)if(q.t>bt&&dist2(q.x,q.y,e.x,e.y)<34*34){bt=q.t;b=q;}
-      if(!b){let md=300*300;for(const m of R.mouths){const d=dist2(m.x,m.y,e.x,e.y);if(d<md){md=d;b=m;}}}
-      if(b){e.lookX=b.x;e.lookY=b.y;}
-    }
-  }
-  if(e.rush&&!inField(e.x))o.sp*=1.7;
-  if(e.lookX!=null){const dx=e.lookX-e.x,dy=e.lookY-e.y,d=Math.hypot(dx,dy)||1;o.vx=dx/d;o.vy=dy/d;o.sp*=1.25;}
-  return o;
-}
-function roadDrown(e){
-  const R=G.road;
-  R.sink.push({spr:e.spr,s:e.scale||1,x:e.x,y:e.y,r:e.r,t:0.75});
-  roadSlay(e,'drown',e.rk-1);
-  for(let i=0;i<6;i++){const a=Math.random()*TAU;G.particles.push({x:e.x,y:e.y,vx:Math.cos(a)*36,vy:-46-Math.random()*40,t:0.35+Math.random()*0.3,col:i&1?VOLC.burst:VOLC.slam,size:2,drag:1.5});}
-  if(G.particles.length<800)for(let i=0;i<4;i++)G.particles.push({x:e.x+Math.random()*10-5,y:e.y,vx:0,vy:-24-Math.random()*20,t:0.8,col:'#cfc6cf',size:2,drag:1});
-  if(G.time>(R.drownT||0)){R.drownT=G.time+0.05;noiseHit(0.24,0.13,2400);beep(220*Math.pow(2,Math.min(R.combo,14)/12),0.12,'triangle',-90,0.12);}
-  if(R.combo>=4&&(R.combo&3)===0){addText(e.x,e.y-14,'x'+R.combo,VOLC.burst);G.shake=Math.max(G.shake,3);}
-}
-
-// ---- CIRCLE: the line round a grave ----
-function roadLineStep(p){
-  const T=G.road.trail[p.idx];if(!T)return;
-  const l=T[T.length-1];
-  if(!l||dist2(l.x,l.y,p.x,p.y)>36)T.push({x:p.x,y:p.y,t:G.time});
-}
-function roadRings(alive){
-  const R=G.road,now=G.time;
-  for(const T of R.trail)while(T.length&&now-T[0].t>LINE_LIFE)T.shift();
-  // the stones round each grave light as the line passes them, whoever walks it
-  for(const g of R.graves){
-    if(g.done)continue;
-    g.cov.fill(0);let n=0,by=-1;
-    for(let i=0;i<4;i++)for(const q of R.trail[i]){
-      const dx=q.x-g.x,dy=q.y-g.y,d=dx*dx+dy*dy;if(d<17*17||d>100*100)continue;
-      const s=Math.floor((Math.atan2(dy,dx)/TAU+1)*RUNES)%RUNES,r=Math.sqrt(d);
-      if(!g.cov[s]){n++;g.cov[s]=r;}else if(r>g.cov[s])g.cov[s]=r;
-      if(now-q.t<0.2)by=i;
-    }
-    if(n>g.covN&&n>1)beep(262*Math.pow(2,[0,2,4,5,7,9,11,12,14,16,17,19][n-1]/12),0.16,'triangle',0,0.13); // a scale you walk
-    g.covN=n;
-    if(n>=RUNES)roadSeal(g,by<0?0:by);
-  }
-  roadLoops();
-}
-function roadSeal(g,by){
-  const R=G.road;g.done=1;R.stats.seal++;
-  for(const e of G.enemies){
-    if(e.dead||e.boss||e.vulnMul===0)continue;
-    if(dist2(e.x,e.y,g.x,g.y)<150*150)e.stunT=Math.max(e.stunT||0,0.9); // those who got out reel for a moment
-    const dx=e.x-g.x,dy=e.y-g.y,s=Math.floor((Math.atan2(dy,dx)/TAU+1)*RUNES)%RUNES;
-    if(Math.hypot(dx,dy)<(g.cov[s]||g.r)+e.r+4)roadBanish(e,by);
-  }
-  R.flashes.push({kind:'seal',x:g.x,y:g.y,cov:g.cov.slice(),t:0.9,dur:0.9});
-  for(const T of R.trail)for(let i=T.length-1;i>=0;i--)if(dist2(T[i].x,T[i].y,g.x,g.y)<105*105)T.splice(i,1);
-  G.shake=Math.max(G.shake,7);sfx('slam');beep(65,0.8,'sine',-10,0.24);seq([523,659,784,1047],70,0.3,'triangle',0.13);
-  addSparkles(g.x,g.y,'#fff2c0',20,90);
-  if(!R.flood&&!R.boss){roadPay(g.x,g.y,R.unit*1.2/R.graves.length);if(R.stats.seal%2===1)G.pickups.push({x:g.x,y:g.y+12,type:'heart',t:0});}
-  else if(R.boss)G.pickups.push({x:g.x,y:g.y+12,type:'heart',t:0}); // shut under his eyes: late, but paid
-}
-function roadBanish(e,by){
-  roadSlay(e,'ring',by);
-  for(let i=0;i<5;i++)G.particles.push({x:e.x+Math.random()*8-4,y:e.y,vx:Math.random()*20-10,vy:-40-Math.random()*50,t:0.5+Math.random()*0.4,col:i&1?'#c9a4ff':'#fff2c0',size:2,drag:1.6});
-}
-// any closed line kills what stands inside, grave or no grave: the lines of all
-// walkers are drawn on a coarse grid, the outside is flooded, and whatever the
-// flood cannot reach is a ring. Loose ends within 26 px are joined for you.
-let roadGrid=null;
-function roadLoops(){
-  const R=G.road,C=8;
-  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,n=0;
-  for(const T of R.trail)for(const q of T){n++;if(q.x<x0)x0=q.x;if(q.x>x1)x1=q.x;if(q.y<y0)y0=q.y;if(q.y>y1)y1=q.y;}
-  if(n<16)return;
-  const gx=Math.floor(x0/C)-1,gy=Math.floor(y0/C)-1,W=Math.floor(x1/C)-gx+2,H=Math.floor(y1/C)-gy+2;
-  if(W*H>14000)return;
-  if(!roadGrid||roadGrid.length<W*H)roadGrid=new Uint8Array(Math.max(4096,W*H));
-  const g=roadGrid;g.fill(0,0,W*H);
-  const seg=(a,b)=>{const m=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/4));for(let i=0;i<=m;i++)g[(Math.floor((a.y+(b.y-a.y)*i/m)/C)-gy)*W+Math.floor((a.x+(b.x-a.x)*i/m)/C)-gx]=1;};
-  const join=(a,skip,self)=>{ // tie an end to the nearest line
-    let best=null,bd=26*26;
-    R.trail.forEach((T,ti)=>{const lim=ti===self?T.length-skip:T.length;for(let i=0;i<lim;i++){const d=dist2(a.x,a.y,T[i].x,T[i].y);if(d<bd){bd=d;best=T[i];}}});
-    if(best)seg(a,best);
-  };
-  R.trail.forEach((T,ti)=>{
-    if(!T.length)return;
-    for(let i=1;i<T.length;i++)if(dist2(T[i].x,T[i].y,T[i-1].x,T[i-1].y)<30*30)seg(T[i-1],T[i]);
-    join(T[T.length-1],16,ti);
-    const tail=T[0];let best=null,bd=26*26;R.trail.forEach((U,ui)=>{if(ui===ti)return;for(const q of U){const d=dist2(tail.x,tail.y,q.x,q.y);if(d<bd){bd=d;best=q;}}});if(best)seg(tail,best);
-  });
-  const st=[];
-  const flood=(k,v)=>{let m=0;st.length=0;st.push(k);g[k]=v;while(st.length){const c=st.pop();m++;const x=c%W;
-    if(x>0&&!g[c-1]){g[c-1]=v;st.push(c-1);}if(x<W-1&&!g[c+1]){g[c+1]=v;st.push(c+1);}
-    if(c>=W&&!g[c-W]){g[c-W]=v;st.push(c-W);}if(c<W*(H-1)&&!g[c+W]){g[c+W]=v;st.push(c+W);}}return m;};
-  flood(0,2);
-  for(let k=0;k<W*H;k++){
-    if(g[k])continue;
-    if(flood(k,3)<20){for(let i=0;i<W*H;i++)if(g[i]===3)g[i]=4;continue;}
-    roadLoop(g,W,H,gx,gy,C);return; // one ring a tick is plenty
-  }
-}
-function roadLoop(g,W,H,gx,gy,C){
-  const R=G.road,cells=[];
-  const inside=(x,y)=>{const cx=Math.floor(x/C)-gx,cy=Math.floor(y/C)-gy;return cx>=0&&cy>=0&&cx<W&&cy<H&&g[cy*W+cx]===3;};
-  for(let k=0;k<W*H;k++)if(g[k]===3)cells.push({x:(k%W+gx)*C,y:(Math.floor(k/W)+gy)*C});
-  const near=(x,y,r)=>inside(x,y)||inside(x-r,y)||inside(x+r,y)||inside(x,y-r)||inside(x,y+r);
-  let by=0,bt=0,kills=0;R.trail.forEach((T,i)=>{const l=T[T.length-1];if(l&&l.t>bt){bt=l.t;by=i;}});
-  for(const e of G.enemies)if(!e.dead&&!e.boss&&e.vulnMul!==0&&near(e.x,e.y,e.r+3)){roadBanish(e,by);kills++;}
-  for(const q of R.graves)if(!q.done&&inside(q.x,q.y)){q.cov.fill(q.r);roadSeal(q,by);}
-  for(const T of R.trail)for(let i=T.length-1;i>=0;i--)if(near(T[i].x,T[i].y,C*1.5))T.splice(i,1);
-  R.flashes.push({kind:'loop',cells,t:0.45,dur:0.45});
-  if(kills){G.shake=Math.max(G.shake,2+Math.min(4,kills*0.5));beep(392,0.18,'triangle',200,0.13);noiseHit(0.18,0.1,1400);}
-}
-
-// ---- CARRY: the ember in the dark (Lantern Field) ----
-// Whoever walks over it holds it. The longer it is carried the wider it shines,
-// and that circle is also what burns when it is spent: at a lamp, at a beacon,
-// or into a friend's hands. The horde hunts the holder, so carrying IS luring.
-const EMBER_R0=48,EMBER_R1=104,EMBER_T=4.5;
-const emberR=E=>EMBER_R0+(EMBER_R1-EMBER_R0)*E.q;
-function roadLit(x,y){ // is this spot in the light? auto-aim in the dark goes by it
-  const R=G.road,E=R.ember;
-  if(E){const r=emberR(E)+12;if(dist2(x,y,E.x,E.y)<r*r)return true;}
-  for(const q of R.lamps)if(q.done){const r=q.big?104:66;if(dist2(x,y,q.x,q.y)<r*r)return true;}
-  for(const p of G.players)if(!p.dead&&dist2(x,y,p.x,p.y)<34*34)return true;
-  return false;
-}
-function roadEmber(dt,alive){
-  const R=G.road,E=R.ember;if(!E)return;
-  if(E.cd>0)E.cd-=dt;
-  const h=G.players[E.on];
-  if(!h||h.dead){
-    E.on=-1;E.q=Math.max(0,E.q-dt*0.2);
-    // it wants a hand: left lying, it drifts to whoever is near
-    E.idle=(E.idle||0)+dt;if(E.idle>2.5){let p=null,bd=170*170;for(const q of alive){const d=dist2(q.x,q.y,E.x,E.y);if(d<bd){bd=d;p=q;}}if(p){const d=Math.sqrt(bd)||1,s=Math.min(d,dt*Math.min(150,30+40*(E.idle-2.5)));E.x+=(p.x-E.x)/d*s;E.y+=(p.y-E.y)/d*s;}}
-    for(const p of alive)if(dist2(p.x,p.y,E.x,E.y)<17*17){E.on=p.idx;E.cd=0.8;seq([330,440,660],60,0.14,'triangle',0.13);addSparkles(p.x,p.y-8,'#ffd9a0',10,60);break;}
-    return;
-  }
-  E.idle=0;E.x=h.x;E.y=h.y;const full=E.q>=1;E.q=Math.min(1,E.q+dt/EMBER_T);
-  if(!full&&E.q>=1){beep(880,0.2,'sine',60,0.1);addSparkles(h.x,h.y-12,'#fff2c0',8,50);}
-  for(const q of R.lamps)if(!q.done&&dist2(h.x,h.y,q.x,q.y)<(q.big?30*30:21*21)){roadLamp(q,E,h);return;}
-  if(E.cd<=0)for(const p of alive)if(p!==h&&dist2(p.x,p.y,h.x,h.y)<17*17){
-    if(E.q>0.35)roadFlare((p.x+h.x)/2,(p.y+h.y)/2,emberR(E),h.idx);
-    E.on=p.idx;E.cd=0.9;E.q=0;beep(520,0.12,'triangle',180,0.12);return;
-  }
-}
-// alone in the dark, the ember takes one killing blow for you, by doing what it does: it bursts.
-function roadSpared(p){
-  const R=G.road,E=R.ember;if(!E||R.spared||G.players.length>1)return false;
-  R.spared=1;p.hp=p.maxhp*0.5;p.invuln=Math.max(p.invuln,2);
-  E.x=p.x;E.y=p.y;E.on=p.idx;E.q=0;E.cd=0.5;roadFlare(p.x,p.y,EMBER_R1*1.4,p.idx);G.shake=9;sfx('boom');seq([220,330,440,660],70,0.3,'triangle',0.15);
-  return true;
-}
-function roadLamp(q,E,h){
-  const R=G.road;q.done=1;q.t=G.time;R.stats.lamp++;
-  roadFlare(q.x,q.y,emberR(E)*(q.big?1.5:1.1),h.idx);
-  E.q=0;E.cd=0.4;
-  const n=R.lamps.filter(l=>l.done).length;
-  if(q.big){G.shake=Math.max(G.shake,6);sfx('slam');seq([392,523,659,784],80,0.32,'triangle',0.14);
-    roadPay(q.x,q.y,R.unit*0.75/3);G.pickups.push({x:q.x,y:q.y+16,type:'heart',t:0});}
-  else{beep(330*Math.pow(2,[0,2,4,7,9,12][n%6]/12),0.24,'triangle',0,0.13);roadPay(q.x,q.y,R.unit*0.45/12);}
-}
-function roadFlare(x,y,r,by){
-  const R=G.road;let k=0;
-  for(const e of G.enemies)if(!e.dead&&!e.boss&&e.vulnMul!==0&&Math.hypot(e.x-x,e.y-y)<r+e.r){k++;
-    roadSlay(e,'flare',by);
-    for(let i=0;i<4;i++)G.particles.push({x:e.x,y:e.y,vx:(e.x-x)*0.5+Math.random()*30-15,vy:(e.y-y)*0.5-20-Math.random()*30,t:0.4+Math.random()*0.3,col:i&1?'#fff2c0':'#ffb060',size:2,drag:1.8});}
-  R.flashes.push({kind:'flare',x,y,r,t:0.5,dur:0.5});
-  noiseHit(0.35,0.16,1500);G.shake=Math.max(G.shake,2+Math.min(5,k*0.5));
-  if(k>=4)addText(x,y-26,'x'+k,'#ffd9a0');
-}
-
-// ---- CUT: walls of crystal (Crystal Pass) ----
-// The walls are plain rock to everything that collides, with a few thin ways
-// already open. Pushing into a shard aims your spells at it (two or three hits)
-// and wears it down by itself too, faster the longer you keep going. A shot is
-// spent on the shard it meets; a broken shard drops xp. The horde has only the way you cut; the
-// ghosts need none. Reaching a heart, or two ways meeting, rings the crystal.
-const inField=x=>{for(const f of G.road.fields)if(x>f.a-14&&x<f.b+14)return f;return null;};
-function roadCrystal(tx,ty){ // is this tile a wall of the pass?
-  const R=G.road,x=tx*TILE+8,y=ty*TILE+8;
-  for(let i=0;i<R.fields.length;i++){const f=R.fields[i];
-    if(x<f.a+roadWob(y,i)||x>f.b+roadWob(y+60,i+3))continue;
-    for(const q of R.hearts)if(dist2(x,y,q.x,q.y)<20*20)return false;
-    return !(Math.abs(vnoise(tx*0.11,ty*0.11,17)-0.5)<0.03||Math.abs(vnoise(tx*0.07,ty*0.07,24)-0.5)<0.025); // thin ways, about a tile wide
-  }
-  return false;
-}
-function roadBreak(tx,ty,by){
-  const R=G.road,k=tx+','+ty;if(tileAt(tx,ty)!==T_ROCK)return false;
-  R.cut.set(k,{by,t:G.time});tileCache.delete(k);R.wear.delete(k);
-  const x=tx*TILE+8,y=ty*TILE+8;
-  if(R.place==='crystal'){R.gemAcc+=R.unit*0.006;const v=Math.floor(Math.min(R.gemAcc,R.gems));if(v>=1){R.gemAcc-=v;R.gems-=v;G.gems.push({x:x+Math.random()*8-4,y:y+Math.random()*8-4,v,t:0});}}
-  for(let i=0;i<5&&G.particles.length<850;i++)G.particles.push({x:x+Math.random()*12-6,y:y+Math.random()*12-6,vx:Math.random()*90-45,vy:-20-Math.random()*60,t:0.35+Math.random()*0.3,col:i&1?'#a06ee8':'#f0e4ff',size:2,drag:2});
-  return true;
-}
-const shardHp=()=>28*(1+0.15*(G.level-1)); // two to three basic shots at any level
-function roadChip(tx,ty,dmg,owner){
-  const R=G.road,k=tx+','+ty;if(R.place!=='crystal'||tileAt(tx,ty)!==T_ROCK)return;
-  const w=(R.wear.get(k)||0)+Math.max(0.34,dmg/shardHp()); // never more than three
-  addParticles(tx*TILE+8,ty*TILE+8,'#a06ee8',2,50);
-  if(w>=1){const i=owner&&owner.idx!=null?owner.idx:0;roadBreak(tx,ty,i);if(G.time>(R.chT||0)){R.chT=G.time+0.05;noiseHit(0.07,0.07,5200);}}else R.wear.set(k,w);
-}
-function roadPush(p,dt){
-  const R=G.road,fx=p.faceX||0,fy=p.faceY||0,c=R.push[p.idx];
-  if(c.ct>0&&(c.ct-=dt)<=0){c.n=0;c.solo=0;}
-  let hit=null;const L=[];
-  if(p.moving)for(const [ux,uy] of [[Math.abs(fx)>0.35?Math.sign(fx):0,0],[0,Math.abs(fy)>0.35?Math.sign(fy):0]]){
-    if(!ux&&!uy)continue;
-    for(const s of [0,-3.4,3.4]){const tx=Math.floor((p.x+ux*(p.r+2)+(uy?s:0))/TILE),ty=Math.floor((p.y+uy*(p.r+2)+(ux?s:0))/TILE);
-      if(tileAt(tx,ty)===T_ROCK){L.push([tx,ty]);if(!hit)hit=[tx,ty];}}
-  }
-  if(!hit){c.at=null;p.wallT=null;return;}
-  const hk=hit[0]+','+hit[1];
-  p.wallT={x:hit[0]*TILE+8,y:hit[1]*TILE+8,r:8,wall:hit,hp:1e9,maxhp:1e9,dead:false,vulnMul:1,orbCd:{},slow:1,sp:0,dmg:0,type:'shard'};
-  if(!c.n&&inField(p.x)&&!R.mouths.some(m=>dist2(m.x,m.y,p.x,p.y)<30*30)){R.mouths.push({x:p.x,y:p.y});if(R.mouths.length>10)R.mouths.shift();}
-  c.need=Math.max(0.12,0.30-0.03*c.n);c.at=hit;c.t=c.need*Math.min(1,(R.wear.get(hk)||0)+dt/c.need);R.wear.set(hk,c.t/c.need);
-  if(Math.random()<dt*20)addSparkles(hit[0]*TILE+8,hit[1]*TILE+8,'#f0e4ff',1,30);
-  if(c.t<c.need*0.999)return;
-  c.t=0;c.n++;c.ct=0.8;let meet=null;
-  for(const [tx,ty] of L){roadBreak(tx,ty,p.idx);
-    for(const d of [[1,0],[-1,0],[0,1],[0,-1]]){const o=R.cut.get((tx+d[0])+','+(ty+d[1]));if(o&&o.by!==p.idx&&o.by>=0&&G.time-o.t<9)meet=[tx,ty];}}
-  R.stats.cut++;c.solo++;
-  noiseHit(0.08,0.10,5200);beep(620*Math.pow(2,Math.min(c.n,12)/12),0.07,'triangle',140,0.10);
-  // two ways that came from apart run into each other
-  if(meet){if(c.solo>=4){roadRing(meet[0]*TILE+8,meet[1]*TILE+8,78,p.idx);R.stats.meet++;}c.solo=0;}
-}
-// the crystal rings: everything within reach falls to pieces, the horde with it
-function roadRing(x,y,r,by){
-  const R=G.road;let k=0;
-  for(let ty=Math.floor((y-r)/TILE);ty<=Math.floor((y+r)/TILE);ty++)for(let tx=Math.floor((x-r)/TILE);tx<=Math.floor((x+r)/TILE);tx++)
-    if(dist2(tx*TILE+8,ty*TILE+8,x,y)<r*r)roadBreak(tx,ty,-1);
-  const shard=e=>{roadSlay(e,'shard',by);addParticles(e.x,e.y,'#a06ee8',6,80);if(G.time>(R.shT||0)){R.shT=G.time+0.04;beep(1047*Math.pow(2,Math.min(R.combo,16)/12),0.08,'sine',0,0.07);}};
-  for(const e of G.enemies){if(e.dead||e.boss||e.vulnMul===0)continue;const d=Math.hypot(e.x-x,e.y-y);
-    if(d<r+22+e.r){k++;shard(e);}
-    else if(d<280&&!e.wraith&&inField(e.x))after((d-r)/420,()=>{if(!e.dead)shard(e);});} // and the ringing runs back down the way you cut
-  R.flashes.push({kind:'ringing',x,y,r:r+22,t:0.6,dur:0.6});
-  G.shake=Math.max(G.shake,6);noiseHit(0.5,0.18,4200);seq([1047,1319,1568,2093],55,0.3,'sine',0.10);
-  if(k>=4)addText(x,y-26,'x'+k,'#e0c8ff');
-}
-function roadHearts(alive){
-  const R=G.road;
-  for(const q of R.hearts){
-    if(q.done)continue;
-    for(const p of alive)if(dist2(p.x,p.y,q.x,q.y)<22*22){
-      q.done=1;q.by=p.idx;R.stats.heart++;roadRing(q.x,q.y,92,p.idx);
-      roadPay(q.x,q.y,R.unit*1.1/R.hearts.length);G.pickups.push({x:q.x,y:q.y+12,type:'heart',t:0});break;}
-  }
-}
-function roadGhosts(dt,alive){
-  const R=G.road,n=roadN();R.ghostT=(R.ghostT||2)-dt*n;
-  if(R.ghostT>0)return;R.ghostT=1.5;
-  if(G.enemies.filter(e=>e.wraith).length>=7*n)return;
-  const c=G.cam,a=Math.random()*TAU,e=spawnEnemy('swarm',c.x+Math.cos(a)*(c.w/2+16),c.y+Math.sin(a)*(c.h/2+16));
-  e.spr=roadGhostSprite;e.wraith=1;e.flow=1;e.sp=40;e.r=5;e.xp=roadXp();
-}
-
-// ---- the horde ----
-// from behind and the flanks: ahead is where the light is, and it stays open
-function roadSpawnPt(){
-  const R=G.road,c=G.cam;
-  if(R.place==='crystal'&&inField(c.x))for(const T of R.trail)for(const q of T)if((Math.abs(q.x-c.x)>c.w/2+10||Math.abs(q.y-c.y)>c.h/2+10)&&!solidAt(q.x,q.y))return {x:q.x,y:q.y}; // deep in the walls: up the way you cut
-  const h=Math.atan2(R.goal.y-c.y,R.goal.x-c.x);
-  for(let i=0;i<10;i++){
-    const r=Math.random(),s=Math.random()<0.5?-1:1;
-    const a=h+(r<0.5?Math.PI+s*Math.random()*0.8:r<0.9?s*(0.95+Math.random()*1.3):s*Math.random()*0.9);
-    const kx=(c.w/2+26)/Math.max(0.001,Math.abs(Math.cos(a))),ky=(c.h/2+26)/Math.max(0.001,Math.abs(Math.sin(a))),k=Math.min(kx,ky);
-    const x=c.x+Math.cos(a)*k,y=c.y+Math.sin(a)*k;
-    if(!solidAt(x,y)&&!roadMolten(x,y))return {x,y};
-  }
-  return null;
-}
-// the bank you are leaving, from beyond the top or the bottom of the screen
-function roadBankPt(q){const c=G.cam;return {x:q.a-80,y:c.y+(Math.random()<0.5?-1:1)*(c.h*0.5+14)};}
-function roadPick(mix){let s=0;for(const k in mix)s+=mix[k];let r=Math.random()*s;for(const k in mix){r-=mix[k];if(r<=0)return k;}return 'chaser';}
-function roadSpawn(dt,alive,cx){
-  const R=G.road,P=ROAD_PLACES[R.pi],q=R.places[R.pi],n=roadN();
-  if(!P.alive)return;
-  const live=G.enemies.length,prog=clamp((cx-q.x0)/(q.x1-q.x0),0,1),ramp=0.85+0.85*prog+Math.min(0.4,R.t/200),arrive=clamp((cx-q.x0+140)/200,0.35,1);
-  // one player alone gets a quiet start in the dark, until a lamp has shown what the ember is for
-  const hush=R.dark&&G.players.length===1&&!R.stats.lamp&&R.t<45?0.45:1;
-  R.spawnT-=dt*P.rate*n*ramp*arrive*hush;
-  while(R.spawnT<=0){
-    R.spawnT+=1;
-    if(live>=P.alive*n*ramp*arrive*hush)break;
-    const pt=roadSpawnPt();if(!pt)break;
-    const e=spawnEnemy(roadPick(P.mix),pt.x,pt.y);e.xp=roadXp();
-  }
-  // a pack at your back every few seconds. At a channel it is a big, hard one: the lava kills it, your spells only scratch it
-  const surge=(R.place==='crystal'?R.fields:R.channels).find(q=>!q.surge&&cx>q.a-110&&cx<q.b);
-  if(surge){surge.surge=1;R.packT=0;}
-  if(P.pack&&hush===1&&prog>=(P.packFrom||0)){R.packT=(R.packT==null?2:R.packT)-dt;if(R.packT<=0&&live<P.alive*n*1.5){R.packT=6.5-1.5*prog;const pt=surge?roadBankPt(surge):roadSpawnPt();
-    if(pt)for(let i=0;i<Math.round(P.pack*n*(surge?1.7+prog:0.8+0.5*prog));i++){const x=pt.x+Math.random()*60-30,y=pt.y+Math.random()*60-30;if(roadMolten(x,y)||solidAt(x,y))continue;const e=spawnEnemy(surge||Math.random()<0.75?'chaser':'swarm',x,y);e.xp=roadXp();if(surge){e.rush=1;e.hp=e.maxhp=e.maxhp*4;e.scale=(e.scale||1)*1.2;}}}}
-  // left behind for good: it comes back round the flank instead of trailing the camera forever
-  for(const e of G.enemies){
-    if(e.dead||e.boss||e.swim)continue;
-    if(Math.abs(e.x-G.cam.x)>G.cam.w*0.9+110||Math.abs(e.y-G.cam.y)>G.cam.h*0.9+130){const pt=roadSpawnPt();if(pt){e.x=pt.x;e.y=pt.y;e.sx=null;e.rk=0;}}
-  }
-  // graves pour out the dead for as long as they stand open
-  if(P.id==='barrow')for(const g of R.graves){
-    if(g.done)continue;
-    let near=false;for(const p of alive)if(dist2(p.x,p.y,g.x,g.y)<150*150){near=true;break;}
-    if(!near)continue;
-    const soft=G.players.length===1&&R.graves.indexOf(g)<2?0.55:1; // alone, the first two are gentler
-    if(!g.awake){g.awake=1;g.emitT=0;sfx('crack');for(let i=0;i<Math.round((g.big?17:9)*n*soft);i++)roadRise(g);if(g.big){const e=spawnEnemy('smasher',g.x,g.y);e.xp=roadXp();e.slowT=2;e.slow=0.3;}}
-    g.emitT+=dt*n*soft;if(g.emitT>0.55){g.emitT=0;if(G.enemies.length<46*n)roadRise(g);}
-  }
-  // the lava has its own: pups that swim, so a road of rock is never a safe place to stand
-  if(P.id==='ford'&&alive.some(p=>roadMolten(p.x,p.y))){
-    R.swimT=(R.swimT||1.2)-dt*n;
-    if(R.swimT<=0){R.swimT=1.5;const p=alive[(Math.random()*alive.length)|0],a=Math.random()*TAU;
-      const x=p.x+Math.cos(a)*105,y=p.y+Math.sin(a)*90;
-      if(roadLava(x,y)&&G.enemies.filter(e=>e.swim).length<5*n){const e=spawnSlagPup(x,y);e.swim=1;e.xp=0;e.sp=44;e.dmg=6*dmgScale();e.life=12;addParticles(x,y,VOLC.slam,8,70);}}
-  }
-}
-function roadRise(g){
-  const a=Math.random()*TAU,e=spawnEnemy(Math.random()<0.65?'chaser':'swarm',g.x+Math.cos(a)*(6+Math.random()*12),g.y+Math.sin(a)*(4+Math.random()*10));
-  e.xp=roadXp();e.slowT=1.6+Math.random()*1.4;e.slow=0.22; // it claws itself out first: that is the time to get round it
-  addParticles(e.x,e.y,'#5a4a68',5,50);return e;
-}
-
-// ---- tick ----
-function roadCentre(alive){let x=0,y=0;for(const p of alive){x+=p.x;y+=p.y;}const n=Math.max(1,alive.length);return {x:x/n,y:y/n};}
-function roadFeet(p,moved){ // every player, every frame, after the step
-  const R=G.road;
-  if(moved>0.15){p.stepT=G.time;if(R.lava)roadCool(p);}
-  if(R.lines||R.place==='crystal')roadLineStep(p);
-  if(R.place==='crystal')roadPush(p,1/60);else if(R.boss&&R.stand.size)roadLean(p,1/60);
-  R.stats.walk+=moved;
-}
-function tickRoad(dt){
-  const R=G.road,alive=G.players.filter(p=>!p.dead);if(!R||!alive.length)return;
-  G.waveT+=dt;R.t+=dt;if(G.enemies.length>=8)G.fightT+=dt;
-  if(R.comboT>0&&(R.comboT-=dt)<=0)R.combo=0;
-  const c=roadCentre(alive),q=R.places[R.pi];
-  const vol=G.cam.x>=R.biomeX?'volcano':'surface';if(G.biome!==vol){G.biome=vol;hordeSkin(vol);}
-  for(const f of R.posts)if(!f.lit&&alive.some(p=>dist2(p.x,p.y,f.x,f.y)<70*70)){f.lit=G.time;beep(660,0.1,'sine',120,0.05);addSparkles(f.x,f.y-10,'#fff2c0',6,40);}
-  // in his arena the open graves lie still until the forge opens: then they feed him, and can be shut
-  R.lines=R.place==='barrow'||(R.boss&&G.boss&&G.boss.phase>1&&R.graves.some(g=>!g.done))?1:0;
-  R.lava=R.place==='ford'||R.flood?1:0;
-  if(R.lava||R.rock.size){roadPairs(alive);roadRockTick(dt);}
-  R.ringT-=dt;if(R.ringT<=0){R.ringT=0.1;if(R.lines)roadRings(alive);else for(const T of R.trail)if(R.place==='crystal'){while(T.length&&G.time-T[0].t>16)T.shift();}else T.length=0;}
-  R.dark=R.place==='lantern'?1:0;R.dim+=clamp((R.dark?1:0)-R.dim,-dt*0.9,dt*0.9);
-  if(R.dark)roadEmber(dt,alive);
-  if(R.place==='crystal'&&G.waveState==='fight'){roadHearts(alive);roadGhosts(dt,alive);}
-  for(const f of R.fly){f.t+=dt;if(f.t>=f.d){f.dead=1;G.xp+=f.v;sfx('gem');if(f.v>1)addSparkles(f.p.x,f.p.y,'#bff0ff',2,40);}}
-  if(R.fly.length)R.fly=R.fly.filter(f=>!f.dead);
-  for(const L of [R.sink,R.flashes])for(let i=L.length-1;i>=0;i--)if((L[i].t-=dt)<=0)L.splice(i,1);
-  if(G.waveState==='fight'){
-    roadSpawn(dt,alive,c.x);
-    if(R.place==='slagmaw'){if(c.x>=R.arenaX-70)roadBossOpen();}
-    else if(c.x>=q.x1-20)roadPass();
-  }else roadBossTick(dt,alive);
-  roadAim(dt,c);
-}
-// the light the party walks to, and the plain data bots read
-function roadAim(dt,c){
-  const R=G.road,q=R.places[R.pi];
-  R.hint=ROAD_PLACES[R.pi].hint;
-  const list=R.place==='barrow'?R.graves:R.place==='ford'?R.piers:R.place==='lantern'?R.lamps:R.place==='crystal'?R.hearts:[];
-  R.targets=list.map(t=>({x:t.x,y:t.y,r:t.r,big:t.big||0,done:!!t.done,frac:t.covN!=null?t.covN/RUNES:(t.frac||0)}));
-  let g=null,bd=1e12;
-  for(const t of list)if(!t.done&&t.x>c.x-70&&(t.big||R.place!=='lantern')){const d=(t.x-c.x)*(t.x-c.x)+(t.y-c.y)*(t.y-c.y);if(d<bd){bd=d;g=t;}}
-  if(G.waveState!=='fight'){R.goal={x:G.arena?G.arena.x:c.x,y:G.arena?G.arena.y:c.y};return;}
-  if(!g)g=R.place==='slagmaw'?{x:R.arenaX,y:roadY(R.arenaX)}:{x:q.x1,y:roadY(q.x1)};
-  R.goal={x:g.x,y:g.y};
-  // motes run ahead of you toward it
-  R.moteT=(R.moteT||0)-dt;
-  const d=Math.hypot(g.x-c.x,g.y-c.y);
-  if(R.moteT<=0&&d>60&&G.particles.length<700){R.moteT=0.14;const ux=(g.x-c.x)/d,uy=(g.y-c.y)/d,o=20+Math.random()*70;
-    G.particles.push({x:c.x+ux*o+Math.random()*24-12,y:c.y+uy*o+Math.random()*24-12,vx:ux*70,vy:uy*70,t:0.7,col:'#fff2c0',size:1,spark:true});}
-}
-
-// ---- SLAGMAW with what you did still standing ----
-// spots are fractions of the arena (x of w, y of h) from its middle
-const ROAD_BOSS={grave:[[-0.40,-0.29],[0.40,-0.29],[-0.40,0.30],[0.40,0.30],[0,-0.34]],pier:[[-0.33,0.02],[0.33,0.02],[-0.17,0.34],[0.17,0.34]],
-  braz:[[-0.22,-0.34],[0.22,-0.34],[0,0.38]],crystal:[[-0.20,-0.12],[0.20,-0.12],[-0.24,0.18],[0.24,0.18]]};
-function roadBossOpen(){
-  const R=G.road,n=Math.max(1,G.players.length),aspect=G.cam.w/G.cam.h||1.7,w=clamp(700+40*n,640,900),h=w/aspect;
-  const A=G.arena={x:R.arenaX,y:roadY(R.arenaX),w,h,pillars:[]};
-  const at=s=>({x:A.x+s[0]*w,y:A.y+s[1]*h});
-  const S=ROAD_BOSS,part=(L,n)=>Math.min(n,Math.round(L.filter(q=>q.done).length/L.length*n+0.01)); // his floor holds fewer than the road did: the same share stands
-  const kg=part(R.graves,S.grave.length),kp=part(R.piers,S.pier.length);
-  const kb=part(R.lamps.filter(q=>q.big),S.braz.length),kc=part(R.hearts,S.crystal.length);
-  R.kept={beacons:kb,graves:kg,open:S.grave.length-kg,piers:kp,crystals:kc};
-  R.braz=S.braz.map((s,i)=>Object.assign(at(s),{done:i<kb?1:0}));R.spires=[];R.tells=[];
-  for(let i=0;i<S.crystal.length;i++){const q=at(S.crystal[i]),tx=Math.floor(q.x/TILE),ty=Math.floor(q.y/TILE);for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++)R.stand.set((tx+dx)+','+(ty+dy),i<kc?i+1:-i-1);if(i>=kc)R.spires.push({id:-i-1,x:(tx+1)*TILE,y:(ty+1)*TILE,done:0});}
-  tileCache.clear();
-  R.boss={t:0};
-  // the open graves first take the far corners; a sealed one stands there shut
-  R.graves=S.grave.map((s,i)=>Object.assign(at(s),{r:GRAVE_R,done:i<kg?1:0,awake:0,emitT:0,cov:new Array(RUNES).fill(0),covN:0}));
-  R.rock.clear();R.hot.clear();
-  R.piers=S.pier.map((s,i)=>Object.assign(at(s),{r:38,done:i<kp?1:0,frac:0,cells:null}));
-  for(const e of G.enemies)if(!e.dead){e.dead=true;addParticles(e.x,e.y,'#d84343',6,60);}
-  for(const T of R.trail)T.length=0;
-  G.ebullets.length=0;G.waveState='boss';G.waveT=0;
-  const b=spawnClassicBoss(1);
-  b.hp=b.maxhp=roadBossHp(n);
-}
-const roadBossHp=n=>Math.round(13500*(1+1.5*(n-1))*(1+0.13*(G.level-8)));
-function roadBossTick(dt,alive){
-  const R=G.road,B=R.boss;
-  if(G.waveState==='clear'){
-    // the act is over: no draft, no menu, a breath in the light, then the win
-    if(!B.end){B.end=1;B.endT=0;G.freeLevels=0;G.timers.length=0;G.lava=null;R.flood=0;for(const g of R.graves)g.done=1;sfx('victory');flash('THE ROAD GOES ON');}
-    B.endT+=dt;if(B.endT>5){G.state='victory';G.overSince=G.time;recordRun('victory');}
-    return;
-  }
-  holdArena(dt);B.t+=dt;roadThreats(dt,alive);
-  if(R.flood&&B.tiles&&B.fi<B.tiles.length){
-    B.fa=(B.fa||0)+dt*B.tiles.length/6;
-    while(B.fi<B.fa&&B.fi<B.tiles.length){G.lava.add(B.tiles[B.fi++]);}
-  }
-}
-// phase 3: the whole floor goes, from the rim inward. Rock still forms under
-// your feet, so walking is always an answer; the stretches you set are where
-// you may stop
-function roadFlood(){
-  const R=G.road,A=G.arena,B=R.boss;if(!A)return;
-  G.lava=new Set();R.flood=G.time;B.fi=0;B.fa=0;
-  const L=[];
-  for(let ty=Math.floor((A.y-A.h/2)/TILE)-1;ty<=Math.floor((A.y+A.h/2)/TILE)+1;ty++)for(let tx=Math.floor((A.x-A.w/2)/TILE)-1;tx<=Math.floor((A.x+A.w/2)/TILE)+1;tx++){
-    const d=Math.max(Math.abs(tx*TILE+8-A.x)/A.w,Math.abs(ty*TILE+8-A.y)/A.h)*2+vnoise(tx*0.35,ty*0.35,71)*0.45;L.push([d,tx+','+ty]);}
-  L.sort((a,b)=>b[0]-a[0]);B.tiles=L.map(o=>o[1]);
-  sfx('meltdown');
-}
-// only an open grave feeds him: what classic sends from every edge, shared out over five graves
-function roadOffer(alive,shard){
-  const R=G.road,open=R.graves.filter(g=>!g.done);
-  const per=(shard?4+2*alive:8+3*alive)/R.graves.length;
-  const k=Math.round(per*open.length*(G.players.length===1?0.7:1)+(shard?2:0));if(k<=0)return;
-  const L=spawnSlagOfferings(k,shard);
-  L.forEach((e,i)=>{if(!open.length)return;const g=open[i%open.length],a=Math.random()*TAU;e.x=g.x+Math.cos(a)*14;e.y=g.y+Math.sin(a)*10;e.life=60;addParticles(e.x,e.y,'#c9a4ff',4,60);});
-  sfx('telegraph');
-}
-
-// ---- what you skipped, waiting in his arena ----
-// One rule: a thing you did stands here and helps, a thing you skipped stands in
-// the same spot and hurts. Four threats, one per place, each with its own source
-// on the floor and its own tell; ending the source ends that threat and no other.
-//   cold brazier   shades: eyes open in the dark, a lane lights up, one charges down it and leaves it burning
-//   open grave     while he raises the hammer the dead climb out and press you (and in phase 2 they feed him)
-//   unset pier     a geyser once the forge opens, twice as fast in the flood: gobs at you and ahead of you
-//   ember spire    where a crystal should be: it glows, takes aim, fires three (at a party five, then four between them)
-// They keep pace with the party: one target each, more often with more players.
-// R.tells = the lanes, as plain data for bots.
-const segDist=(px,py,x1,y1,x2,y2)=>{const dx=x2-x1,dy=y2-y1,k=clamp(((px-x1)*dx+(py-y1)*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(px-x1-dx*k,py-y1-dy*k);};
-function roadThreats(dt,alive){
-  const R=G.road,b=G.boss,a=b&&b.ai,N=Math.max(1,G.players.length);if(!b||b.dead||a.mode==='intro'&&R.boss.t<3)return;
-  // each source picks about half the party, nearest first, and nobody is picked twice within GAP s,
-  // whatever stands unfinished: however many threats there are, you answer them one at a time
-  const pace=dt*(0.85+0.15*N),M=N>1?Math.ceil((N+1)/2):1,GAP=2.2,busy=R.boss.busy||(R.boss.busy=[]),aim=(q,m)=>alive.filter(p=>!(busy[p.idx]>G.time)).map(p=>[dist2(p.x,p.y,q.x,q.y)*(0.6+Math.random()*0.8),p]).sort((a,b)=>a[0]-b[0]).slice(0,m||M).map(o=>{busy[o[1].idx]=G.time+GAP;return o[1];});
-  // the pale disc is a promise: nothing new is started while it stands
-  // and while the hammer is up the floor belongs to the hammer and the dead
-  const calm=a.cast==='ring'&&a.ringDir>0||a.ringSafeT>0||a.cast==='slam';
-  for(const q of R.braz){
-    if(q.done){for(const L of q.L||[])L.t=L.burn=0;q.L=null;continue;}
-    if(!q.L){q.t=(q.t==null?3+Math.random()*4:q.t)-pace;if(q.t>0||calm)continue;
-      const T=aim(q);if(!T.length)continue;q.t=N>1?3.8:4.6;q.L=[];
-      // one lane at where you stand, one across where you are heading: stopping or turning beats both
-      for(const p of T)for(const lead of [0,1]){
-        const X=p.x+(lead&&p.moving?(p.faceX||0)*62:0),Y=p.y+(lead&&p.moving?(p.faceY||0)*62:0);if(lead&&!p.moving)continue;
-        const d=Math.hypot(X-q.x,Y-q.y)||1,l=Math.min(460,d+80);
-        const L={x1:q.x,y1:q.y,x2:q.x+(X-q.x)/d*l,y2:q.y+(Y-q.y)/d*l,w:13,t:1.05+lead*0.3,dur:1.05+lead*0.3};q.L.push(L);R.tells.push(L);}
-      sfx('telegraph');}
-    for(const L of q.L){
-    if(L.burn>0){L.burn-=dt;L.tick-=dt;if(L.tick<=0){L.tick=0.35;for(const p of alive)if(segDist(p.x,p.y,L.x1,L.y1,L.x2,L.y2)<6+p.r-1)bossHit(p,N>1?0.05:0.03);}continue;}
-    if(L.t<=0)continue;L.t-=dt;
-    if(L.t<=0){
-      for(const p of alive)if(segDist(p.x,p.y,L.x1,L.y1,L.x2,L.y2)<L.w+p.r-1)bossHit(p,0.13);
-      L.burn=1.8;L.tick=0.35;L.w=6; // its wake smoulders, thinner than the charge: a wall for a breath
-      R.flashes.push({kind:'shade',x:L.x1,y:L.y1,x2:L.x2,y2:L.y2,t:0.35,dur:0.35});noiseHit(0.22,0.14,900);beep(150,0.25,'sawtooth',-90,0.10);
-    }}
-    if(q.L.every(L=>L.t<=0&&!(L.burn>0)))q.L=null;
-  }
-  R.tells=R.tells.filter(L=>L.t>0||L.burn>0);
-  const slam=a.cast==='slam';
-  if(slam&&!R.boss.slam&&G.enemies.filter(e=>e.risen&&!e.dead).length<5+6*N){
-    let k=0;for(const g of R.graves)if(!g.done){if(N===1&&Math.random()<0.5)continue;for(let i=0;i<Math.floor(1+(N-1)*0.67);i++){const e=roadRise(g);e.risen=1;e.xp=0;e.sp=58+4*(N-1);e.slowT=0.5;e.hp=e.maxhp=e.maxhp*(1+0.125*N*(N-1));k++;}}
-    if(k)sfx('crack');
-  }
-  R.boss.slam=slam;
-  if(b.phase>1&&(!R.flood||G.time-R.flood>2))for(const q of R.piers){
-    if(q.done)continue;
-    q.gt=(q.gt==null?1+Math.random()*4:q.gt)-pace;if(q.gt>0||calm)continue;const T=aim(q);if(!T.length)continue;q.gt=R.flood?3.6:7;
-    // two gobs: at you, then ahead of you
-    for(const p of T)for(const lead of [0,1]){
-      const x=p.x+(lead?(p.faceX||0)*54:0)+Math.random()*12-6,y=p.y+(lead?(p.faceY||0)*54:0)+Math.random()*12-6,dur=1.1+lead*0.35;
-      pushMet(b,x,y,30,dur,0.14);R.flashes.push({kind:'glob',x:q.x,y:q.y,x2:x,y2:y,t:dur,dur});}
-    for(let i=0;i<14&&G.particles.length<800;i++)G.particles.push({x:q.x+Math.random()*24-12,y:q.y,vx:Math.random()*40-20,vy:-70-Math.random()*60,t:0.5+Math.random()*0.3,col:i&1?VOLC.burst:VOLC.slam,size:2,drag:1.2});
-    noiseHit(0.3,0.12,1200);
-  }
-  for(const q of R.spires){
-    if(q.done)continue;
-    if(!(q.aim>0)){q.t=(q.t==null?1+Math.random()*3:q.t)-pace;if(q.t>0||calm)continue;q.p=aim(q,1)[0];if(!q.p)continue;q.aim=1.1;q.t=N>1?3.6:5;continue;}
-    q.aim-=dt;const p=q.p;if(!q.again&&q.aim>0.45&&p&&!p.dead)q.a=Math.atan2(p.y-q.y,p.x-q.x); // it follows you, then holds its line
-    if(q.aim<=0){const hp=alive.reduce((s,p)=>s+p.maxhp,0)/alive.length;
-      // against a party a second fan follows through the gaps of the first
-      const w=N>1?2:1,L=[];for(let i=-w;i<=w;i++)L.push(i);if(q.again){L.pop();L.forEach((v,i)=>L[i]=v+0.5);q.again=0;}else if(N>1){q.again=1;q.aim=0.4;}
-      for(const i of L)G.ebullets.push({x:q.x+Math.cos(q.a+i*0.2)*17,y:q.y+Math.sin(q.a+i*0.2)*17,vx:Math.cos(q.a+i*0.2)*(N>1?155:135),vy:Math.sin(q.a+i*0.2)*(N>1?155:135),r:3,dmg:hp*0.10,life:3,col:VOLC.slam,boss:1});
-      noiseHit(0.12,0.12,2600);beep(420,0.1,'square',-160,0.07);}
-  }
-}
-// a spire goes down to his hammer or to somebody leaning on it: late, but paid
-function roadSpire(i){
-  const R=G.road,q=R.spires.find(s=>s.id===i);if(!q||q.done)return;q.done=1;q.aim=0;
-  for(const [k,v] of [...R.stand])if(v===i){const c=k.split(',');roadBreak(+c[0],+c[1],-1);R.stand.delete(k);}
-  G.pickups.push({x:q.x,y:q.y,type:'heart',t:0});G.shake=Math.max(G.shake,4);noiseHit(0.4,0.16,3600);seq([784,1047,1319],60,0.22,'triangle',0.11);
-}
-function roadLean(p,dt){
-  const R=G.road,c=R.push[p.idx],fx=p.faceX||0,fy=p.faceY||0;c.at=null;
-  if(!p.moving)return;
-  for(const [ux,uy] of [[Math.abs(fx)>0.35?Math.sign(fx):0,0],[0,Math.abs(fy)>0.35?Math.sign(fy):0]]){
-    if(!ux&&!uy)continue;const tx=Math.floor((p.x+ux*(p.r+2))/TILE),ty=Math.floor((p.y+uy*(p.r+2))/TILE),i=R.stand.get(tx+','+ty);
-    if(!(i<0)||tileAt(tx,ty)!==T_ROCK)continue;
-    const q=R.spires.find(s=>s.id===i);q.wear=(q.wear||0)+dt/(1.4+0.9*(G.players.length-1)); // two leaning go twice as fast
-   c.at=[tx,ty];c.need=1;c.t=Math.min(1,q.wear);
-    if(Math.random()<dt*20)addSparkles(tx*TILE+8,ty*TILE+8,'#ffd9a0',1,30);
-    if(q.wear>=1){c.at=null;roadSpire(i);}return;
-  }
-}
-function roadDrawThreats(g,W2V){
-  const R=G.road,now=G.time;
-  for(const q of R.braz)if(!q.done){const v=W2V(q.x,q.y),L=q.L,o=L?1:0.5+0.5*Math.sin(now*1.7+q.x);
-    for(const [r,al] of [[62,0.28],[50,0.35],[36,0.45]]){g.fillStyle='rgba(7,5,18,'+al+')';g.beginPath();g.arc(v[0],v[1]-4,r,0,TAU);g.fill();}
-    g.fillStyle=L?'#ff9a3c':'rgba(255,217,232,'+(0.35+0.5*o).toFixed(2)+')';const h=L?3:o>0.25?2:1; // eyes, wide when it has chosen
-    for(const [dx,dy] of [[-22,-16],[17,-22],[-6,12]]){g.fillRect(v[0]+dx,v[1]+dy,h,h);g.fillRect(v[0]+dx+5,v[1]+dy,h,h);}
-    for(const l of L||[])if(l.burn>0){const p1=W2V(l.x1,l.y1),p2=W2V(l.x2,l.y2),u=Math.min(1,l.burn*1.6);g.lineCap='round';
-      for(const [c,w] of [['rgba(10,7,20,'+(0.7*u).toFixed(2)+')',14],['rgba(255,122,31,'+(0.75*u).toFixed(2)+')',7],['rgba(255,217,160,'+(0.8*u).toFixed(2)+')',2]]){g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1]);g.stroke();}g.lineCap='butt';
-    }else if(l.t>0){const p1=W2V(l.x1,l.y1),p2=W2V(l.x2,l.y2),k=1-l.t/l.dur;g.lineCap='round';
-      g.strokeStyle='rgba(255,122,31,0.20)';g.lineWidth=l.w*2;g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1]);g.stroke();
-      g.strokeStyle='rgba(255,122,31,'+(0.35+0.4*k).toFixed(2)+')';g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p1[0]+(p2[0]-p1[0])*k,p1[1]+(p2[1]-p1[1])*k);g.stroke();g.lineCap='butt';}
-  }
-  for(const q of R.piers)if(!q.done&&(R.flood||G.boss&&G.boss.phase>1)){const v=W2V(q.x,q.y),pl=0.5+0.5*Math.sin(now*5+q.x),hot=q.gt!=null&&q.gt<1?1:0;
-    g.fillStyle='rgba(255,122,31,'+((R.flood?0.35:0.15)+0.2*pl+0.3*hot).toFixed(2)+')';g.beginPath();g.arc(v[0],v[1],R.flood?12+3*pl+5*hot:8,0,TAU);g.fill();if(R.flood)glow(v[0],v[1],32,VOLC.slam,0.3+0.15*hot);}
-  for(const q of R.spires)if(!q.done){const v=W2V(q.x,q.y),k=q.aim>0?1-q.aim/1.1:0;
-    g.fillStyle='rgba(255,96,24,'+(0.40+0.35*k+0.08*Math.sin(now*4+q.x)).toFixed(2)+')';g.fillRect(v[0]-16,v[1]-16,32,32);glow(v[0],v[1],24,VOLC.slam,0.25+0.2*k);
-    if(q.aim>0&&q.a!=null){const x=v[0]+Math.cos(q.a)*18,y=v[1]+Math.sin(q.a)*18;g.strokeStyle='rgba(255,180,90,'+(q.aim>0.45?0.35:0.85)+')';g.lineWidth=q.aim>0.45?1:2;
-      for(const s of G.players.length>1?[-0.4,-0.2,0,0.2,0.4]:[-0.2,0,0.2]){g.beginPath();g.moveTo(x,y);g.lineTo(v[0]+Math.cos(q.a+s)*(60+60*k),v[1]+Math.sin(q.a+s)*(60+60*k));g.stroke();}}
-  }
-}
-
-// his brand is fire: a lit brazier drinks it, and carried to a cold one it lights it
-function roadBrand(i0){
-  const R=G.road;
-  for(let i=i0;i<G.fx.length;i++){const f=G.fx[i];if(f.kind!=='pool')continue;
-    let b=null,bd=92*92;for(const q of R.braz){const d=dist2(q.x,q.y,f.x,f.y);if(d<bd&&(q.done||d<46*46)){bd=d;b=q;}}
-    if(!b)continue;
-    f.t=f.dur=0.5;f.pct=0;
-    if(!b.done){b.done=1;G.pickups.push({x:b.x,y:b.y+14,type:'heart',t:0});}
-    R.flashes.push({kind:'flare',x:b.x,y:b.y,r:60,t:0.5,dur:0.5});seq([523,784],70,0.2,'triangle',0.12);
-    for(let k=0;k<14;k++){const u=Math.random();G.particles.push({x:f.x+(b.x-f.x)*u,y:f.y+(b.y-f.y)*u,vx:(b.x-f.x)*1.2,vy:(b.y-f.y)*1.2-14,t:0.4,col:k&1?'#ffd9a0':VOLC.lava,size:2,drag:1});}
-  }
-}
-// the crystals you carried out stop his shots; his hammer breaks them
-function roadSlam(x,y,r){
-  const R=G.road,hit=new Set();
-  for(const [k,i] of R.stand){const c=k.split(',');if(!R.cut.has(k)&&dist2(+c[0]*TILE+8,+c[1]*TILE+8,x,y)<(r+8)*(r+8))hit.add(i);}
-  if(!hit.size)return;
-  for(const i of hit)if(i<0)roadSpire(i); // lure him to it
-  for(const [k,i] of [...R.stand])if(i>0&&hit.has(i)){const c=k.split(',');roadBreak(+c[0],+c[1],-1);R.stand.delete(k);}
-  noiseHit(0.4,0.16,4200);
-}
-
-// ---- drawing ----
-const roadDiscs=new Map();
-function roadDisc(col,r){const k=col+r;let c=roadDiscs.get(k);if(!c){c=document.createElement('canvas');c.width=c.height=Math.ceil(r*2)*2;const g=c.getContext('2d');g.fillStyle=col;g.beginPath();g.arc(c.width/2,c.height/2,r*2,0,TAU);g.fill();c.uw=c.uh=c.width/2;roadDiscs.set(k,c);}return c;}
-// under everything that walks
-function roadDrawGround(g,W2V,vw,vh){
-  const R=G.road,now=G.time,on=(q,m)=>q[0]>-m&&q[1]>-m&&q[0]<vw+m&&q[1]<vh+m;
-  // piers: a ring of stub stones in the lava, and an arc that fills as you set the middle
-  if(R.place==='ford'||(R.boss&&!R.boss.end))for(const q of R.piers){
-    const v=W2V(q.x,q.y);if(!on(v,60)||q.done)continue;
-    const mol=roadMolten(q.x,q.y),pl=0.5+0.5*Math.sin(now*3+q.x);
-    g.globalAlpha=mol?0.30:0.14;g.drawImage(roadDisc('#0e0a0c',q.r),v[0]-q.r,v[1]-q.r,q.r*2,q.r*2);g.globalAlpha=1;
-    for(let i=0;i<10;i++){const a=i*TAU/10+0.2,x=v[0]+Math.cos(a)*q.r,y=v[1]+Math.sin(a)*q.r;
-      g.fillStyle='#120d10';g.fillRect(x-4,y-3,8,6);g.fillStyle='#5a505a';g.fillRect(x-3,y-3,6,4);g.fillStyle='#8a808a';g.fillRect(x-3,y-3,6,1);}
-    if(mol){g.strokeStyle='rgba(255,246,216,'+(0.25+0.3*pl).toFixed(2)+')';g.lineWidth=1;g.beginPath();g.arc(v[0],v[1],q.r-7,0,TAU);g.stroke();
-      if(q.frac>0){g.strokeStyle='#fff6d8';g.lineWidth=3;g.beginPath();g.arc(v[0],v[1],q.r-7,-Math.PI/2,-Math.PI/2+TAU*q.frac);g.stroke();}}
-  }
-  // rock: three passes of overlapping discs, so cells melt into one crust
-  if(R.rock.size){
-    const L=[];for(const c of R.rock.values()){if(c.isl)continue;const v=W2V(c.x,c.y);if(on(v,12))L.push([c,v]);}
-    const rim=roadDisc('#0c080a',9),body=roadDisc('#40363d',7.5),old=roadDisc('#665c66',7.5),hot=roadDisc('#ff7a1f',7.5);
-    for(const [c,v] of L)g.drawImage(rim,v[0]-9,v[1]-9,18,18);
-    for(const [c,v] of L){g.drawImage(c.set?old:body,v[0]-7.5,v[1]-7.5,15,15);
-      if(!c.set){const k=(now-c.b)/ROCK_LIFE;if(k>0.55){const f=(k-0.55)/0.45;g.globalAlpha=f*(0.55+0.35*Math.sin(now*22+c.x));g.drawImage(hot,v[0]-7.5*f,v[1]-7.5*f,15*f,15*f);g.globalAlpha=1;}}
-      else if(now-c.set<0.35){g.globalAlpha=1-(now-c.set)/0.35;g.drawImage(roadDisc('#fff6d8',7.5),v[0]-7.5,v[1]-7.5,15,15);g.globalAlpha=1;}}
-    for(const [c,v] of L){const h=h2(c.x,c.y,5);if(h<0.35){g.fillStyle=c.set?'#8f8490':'#5a4d55';g.fillRect(v[0]-3+h*8,v[1]-2,3,1);}else if(h>0.8){g.fillStyle='#1c1518';g.fillRect(v[0]-2,v[1]+1,4,0.5);}}
-  }
-  for(const q of R.piers)if(q.done&&(R.place==='ford'||R.boss)){
-    const v=W2V(q.x,q.y);if(!on(v,60))continue;
-    g.drawImage(roadDisc('#0c080a',q.r+3),v[0]-q.r-3,v[1]-q.r-3,q.r*2+6,q.r*2+6);g.drawImage(roadDisc('#5c525c',q.r),v[0]-q.r,v[1]-q.r,q.r*2,q.r*2);
-    g.drawImage(roadDisc('#6d626d',q.r-5),v[0]-q.r+4,v[1]-q.r+3,q.r*2-10,q.r*2-10);
-    g.strokeStyle='#4a414a';g.lineWidth=1;g.beginPath();g.moveTo(v[0]-20,v[1]+8);g.lineTo(v[0]-6,v[1]+3);g.lineTo(v[0]+4,v[1]+12);g.moveTo(v[0]+8,v[1]-20);g.lineTo(v[0]+12,v[1]-6);g.lineTo(v[0]+24,v[1]);g.stroke();
-    roadStone(g,v[0],v[1]-6,1);
-  }
-  // graves: a mound, a stone, and twelve rune stones that light as a line goes round
-  if(R.place==='barrow'||R.place==='ford'||(R.boss&&!R.boss.end))for(const q of R.graves){
-    const v=W2V(q.x,q.y);if(!on(v,70))continue;
-    const pl=0.5+0.5*Math.sin(now*4+q.x);
-    g.fillStyle='rgba(8,6,12,0.55)';g.beginPath();g.ellipse(v[0],v[1]+4,20,12,0,0,TAU);g.fill();
-    g.fillStyle=q.done?'#3a3630':'#2a2130';g.beginPath();g.ellipse(v[0],v[1]+3,16,9,0,0,TAU);g.fill();
-    if(!q.done){g.fillStyle='rgba(192,74,255,'+(0.35+0.3*pl).toFixed(2)+')';g.beginPath();g.ellipse(v[0],v[1]+3,9,4.5,0,0,TAU);g.fill();glow(v[0],v[1]+2,28,'#c04aff',0.35+0.1*pl);
-      g.fillStyle='#0a0710';g.fillRect(v[0]-1,v[1],2,6);}
-    roadStone(g,v[0],v[1]-7,q.done?1:0,1);
-    for(let i=0;i<RUNES;i++){const a=(i+0.5)*TAU/RUNES,x=Math.round(v[0]+Math.cos(a)*q.r),y=Math.round(v[1]+Math.sin(a)*q.r),lit=q.done||q.cov[i];
-      g.fillStyle='#0c0a10';g.fillRect(x-3,y-3,6,6);g.fillStyle=lit?'#fff6d8':'#6a6272';g.fillRect(x-2,y-2,4,4);if(lit)glow(x,y,q.done?8:12,'#fff2c0',q.done?0.16:0.4);}
-  }
-  roadDrawWalls(g,W2V,vw,vh);roadDrawLamps(g,W2V,on);
-  // the lines
-  if(R.lines)R.trail.forEach((T,i)=>{
-    if(T.length<2||!G.players[i])return;const col=PCOLORS[G.players[i].col];
-    for(let pass=0;pass<2;pass++){
-      g.strokeStyle=pass?'#fffbe8':col;g.lineCap='round';
-      for(let s=0;s<4;s++){ // four strokes, thinner and fainter toward the old end
-        const a=Math.floor(T.length*s/4),b=Math.min(T.length-1,Math.floor(T.length*(s+1)/4));if(b<=a)continue;
-        g.globalAlpha=(pass?0.9:0.5)*(0.35+0.65*(s+1)/4);g.lineWidth=(pass?1.5:6)*(0.5+0.5*(s+1)/4);
-        g.beginPath();let v=W2V(T[a].x,T[a].y+5);g.moveTo(v[0],v[1]);let px=T[a];
-        for(let k=a+1;k<=b;k++){v=W2V(T[k].x,T[k].y+5);if(dist2(px.x,px.y,T[k].x,T[k].y)>900)g.moveTo(v[0],v[1]);else g.lineTo(v[0],v[1]);px=T[k];}
-        g.stroke();
-      }
-    }
-    g.globalAlpha=1;g.lineCap='butt';
-    for(let k=0;k<T.length;k+=5){const v=W2V(T[k].x,T[k].y+5);glow(v[0],v[1],9,col,0.16);}
-  });
-  // road lamps: they light as you reach them and stay lit behind you
-  for(const f of R.posts){const v=W2V(f.x,f.y);if(!on(v,30)||(G.arena&&Math.abs(f.x-G.arena.x)<G.arena.w/2)||roadMolten(f.x,f.y))continue;
-    g.fillStyle='rgba(0,0,0,0.35)';g.beginPath();g.ellipse(v[0],v[1]+1,5,2,0,0,TAU);g.fill();
-    g.fillStyle='#120d10';g.fillRect(v[0]-2,v[1]-14,4,15);g.fillStyle='#4a4048';g.fillRect(v[0]-1,v[1]-13,2,13);
-    g.fillStyle='#120d10';g.fillRect(v[0]-4,v[1]-20,8,7);g.fillStyle=f.lit?'#fff2c0':'#3a3440';g.fillRect(v[0]-3,v[1]-19,6,5);
-    if(f.lit)glow(v[0],v[1]-16,24,'#ffd9a0',0.4);}
-  // those who went under
-  for(const s of R.sink){const v=W2V(s.x,s.y),k=1-s.t/0.75,h=(s.spr.uh||s.spr.height)*s.s;
-    g.globalAlpha=0.9*(1-k);g.fillStyle='#ffe08a';g.beginPath();g.ellipse(v[0],v[1]+3,s.r*(1.2+k*1.6),s.r*(0.6+k*0.8),0,0,TAU);g.fill();g.globalAlpha=1;
-    g.save();g.beginPath();g.rect(v[0]-20,v[1]-40,40,44);g.clip();g.globalAlpha=1-k*0.6;drawSpriteC(g,mobFrame(s),v[0],v[1]-h/2+s.r+k*(h+4),s.s);g.restore();g.globalAlpha=1;}
-  for(const f of R.flashes){
-    const k=1-f.t/f.dur;
-    if(f.kind==='loop'){g.globalAlpha=0.75*(1-k);g.fillStyle=k<0.3?'#fff6d8':'#c9a4ff';for(const c of f.cells){const v=W2V(c.x,c.y);g.fillRect(v[0],v[1],8,8);}g.globalAlpha=1;}
-    else if(f.kind==='seal'){const v=W2V(f.x,f.y);g.globalAlpha=0.8*(1-k);g.fillStyle=k<0.25?'#fff6d8':'#c9a4ff';g.beginPath();
-      for(let i=0;i<=RUNES;i++){const a=(i+0.5)*TAU/RUNES,r=(f.cov[i%RUNES]||GRAVE_R)*(1-0.5*k);if(i)g.lineTo(v[0]+Math.cos(a)*r,v[1]+Math.sin(a)*r);else g.moveTo(v[0]+Math.cos(a)*r,v[1]+Math.sin(a)*r);}
-      g.fill();g.globalAlpha=1-k;g.strokeStyle='#fff6d8';g.lineWidth=3;g.beginPath();g.arc(v[0],v[1],GRAVE_R+k*70,0,TAU);g.stroke();g.globalAlpha=1;}
-    else if(f.kind==='flare'||f.kind==='ringing'){const v=W2V(f.x,f.y),c=f.kind==='flare'?'#ffd9a0':'#c9a4ff',r=f.r*(0.4+0.6*Math.min(1,k*3));g.globalAlpha=0.55*(1-k);g.fillStyle=c;g.beginPath();g.arc(v[0],v[1],r,0,TAU);g.fill();g.globalAlpha=1-k;g.strokeStyle='#fff6d8';g.lineWidth=3*(1-k)+1;g.beginPath();g.arc(v[0],v[1],r,0,TAU);g.stroke();g.globalAlpha=1;}
-    else if(f.kind==='shade'){const h=Math.min(1,k*1.8),x=f.x+(f.x2-f.x)*h,y=f.y+(f.y2-f.y)*h,a=W2V(f.x+(f.x2-f.x)*Math.max(0,h-0.45),f.y+(f.y2-f.y)*Math.max(0,h-0.45)),v=W2V(x,y);
-      g.globalAlpha=1-k;g.lineCap='round';g.strokeStyle='#0a0714';g.lineWidth=20;g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(v[0],v[1]);g.stroke();g.strokeStyle='#ff7a1f';g.lineWidth=3;g.stroke();g.lineCap='butt';drawSpriteC(g,roadGhostSprite,v[0],v[1]-4,2);g.globalAlpha=1;}
-    else if(f.kind==='glob'){const v=W2V(f.x+(f.x2-f.x)*k,f.y+(f.y2-f.y)*k-90*Math.sin(k*Math.PI));g.fillStyle='#2a1410';g.fillRect(v[0]-5,v[1]-5,10,10);g.fillStyle=VOLC.slam;g.fillRect(v[0]-3,v[1]-3,6,6);glow(v[0],v[1],16,VOLC.slam,0.4);}
-    else if(f.kind==='pier'){const v=W2V(f.x,f.y);g.globalAlpha=1-k;g.strokeStyle='#fff6d8';g.lineWidth=4*(1-k)+1;g.beginPath();g.arc(v[0],v[1],f.r+k*60,0,TAU);g.stroke();g.globalAlpha=1;}
-    else if(f.kind==='wave'){const v=W2V(f.x,f.y);g.globalAlpha=0.5*(1-k);g.strokeStyle='#fff2c0';g.lineWidth=6;g.beginPath();g.arc(v[0],v[1],k*260,0,TAU);g.stroke();g.globalAlpha=1;}
-  }
-}
-function roadStone(g,x,y,lit,grave){ // a standing stone; lit = something of yours holds here
-  g.fillStyle='#0c0a10';g.fillRect(x-6,y-11,12,18);g.fillRect(x-4,y-13,8,2);
-  g.fillStyle='#6f6672';g.fillRect(x-5,y-10,10,16);g.fillRect(x-3,y-12,6,2);g.fillStyle='#8f8692';g.fillRect(x-5,y-10,2,15);
-  g.fillStyle=lit?'#fff6d8':'#3a3040';g.fillRect(x-1,y-8,2,9);if(grave)g.fillRect(x-3,y-5,6,2);else{g.fillRect(x-2,y-6,4,1);g.fillRect(x-2,y-2,4,1);}
-  if(lit)glow(x,y-3,20,'#fff2c0',0.4);
-}
-// the crystal: shard tiles, their glow, and the crack that says yours is giving way
-function roadDrawWalls(g,W2V,vw,vh){
-  const R=G.road,o=W2V(0,0),fi=Math.floor(G.time*6)%6;
-  if(R.place==='crystal'||R.stand.size||R.place==='ford'){
-    for(let ty=Math.floor(-o[1]/TILE)-1;ty<=(vh-o[1])/TILE+1;ty++)for(let tx=Math.floor(-o[0]/TILE)-1;tx<=(vw-o[0])/TILE+1;tx++){
-      if(tileAt(tx,ty)!==T_ROCK)continue;
-      const X=tx*TILE+o[0],Y=ty*TILE+o[1];
-      g.fillStyle='#160f2a';g.fillRect(X,Y,TILE,TILE);g.drawImage(roadCrystalFrames[(fi+tx*2+ty*3+600)%6],X,Y,TILE,TILE);
-      if(((tx*3+ty)&3)===0)glow(X+8,Y+8,10,'#a06ee8',0.10);
-    }
-    for(const [k,w] of R.wear){const i=k.indexOf(','),X=(+k.slice(0,i))*TILE+o[0],Y=(+k.slice(i+1))*TILE+o[1];if(X<-16||Y<-16||X>vw||Y>vh)continue;g.globalAlpha=0.35+0.65*w;g.drawImage(roadCrackFrame,X,Y,TILE,TILE);g.globalAlpha=1;}
-    R.push.forEach(c=>{if(!c.at||!(c.t>0))return;const X=c.at[0]*TILE+o[0],Y=c.at[1]*TILE+o[1],k=c.t/c.need;
-      g.globalAlpha=0.3+0.7*k;g.drawImage(roadCrackFrame,X,Y,TILE,TILE);g.fillStyle='#f0e4ff';g.globalAlpha=0.35*k;g.fillRect(X,Y,TILE,TILE);g.globalAlpha=1;});
-  }
-  if(R.place==='crystal'||R.place==='ford')for(const q of R.hearts){
-    if(q.done)continue;const v=W2V(q.x,q.y);if(v[0]<-40||v[1]<-40||v[0]>vw+40||v[1]>vh+40)continue;
-    const pl=0.5+0.5*Math.sin(G.time*3.2+q.x);
-    for(const [dx,dy] of [[-8,-10],[0,-14],[8,-10],[0,-4]])g.drawImage(roadCrystalFrames[fi],v[0]+dx-8,v[1]+dy-4,TILE,TILE);
-    g.strokeStyle='rgba(240,228,255,'+(0.3+0.4*pl).toFixed(2)+')';g.lineWidth=1;g.beginPath();g.arc(v[0],v[1],20+4*pl,0,TAU);g.stroke();
-    glow(v[0],v[1]-4,32,'#e0c8ff',0.45);
-  }
-}
-// lamps of the dark field, and the braziers they become
-function roadDrawLamps(g,W2V,on){
-  const R=G.road,now=G.time,big=(v,lit,q)=>{
-    g.fillStyle='rgba(0,0,0,0.4)';g.beginPath();g.ellipse(v[0],v[1]+4,15,6,0,0,TAU);g.fill();
-    g.fillStyle='#120d10';g.fillRect(v[0]-4,v[1]-8,8,12);g.fillRect(v[0]-12,v[1]-16,24,9);g.fillStyle='#6f6672';g.fillRect(v[0]-3,v[1]-8,6,11);g.fillRect(v[0]-11,v[1]-15,22,7);g.fillStyle='#8f8692';g.fillRect(v[0]-11,v[1]-15,22,2);
-    if(lit){for(let i=0;i<5;i++){const h=8+5*Math.sin(now*9+i*2+q.x);g.fillStyle=i&1?'#ffb060':'#fff2c0';g.fillRect(v[0]-9+i*4,v[1]-15-h,3,h);}glow(v[0],v[1]-20,32,'#ffd9a0',0.45);glow(v[0],v[1]-14,24,'#fff2c0',0.4);}
-    else{g.fillStyle='#2a2028';g.fillRect(v[0]-9,v[1]-14,18,3);}};
-  if(R.place==='lantern'||R.place==='barrow')for(const q of R.lamps){const v=W2V(q.x,q.y);if(!on(v,40))continue;
-    if(q.big){big(v,q.done,q);continue;}
-    g.fillStyle='#120d10';g.fillRect(v[0]-2,v[1]-14,4,15);g.fillStyle='#4a4048';g.fillRect(v[0]-1,v[1]-13,2,13);
-    g.fillStyle='#120d10';g.fillRect(v[0]-5,v[1]-22,10,9);g.fillStyle=q.done?'#fff2c0':'#4a4458';g.fillRect(v[0]-4,v[1]-21,8,7);
-    if(q.done)glow(v[0],v[1]-17,32,'#ffd9a0',0.45);}
-  if(R.boss&&!R.boss.end)for(const q of R.braz){const v=W2V(q.x,q.y);
-    if(q.done){g.fillStyle='rgba(255,242,192,0.07)';g.beginPath();g.arc(v[0],v[1],92,0,TAU);g.fill();g.strokeStyle='rgba(255,242,192,0.30)';g.lineWidth=1;g.beginPath();g.arc(v[0],v[1],92,0,TAU);g.stroke();}
-    big(v,q.done,q);}
-  if(R.boss&&!R.boss.end)roadDrawThreats(g,W2V);
-}
-// night: one sheet over the world with the lights cut out of it, then eyes where the dark still looks back
-let roadNight=null;
-function roadDrawDark(g,W2V,sx,sy,w,h){
-  const R=G.road,E=R.ember,W=Math.ceil(w)+6,Hh=Math.ceil(h)+6;sx-=3;sy-=3; // a little over every edge: the picture is shifted by part of a unit
-  if(!roadNight||roadNight.width<W||roadNight.height<Hh){roadNight=document.createElement('canvas');roadNight.width=W;roadNight.height=Hh;}
-  const c=roadNight.getContext('2d');
-  c.globalCompositeOperation='source-over';c.globalAlpha=1;c.clearRect(0,0,W,Hh);c.fillStyle='rgba(7,5,18,'+(0.90*R.dim).toFixed(3)+')';c.fillRect(0,0,W,Hh);
-  c.globalCompositeOperation='destination-out';c.fillStyle='#000';
-  const hole=(x,y,r)=>{const v=W2V(x,y),X=v[0]-sx,Y=v[1]-sy;if(X<-r*1.2||Y<-r*1.2||X>W+r*1.2||Y>Hh+r*1.2)return;
-    for(const [k,a] of [[1.18,0.25],[1.0,0.55],[0.88,0.75],[0.7,1]]){c.globalAlpha=a;c.beginPath();c.arc(X,Y,r*k,0,TAU);c.fill();}};
-  const fl=1+0.02*Math.sin(G.time*13)+0.015*Math.sin(G.time*7.3);
-  if(E)hole(E.x,E.y,emberR(E)*fl);
-  for(const q of R.lamps)if(q.done){const k=Math.min(1,(G.time-(q.t||0))/0.4);hole(q.x,q.y,(q.big?98:60)*k*fl);}
-  for(const p of G.players)if(!p.dead)hole(p.x,p.y,24);
-  const q=R.places[0];hole(q.x1,roadY(q.x1),50);
-  for(const f of R.flashes)if(f.kind==='flare')hole(f.x,f.y,f.r*1.15);
-  c.globalAlpha=1;c.globalCompositeOperation='source-over';
-  g.drawImage(roadNight,0,0,W,Hh,sx,sy,W,Hh);
-  g.globalAlpha=R.dim;
-  for(const e of G.enemies)if(!e.dead&&!roadLit(e.x,e.y)){const v=W2V(e.x,e.y-(e.r||5)*0.6);if((Math.floor(G.time*2+e.x*0.01)+(e.hunt||0))%9===0)continue;g.fillStyle='#ffd9e8';g.fillRect(v[0]-3,v[1]-1,2,2);g.fillRect(v[0]+1,v[1]-1,2,2);}
-  g.globalAlpha=1;
-  // lamps still dark: a cold glint, so there is always somewhere to take it
-  for(const q of R.lamps)if(!q.done){const v=W2V(q.x,q.y),pl=0.5+0.5*Math.sin(G.time*2+q.x);if(v[0]<sx-10||v[0]>sx+W+10)continue;g.globalAlpha=(0.35+0.35*pl)*R.dim;g.fillStyle='#bcd0ff';if(q.big){g.fillRect(v[0]-11,v[1]-15,22,2);g.fillRect(v[0]-1,v[1]-15,2,8);}else g.fillRect(v[0]-3,v[1]-20,6,5);g.globalAlpha=1;}
-  if(E){const v=W2V(E.x,E.y),held=E.on>=0,y=v[1]-(held?19:4)+Math.sin(G.time*4)*1.5,s=2+E.q*2;
-    // the edge of the light is the reach of the burst
-    g.strokeStyle='rgba(255,217,160,'+(0.25+0.45*E.q).toFixed(2)+')';g.lineWidth=E.q>=1?2:1;g.beginPath();g.arc(v[0],v[1],emberR(E)*fl,0,TAU);g.stroke();
-    g.fillStyle='#ff9a3c';g.fillRect(v[0]-s-1,y-s,s*2+2,s*2);g.fillRect(v[0]-s,y-s-1,s*2,s*2+2);g.fillStyle='#fff6d8';g.fillRect(v[0]-s+1,y-s+1,s*2-2,s*2-2);
-    glow(v[0],y,32,'#ffb060',0.45);glow(v[0],y,16,'#fff2c0',0.45);
-    if(!held){const pl=(G.time*0.9)%1;g.strokeStyle='rgba(255,246,216,'+(1-pl).toFixed(2)+')';g.beginPath();g.arc(v[0],v[1],8+pl*22,0,TAU);g.stroke();}
-    else if(Math.random()<0.4&&G.particles.length<800)G.particles.push({x:E.x,y:E.y-18,vx:Math.random()*20-10,vy:-20,t:0.5,col:'#ffb060',size:1,drag:1});}
-}
-// over the heroes: verb xp in flight, the light on the road, its pointer when it is off screen
-function roadDrawOver(g,W2V,sx,sy,w,h){
-  const R=G.road,now=G.time;
-  if(R.dim>0.01)roadDrawDark(g,W2V,sx,sy,w,h);
-  for(const f of R.fly){const k=f.t/f.d,u=1-k,mx=f.sx,my=f.sy-30,x=u*u*f.x+2*u*k*mx+k*k*f.p.x,y=u*u*f.y+2*u*k*my+k*k*f.p.y,v=W2V(x,y);
-    drawSpriteC(g,f.v>=4?bigGemSprite:gemSprite,v[0],v[1]);glow(v[0],v[1],10,GEM_COL,0.4);}
-  if(G.waveState!=='fight')return;
-  const q=R.places[R.pi],gate={x:q.x1,y:roadY(q.x1)},beam=(x,y,a)=>{
-    const v=W2V(x,y),pl=0.85+0.15*Math.sin(now*2.3);if(v[0]<sx-30||v[0]>sx+w+30)return;
-    g.fillStyle='#fff2c0';for(let i=0;i<4;i++){g.globalAlpha=a*0.13*pl;const hw=11-i*3;g.beginPath();g.moveTo(v[0]-hw*0.6,v[1]+3);g.lineTo(v[0]+hw*0.6,v[1]+3);g.lineTo(v[0]+hw*1.5,v[1]-150);g.lineTo(v[0]-hw*1.5,v[1]-150);g.fill();}
-    g.globalAlpha=1;for(let i=0;i<5;i++)glow(v[0],v[1]-i*26,24,'#fff2c0',a*(0.4-0.06*i));};
-  if(R.place!=='slagmaw'){beam(gate.x,gate.y,1);
-    const v=W2V(gate.x,gate.y);if(v[0]>sx-30&&v[0]<sx+w+30){roadStone(g,v[0],v[1]-34,1);roadStone(g,v[0],v[1]+34,1);}}
-  if(Math.abs(R.goal.x-gate.x)>4)beam(R.goal.x,R.goal.y,0.55);
-  const v=W2V(R.goal.x,R.goal.y);
-  if(v[0]<sx||v[1]<sy||v[0]>sx+w||v[1]>sy+h){
-    const ax=clamp(v[0],sx+9,sx+w-9),ay=clamp(v[1],sy+34,sy+h-9),an=Math.atan2(v[1]-ay,v[0]-ax),pl=0.6+0.4*Math.sin(now*5);
-    for(let i=0;i<4;i++)glow(ax+Math.cos(an)*4,ay+(i-1.5)*13,30,'#fff2c0',0.32*pl);
-    g.save();g.translate(ax,ay);g.rotate(an);g.fillStyle='#fff6d8';g.globalAlpha=0.55+0.4*pl;g.beginPath();g.moveTo(6,0);g.lineTo(-3,-6);g.lineTo(0,0);g.lineTo(-3,6);g.closePath();g.fill();g.restore();g.globalAlpha=1;
-  }
-}
-// ---- end of THE ROAD ----
-
 // ============================================================
 // UPDATE
 // ============================================================
@@ -14229,7 +13126,7 @@ function update(dt){
       const pl=G.players.find(p=>p.padIndex===pad.index);
       if(!pl){const jb=joinPressed(pad);if(jb>=0)joinPlayer(pad.index,jb);continue;}
       const nx=navX(pad);
-      if(nx){G.modeSel=clamp(G.modeSel+nx,0,3);sfx('select');}
+      if(nx){G.modeSel=clamp(G.modeSel+nx,0,MODES.length-1);sfx('select');}
       // up/down cycles this player's colour, skipping swatches already worn
       const ny=navY(pad);
       if(ny){
@@ -14243,7 +13140,7 @@ function update(dt){
       // BOSS RUSH only: LB/RB (Q/E on the keyboard) picks the starting boss.
       // startRun back-pays the skipped fights' levels, charms, rallies and
       // signature spells so the party arrives as if it had cleared them.
-      if(G.modeSel===2){
+      if(MODES[G.modeSel]==='rush'){
         const db=(pressed(pad,5)?1:0)-(pressed(pad,4)?1:0);
         if(db){
           G.rushStart=clamp((G.rushStart||1)+db,1,RUSH_WAVES.length);
@@ -14253,7 +13150,7 @@ function update(dt){
       }
       // the button that joined this pad stays ACCEPT here — on a Switch-layout
       // pad that's button 1, which would otherwise read as B/back below
-      if(pressed(pad,0)||pressed(pad,pl.joinBtn)){storePadStates(pads);ROAD_OPT=null;startRun(['classic','endless','rush','road'][G.modeSel]);return;}
+      if(pressed(pad,0)||pressed(pad,pl.joinBtn)){storePadStates(pads);startRun(MODES[G.modeSel]);return;}
       if(pressed(pad,1)||pressed(pad,8)){G.players=[];G.state='title';}
     }
     storePadStates(pads);return;
@@ -14378,7 +13275,7 @@ function update(dt){
     // party in the break before the wave (volcanoesRise), and a player who
     // stood still through that 8s break lost ~140 hp to "nothing" (probe,
     // 2026-08-31) — the break is for breathing, not for reading the floor
-    const lavaLive=!isCampaign()||G.waveState==='fight'||G.waveState==='boss';
+    const lavaLive=G.waveState==='fight'||G.waveState==='boss';
     if(hz==='lava'&&lavaLive){
       p.lavaT=(p.lavaT||0)+dt;
       if(p.lavaT>0.35){p.lavaT=0;bossHit(p,0.05);addParticles(p.x,p.y,VOLC.lava,2,30);}
@@ -14402,11 +13299,10 @@ function update(dt){
     p.x=clamp(p.x,c.x-c.w/2+8,c.x+c.w/2-8);
     p.y=clamp(p.y,c.y-c.h/2+10,c.y+c.h/2-6);
     unstick(p);
-    if(G.road)roadFeet(p,Math.hypot(p.x-wx,p.y-wy));
 
     if(p.regen>0)p.hp=Math.min(p.maxhp,p.hp+p.regen*dt);
     G.aimScale=rangeMul();
-    G.aimP=p;for(const id in p.weapons)fireWeapon(p,id,p.weapons[id],dt);G.aimP=null;
+    for(const id in p.weapons)fireWeapon(p,id,p.weapons[id],dt);
     for(const id in p.relics)fireRelic(p,id,p.relics[id],dt);
     tickPaths(p,dt,walked);
     G.aimScale=0;
@@ -14496,7 +13392,7 @@ function update(dt){
     }
     if(e.boss&&e.def){
       const a=e.ai,d=e.def;
-      if(isCampaign()&&e===G.boss&&e.vulnMul!==0)G.bossVulnT+=dt;
+      if(e===G.boss&&e.vulnMul!==0)G.bossVulnT+=dt;
       if(d.tick&&a.mode==='active')d.tick(e,dt,alive);
       if(a.mode!=='transition'&&e.gates.length&&e.hp/e.maxhp<=e.gates[0]&&e.casts>=d.minCasts){
         e.gates.shift();e.phase++;
@@ -14522,42 +13418,6 @@ function update(dt){
         }
       }else if(alive.length)d.pick(e,dt,alive);
       if(e.frozen)e.ovr=0;
-    }
-    else if(e.boss&&e.type==='brute'){
-      const ai=e.ai;
-      ai.t-=dt;ai.sumT-=dt;
-      if(ai.mode==='walk'){if(ai.t<=0){ai.mode='windup';ai.t=0.7;ai.tx=tgt?tgt.x:e.x;ai.ty=tgt?tgt.y:e.y;}}
-      else if(ai.mode==='windup'){
-        sp=0;
-        if(ai.t<=0){ai.mode='charge';ai.t=1.0;const an=Math.atan2(ai.ty-e.y,ai.tx-e.x);ai.cvx=Math.cos(an);ai.cvy=Math.sin(an);}
-      }else if(ai.mode==='charge'){
-        vx=ai.cvx;vy=ai.cvy;sp=170;
-        if(ai.t<=0){ai.mode='walk';ai.t=4;explode(e.x,e.y,70,0,undefined,e.dmg*1.2*BOSS_DMG_MUL);}
-      }
-      if(ai.sumT<=0){ai.sumT=8;for(let i=0;i<4;i++)spawnEnemy('swarm',e.x+(Math.random()*40-20),e.y+(Math.random()*40-20));}
-    }
-    else if(e.boss){
-      const ai=e.ai;
-      ai.t-=dt;ai.sumT-=dt;
-      if(ai.t<=0&&alive.length){
-        ai.t=6;
-        const p=alive[(Math.random()*alive.length)|0];
-        addParticles(e.x,e.y,'#b06bff',12,70);
-        const an=Math.random()*TAU;
-        e.x=p.x+Math.cos(an)*110;e.y=p.y+Math.sin(an)*110;
-        addParticles(e.x,e.y,'#b06bff',12,70);
-      }
-      e.shootT-=dt;
-      if(e.shootT<=0){
-        e.shootT=2.6;
-        for(let i=0;i<12;i++){
-          const an=i*TAU/12+G.time;
-          G.ebullets.push({x:e.x,y:e.y,vx:Math.cos(an)*95,vy:Math.sin(an)*95,r:2.5,dmg:e.dmg*0.7*BOSS_DMG_MUL,life:3,col:'#e77bd0'});
-        }
-        sfx('spread');
-      }
-      if(ai.sumT<=0){ai.sumT=10;spawnEnemy('spitter',e.x-20,e.y);spawnEnemy('spitter',e.x+20,e.y);}
-      if(dd<90)sp=0;
     }
     else if(e.shed){
       // THE SHEDDER: slow walk → 2.5s telegraph (rings relocate) → 1s in the
@@ -14749,7 +13609,6 @@ function update(dt){
     if(e.ovr){vx=e.ovx;vy=e.ovy;sp=e.osp;e.ovr=0;}
     else if(e.def)sp=0;
     if(e.dead)continue;
-    if(G.road){const s=roadFoe(e,vx,vy,sp,dt);if(!s)continue;vx=s.vx;vy=s.vy;sp=s.sp;} // follows the rock you leave, and goes under with it
     if(e.boss||e.flow){e.x+=vx*sp*dt;e.y+=vy*sp*dt;} // flow mobs stream through everything
     else if(sp!==0)moveCollide(e,vx*sp*dt,vy*sp*dt);
 
@@ -14807,8 +13666,7 @@ function update(dt){
     }
     // ghost bolts pass through rock: a seeker that banks into a pillar mid-turn
     // and dies there reads as broken, not as terrain mattering
-    if((!b.ghost||G.road)&&solidAt(b.x,b.y)&&!(G.road&&G.road.boss)){ // his arena's crystals let the party's shots by
-      if(G.road&&!b.rocket)roadChip(Math.floor(b.x/TILE),Math.floor(b.y/TILE),b.dmg,b.owner); // the shot is spent on the shard it hits
+    if(!b.ghost&&solidAt(b.x,b.y)){
       if(b.rocket)explode(b.x,b.y,b.aoe,b.plague?0:b.dmg,b.owner,0,b.plague&&PLAGUE_COL);
       else addParticles(b.x,b.y,'#8b929c',3,40);
       b.dead=true;continue;
@@ -14968,37 +13826,14 @@ function update(dt){
   if(G.box)return; // the pictures on the cards run no waves
 
   // ---- spawning ----
-  if(G.mode==='endless'){
-    const n=Math.max(1,G.players.length);
-    const interval=Math.max(0.14,1.4-G.time*0.004)/(0.6+0.4*n);
-    G.spawnT-=dt;
-    const maxEnemies=200+Math.min(80,G.time*0.2);
-    if(G.spawnT<=0&&G.enemies.length<maxEnemies){
-      G.spawnT=interval;
-      const pt=spawnPoint();
-      if(pt)spawnEnemy(pickEnemyType(),pt.x,pt.y);
-    }
-    G.surgeT-=dt;
-    if(G.surgeT<=0){
-      G.surgeT=45;
-      flash('SURGE INCOMING!');
-      const type=pickEnemyType();
-      for(let i=0;i<(10+Math.min(25,G.time*0.06))*(0.6+0.4*n);i++){ // the same party factor as the drip
-        const pt=spawnPoint();
-        if(pt&&G.enemies.length<maxEnemies+40)spawnEnemy(Math.random()<0.7?type:pickEnemyType(),pt.x,pt.y);
-      }
-    }
-    G.bossT-=dt;
-    if(G.bossT<=0){G.bossT=170;if(!G.boss)spawnBoss();}
-  }else if(G.road)tickRoad(dt);
-  else updateClassicWaves(dt);
+  updateClassicWaves(dt);
 
   // level-ups never interrupt a boss fight, and never resurrect a finished run.
   // CLASSIC banks them further: no draft mid-wave — xp pools up (the HUD badge
   // counts the banked drafts) and the whole stack is drafted in the wave break,
   // so the fight is never interrupted and the break becomes the payoff.
-  const canLevel=G.state==='play'&&!(isCampaign()&&G.waveState==='boss');
-  const xpGate=G.road?G.road.rest>0:G.mode!=='classic'||G.waveState==='clear'||G.waveState==='inter';
+  const canLevel=G.state==='play'&&G.waveState!=='boss';
+  const xpGate=G.mode!=='classic'||G.waveState==='clear'||G.waveState==='inter';
   // back-paid boss pods (a skip start in BOSS RUSH), spent between the levels
   // those same kills owed the party so both run out together
   if(canLevel&&G.podDebt>0&&(G.freeLevels===0||G.freeLevels<=G.podDebt*G.podEvery)){
@@ -15011,7 +13846,6 @@ function update(dt){
   // xpNeed the carried xp buys fewer levels later, so it is a real sink
   else if(canLevel&&xpGate&&G.xp>=xpNeed()&&(G.mode!=='classic'||(G.breakDrafts||0)<breakDraftCap())){
     if(G.mode==='classic')G.breakDrafts=(G.breakDrafts||0)+1;
-    if(G.road)G.road.rest--;
     startLevelup();
   }
 
@@ -15028,38 +13862,13 @@ function update(dt){
   storePadStates(pads);
 }
 
-function spawnBoss(){
-  const kind=G.bossIdx%2===0?'brute':'warlock';
-  G.bossIdx++;
-  const pt=spawnPoint();
-  if(!pt)return;
-  const n=Math.max(1,G.players.length);
-  const base=kind==='brute'?850:650;
-  const hp=base*(1+G.time*0.008)*((4*n-1)/3); // same roster slope as classic bosses
-  const e={
-    type:kind,spr:kind==='brute'?tankSprite:spitSprite,x:pt.x,y:pt.y,
-    r:kind==='brute'?17:13,hp,maxhp:hp,
-    // dmg base 20/12 → 24/15: the balance-model endless probe showed boss
-    // pressure sagging against golden-boon max-hp growth; endless bosses stay
-    // short-lived by design, so their threat has to live in the hit, not the TTK
-    sp:kind==='brute'?30:36,dmg:(kind==='brute'?24:15)*dmgScale(),xp:40,
-    flash:0,fuse:-1,shootT:2,orbCd:{},slow:1,boss:true,scale:kind==='brute'?2.4:2.6,
-    name:kind==='brute'?'BRUTE KING':'WARLOCK',barCol:'#e33',phase:1,phaseCount:1,huntLv:0,life:-1,
-    ai:{t:3,mode:'walk',tx:0,ty:0,sumT:6}
-  };
-  G.enemies.push(e);G.boss=e;
-  sfx('boss');
-  flash(kind==='brute'?'!! BRUTE KING !!':'!! WARLOCK !!');
-  G.shake=6;
-}
-
 // ---------- camera ----------
 function updateCamera(dt){
   const aspect=screenC.width/screenC.height||1.7;
   // a boss arena, or a terrain wave that has pinned its field (VOLCANIC
   // PRESSURE): the camera holds, and the leash keeps the party on it
   const A=G.arena||G.camLock;
-  if(isCampaign()&&A){
+  if(A){
     G.cam.tw=A.w;
     G.cam.w=lerp(G.cam.w,G.cam.tw,Math.min(1,dt*3));
     G.cam.h=G.cam.w/aspect;
@@ -15083,12 +13892,8 @@ function updateCamera(dt){
   G.cam.tw=clamp(needW,640*Z,1150*Z);
   G.cam.w=lerp(G.cam.w,G.cam.tw,Math.min(1,dt*3));
   G.cam.h=G.cam.w/aspect;
-  // on the road the camera leans toward the light: you see where you are going, and a
-  // friend who stands still is carried along by the leash instead of holding everyone
-  let lx=0,ly=0;
-  if(G.road&&G.waveState==='fight'){const q=G.road.goal,d=Math.hypot(q.x-cx,q.y-cy)||1,k=Math.min(1,d/160);lx=(q.x-cx)/d*G.cam.w*0.13*k;ly=(q.y-cy)/d*G.cam.h*0.10*k;}
-  G.cam.x=lerp(G.cam.x,cx+lx,Math.min(1,dt*4));
-  G.cam.y=lerp(G.cam.y,cy+ly,Math.min(1,dt*4));
+  G.cam.x=lerp(G.cam.x,cx,Math.min(1,dt*4));
+  G.cam.y=lerp(G.cam.y,cy,Math.min(1,dt*4));
 }
 
 
@@ -15899,8 +14704,6 @@ function render(){
   if(G.voidTiles)drawOverlay(G.voidTiles,voidFrames,G.time);
   // lava rivers (ground) — VOLCANIC PRESSURE and Slagmaw's cracked cauldron
   if(G.lava)drawOverlay(G.lava,lavaFrames,G.time*1.5,true);
-  if(G.road&&G.road.flood&&G.road.boss.tiles){ctx.fillStyle='rgba(26,3,6,'+(0.5*G.road.boss.fi/G.road.boss.tiles.length).toFixed(3)+')';ctx.fillRect(0,0,vw,vh);} // the flood as dark as the ford, so his orange still reads
-  if(G.road)roadDrawGround(ctx,W2V,vw,vh);
   // arena floor + border
   if(G.arena){
     const a=G.arena,p0=W2V(a.x-a.w/2,a.y-a.h/2);
@@ -16262,7 +15065,7 @@ function render(){
   }
   // off-screen hunted-straggler arrows so a wave can never hide from you
   // (clamped to the blitted window, not the larger buffer, so they stay visible)
-  if(isCampaign()&&G.waveState==='fight'){
+  if(G.waveState==='fight'){
     for(const e of G.enemies){
       if(!e.hunted)continue;
       const q=W2V(e.x,e.y);
@@ -16288,7 +15091,6 @@ function render(){
       ctx.restore();
     }
   }
-  if(G.road)roadDrawOver(ctx,W2V,sx,sy,w,h);
   // light layer: every glow of this frame in one composite (under the fade,
   // so the cave blackout wins; before blit, so the HUD is untouched)
   if(LIGHT_ON){ctx.globalCompositeOperation=LIGHT_OP;ctx.imageSmoothingEnabled=true;ctx.globalAlpha=LIGHT_GAIN;lightBlend(vw,vh);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.imageSmoothingEnabled=false;}
@@ -16456,13 +15258,12 @@ function renderHUD(vw,vh){
     }
   }
   ctx.fillStyle='rgba(26,15,8,0.55)';
-  if(isCampaign()){
+  {
     ctx.fillRect(vw/2-52*k,3*k,104*k,13*k);
-    const label=G.road?'THE ROAD':G.mode==='rush'?'BOSS '+G.wave+'/'+waveCount():'WAVE '+G.wave+'/'+waveCount();
+    const label=G.mode==='rush'?'BOSS '+G.wave+'/'+waveCount():'WAVE '+G.wave+'/'+waveCount();
     text(ctx,label,vw/2-48*k,5*k,F(9),isBossWave(G.wave)?'#e33':'#ffe94a');
     text(ctx,fmtTime(G.time),vw/2+48*k,5*k,F(9),'#fff','right');
-    if(G.road)text(ctx,ROAD_PLACES[G.road.pi].name,vw/2,17*k,F(7),'#fff2c0','center');
-    else if(G.waveState==='fight'){
+    if(G.waveState==='fight'){
       const left=((G.waveQuota-G.waveSpawned)+G.enemies.length)+' LEFT';
       if(G.objective){
         // the wave's standing lesson, in its colour, for the whole fight
@@ -16478,11 +15279,8 @@ function renderHUD(vw,vh){
       const tag=ek&&G.mode==='classic'?' — '+PATTERN_NAMES[ek]:'';
       text(ctx,(G.mode==='rush'?'NEXT BOSS IN ':'NEXT WAVE IN ')+Math.ceil(G.interLen-G.waveT)+tag,vw/2,17*k,F(7),'#57e86b','center');
     }
-  }else{
-    ctx.fillRect(vw/2-24*k,3*k,48*k,13*k);
-    text(ctx,fmtTime(G.time),vw/2,5*k,F(10),'#fff','center');
   }
-  const bw=Math.min(300*k,vw*0.4),by=(isCampaign()?26:19)*k;
+  const bw=Math.min(300*k,vw*0.4),by=26*k;
   ctx.fillStyle='rgba(0,0,0,0.5)';ctx.fillRect(vw/2-bw/2-1,by,bw+2,6*k);
   ctx.fillStyle='#2a1b42';ctx.fillRect(vw/2-bw/2,by+k,bw,4*k);
   const bk=bankedLevels();
@@ -16515,7 +15313,7 @@ function renderHUD(vw,vh){
   }
 
   // wave banner
-  if(isCampaign()&&!G.road&&(G.waveState==='pre'||G.waveState==='clear')){
+  if((G.waveState==='pre'||G.waveState==='clear')){
     const boss=isBossWave(G.wave);
     const slide=clamp(G.waveT/0.35,0,1);
     const y=vh*(0.30-0.08*slide);
@@ -16746,7 +15544,7 @@ function renderVictory(vw,vh){
   drawSpriteC(ctx,victoryCrownSprite,vw/2,vh*0.10+Math.sin(t*2)*2,3*k);
   text(ctx,'VICTORY',vw/2+2,vh*0.16+2,F(30),'#3a2a08','center');
   text(ctx,'VICTORY',vw/2,vh*0.16,F(30),'#ffd23e','center');
-  text(ctx,G.mode==='road'?'THE FIRST ROAD IS WALKED':G.mode==='rush'?'EVERY BOSS PUT DOWN':'ALL 20 WAVES CLEARED',vw/2,vh*0.16+34*k,F(10),'#fff','center');
+  text(ctx,G.mode==='rush'?'EVERY BOSS PUT DOWN':'ALL 20 WAVES CLEARED',vw/2,vh*0.16+34*k,F(10),'#fff','center');
   const g=runGrade();
   text(ctx,'RANK '+g.letter,vw/2,vh*0.16+48*k,F(14),g.col,'center');
   const y0=vh*0.44;
@@ -16756,7 +15554,7 @@ function renderVictory(vw,vh){
   text(ctx,'DEATHS  '+G.deaths,vw/2-150*k,y0+33*k,F(8),G.deaths?'#ff4d6d':'#57e86b');
   // classic lists four kills in one column; the rush lists two dozen, so it
   // wraps into columns and drops to the small font
-  const roster=G.mode==='road'?[SLAGMAW]:bossRoster();
+  const roster=bossRoster();
   const perCol=G.mode==='rush'?8:G.bossTimes.length,colW=G.mode==='rush'?112*k:150*k;
   G.bossTimes.forEach((bt,i)=>{
     const col=Math.floor(i/Math.max(1,perCol)),row=i%Math.max(1,perCol);
@@ -16794,10 +15592,8 @@ function renderGameover(vw,vh){
   text(ctx,'GAME OVER',vw/2,vh*0.14,F(24),'#ff4d6d','center');
   if(G.mode==='rush')
     text(ctx,'WIPED ON BOSS '+G.wave+' / '+waveCount()+'    '+G.bossKills+' DOWN    '+G.kills+' KILLS',vw/2,vh*0.14+30*k,F(9),'#fff','center');
-  else if(G.mode==='classic')
-    text(ctx,'WIPED ON WAVE '+G.wave+' / 20    '+G.bossKills+'/3 BOSSES    '+G.kills+' KILLS',vw/2,vh*0.14+30*k,F(9),'#fff','center');
   else
-    text(ctx,'SURVIVED  '+fmtTime(G.overSince)+'    LEVEL '+G.level+'    '+G.kills+' KILLS',vw/2,vh*0.14+30*k,F(9),'#fff','center');
+    text(ctx,'WIPED ON WAVE '+G.wave+' / 20    '+G.bossKills+'/3 BOSSES    '+G.kills+' KILLS',vw/2,vh*0.14+30*k,F(9),'#fff','center');
   const y0=vh*0.14+52*k;
   G.players.forEach((p,i)=>{
     const y=y0+i*16*k;
@@ -16895,14 +15691,9 @@ function renderModeSelect(vw,vh){
   const defs=[
     {icon:classicIcon,name:'CLASSIC',sub:'20 WAVES / 3 BOSSES',col:'#ffd23e',
      lines:['a finite raid','bosses at 10 / 15 / 20','breathers between waves','clear wave 20 to WIN']},
-    {icon:endlessIcon,name:'ENDLESS',sub:'SURVIVE FOREVER',col:'#39d5ff',
-     lines:['the original horde','ramps with the clock','bosses every ~3 min','no win, only time']},
     {icon:rushIcon,name:'BOSS RUSH',sub:'24 BOSSES, BACK TO BACK',col:'#ff4d6d',
-     lines:['every raid boss, back to back','no trash, no farming','each kill drops its spell','pure mechanics check']},
-    {icon:classicIcon,name:'THE ROAD',sub:'ACT 1: THE ROAD DOWN',col:'#fff2c0',
-     lines:['walk toward the light','your feet are the weapon','what you do stays done','Slagmaw at the end']}];
-  // four cards now, so they get narrower rather than wider than the screen
-  const cw=Math.min(132*k,(vw-40*k-2*14*k)/defs.length),ch=86*k,gap=14*k,y=vh*0.34;
+     lines:['every raid boss, back to back','no trash, no farming','each kill drops its spell','pure mechanics check']}];
+  const cw=Math.min(150*k,(vw-40*k-2*14*k)/defs.length),ch=86*k,gap=14*k,y=vh*0.34;
   defs.forEach((d,i)=>{
     const x=vw/2-(cw*defs.length+gap*(defs.length-1))/2+i*(cw+gap),sel=G.modeSel===i;
     ctx.fillStyle=sel?'rgba(255,233,74,0.14)':'rgba(255,255,255,0.05)';
@@ -16916,7 +15707,7 @@ function renderModeSelect(vw,vh){
     if(sel&&Math.floor(performance.now()/300)%2===0)text(ctx,'>',x-9*k,y+ch/2-6*k,F(12),d.col,'center');
   });
   // BOSS RUSH: the starting-boss picker sits under the cards
-  if(G.modeSel===2){
+  if(MODES[G.modeSel]==='rush'){
     const S=clamp(G.rushStart||1,1,RUSH_WAVES.length),bd=RUSH_ROSTER[S-1],yb=y+ch+10*k;
     text(ctx,'START AT BOSS  < '+S+'/'+RUSH_WAVES.length+' — '+bd.name+' >',vw/2,yb,F(8),S>1?'#ff4d6d':'#d8c9a3','center');
     text(ctx,S>1?'GEARED AS IF THE FIRST '+(S-1)+' WERE ALREADY DOWN':'LB/RB OR Q/E: START DEEPER IN THE ROSTER',

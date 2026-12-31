@@ -43,7 +43,7 @@ export function rep(src,a,b){a=CRLF(a);b=CRLF(b);if(!src.includes(a))throw new E
 // Returns {src,literals} — literals are the pasted-ready statements.
 const STMT=name=>new RegExp('const '+name+'=[\\s\\S]*?;(?=[ \\t]*(?://[^\\r\\n]*)?(?:\\r?\\n|$))'); // a trailing // note after the ; ends the statement too
 export function injectSpecs(src,specs,tag){
-  const literals=[];
+  const literals=[],crlf=src.includes('\r\n'),nl=t=>crlf?CRLF(t):t.split('\r\n').join('\n'); // keep the file's own line endings
   const after=specs.__after||'lavaTileSprite';
   for(const [name,spec] of Object.entries(specs)){
     if(name.startsWith('__'))continue;
@@ -59,14 +59,24 @@ export function injectSpecs(src,specs,tag){
     }
     literals.push(lit);
     const re=STMT(name);
-    if(re.test(src))src=src.replace(re,CRLF(lit));
+    const old=src.match(re),note=i=>/^(?:[ \t]*\/\/[^\r\n]*)?/.exec(src.slice(i))[0].length; // length of a // note right after a statement
+    if(old){ // in place; a literal that carries its own trailing note replaces the old note too, so landing twice changes nothing
+      let end=old.index+old[0].length;
+      if(/;[ \t]*\/\/[^\r\n]*$/.test(lit))end+=note(end);
+      src=src.slice(0,old.index)+nl(lit)+src.slice(end);
+    }
     else{
       const an=STMT(spec.after||after),m=src.match(an);
       if(!m)throw new Error(tag+': anchor const '+(spec.after||after)+' not found for new const '+name);
-      src=src.slice(0,m.index+m[0].length)+'\r\n'+CRLF(lit)+src.slice(m.index+m[0].length);
+      const at=m.index+m[0].length+note(m.index+m[0].length);
+      src=src.slice(0,at)+nl('\n'+lit)+src.slice(at);
     }
   }
-  for(const [a,b] of (specs.__patches||[]))src=rep(src,a,b);
+  for(const [a,b] of (specs.__patches||[])){
+    if(src.includes(nl(b)))continue; // already in the file
+    if(!src.includes(nl(a)))throw new Error('anchor missing: '+a.slice(0,70));
+    src=src.replace(nl(a),()=>nl(b));
+  }
   return {src,literals};
 }
 export async function applyInject(src,modulePaths){

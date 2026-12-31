@@ -3,6 +3,7 @@
 //   NODE_PATH=/opt/node-tools/node_modules node tools/playtest/test-page.mjs page.html outdir [options]
 //   --size 390x844   --scene second|path|power|boss|full|duet   --seconds 60   --same (allow-same-origin)
 //   --cpu 4          --boss 5   --path frost   --mates 2   --tag name   --fast N (N game steps per frame)
+//   --at 0..4 (which place of The Road)   --quality 1..4 (force the picture down that many steps)   --lang es
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,7 +36,7 @@ await pg.waitForTimeout(400);await shot('0-menu');
 await tapEl(fr.locator('.row .seg button').nth(+A.mates-1));
 if(A.lang){await tapEl(fr.locator('.seg button',{hasText:A.lang.toUpperCase()}).first());await pg.waitForTimeout(200);await shot('0-menu');}
 const HOME=/Try something else|Probar otra cosa/;let again=0;
-{const c=fr.locator('.cards.menu .card').nth(await ev(id=>PT_SCENES.findIndex(s=>s.id===id),A.scene==='power'?'path':A.scene));await c.scrollIntoViewIfNeeded();await tapEl(c);}
+{const c=fr.locator('.cards.menu .card').nth(await ev(id=>PT_SCENES.findIndex(s=>s.id===id),A.scene==='power'?'path':A.scene));if(A.at){await tapEl(fr.locator('.at button').nth(+A.at));}else{await c.scrollIntoViewIfNeeded();await tapEl(c);}}
 if(A.scene==='power'){await pg.waitForTimeout(150);await tapEl(fr.locator('.seg button').nth(1));}
 if(A.scene!=='full'&&A.scene!=='road'){
   await pg.waitForTimeout(200);await shot('1-pick');
@@ -64,9 +65,11 @@ while(Date.now()-t0<+A.seconds*1000){
   // a plain human: run from the closest foe, otherwise wander; go to a fallen friend
   ang=s.near?Math.atan2(-s.near.y,-s.near.x)+(s.near.b?0:0.6):ang+0.12;
   if(A.scene==='road'){ // walk the road the way its bots do, and photograph each of its moments once
-    const q=await ev(()=>{const R=G.road,p=G.players[0],s=p.dead?{x:0,y:0}:ROADBOTS.play(G,p,window.__m||(window.__m={}),{style:'verb'});
+    const q=await ev(A_q=>{const R=G.road,p=G.players[0],s=p.dead?{x:0,y:0}:ROADBOTS.play(G,p,window.__m||(window.__m={}),{style:'verb'});
       const g=R.graves.reduce((m,g)=>Math.max(m,g.done?0:g.covN),0),f=R.flashes.map(f=>f.kind).join();
-      return {s,k:G.waveState==='boss'?(R.flood&&G.time-R.flood>5?'flood':G.waveT>6?'boss':''):f.includes('seal')?'sealed':f.includes('pier')?'island':g>=7?'circle':R.lava&&roadMolten(p.x,p.y)&&R.sink.length?'drown':R.lava&&roadMolten(p.x,p.y)?'lava':PT.roadTip?'tip-'+R.place:''};});
+      if(PT.last&&A_q>=0&&PT.q<A_q){while(PT.q<A_q)PT_STEPS[PT.q++]();}
+      const E=R.ember,cr=R.place==='crystal',C=R.push[0];window.__st=window.__st||{};if(E&&R.stats.lamp)__st.lamp=1;
+      return {s,k:E?(f.includes('flare')?(R.lamps.some(l=>l.big&&l.done&&G.time-l.t<0.4)?'beacon':PT.did.pass&&!__st.pass?(__st.pass=1,'pass'):'lamp'):E.on>0?'friend-holds':PT.roadTip?'tip-lantern'+(PT.did.lamp?'2':E.on<0?'0':'1'):G.time>12?'dark':''):cr?(f.includes('ringing')?(R.hearts.some(h=>h.done)?'heart':'meet'):C.n>3?'cutting':PT.roadTip?'tip-crystal'+(PT.did.cut?'2':''):''):G.waveState==='boss'?(R.flood&&G.time-R.flood>5?'flood':G.waveT>6?'boss':''):f.includes('seal')?'sealed':f.includes('pier')?'island':g>=7?'circle':R.lava&&roadMolten(p.x,p.y)&&R.sink.length?'drown':R.lava&&roadMolten(p.x,p.y)?'lava':PT.roadTip?'tip-'+R.place:''};},A.quality!=null?+A.quality:-1);
     if(Math.hypot(q.s.x,q.s.y)>0.1)ang=Math.atan2(q.s.y,q.s.x);
     if(q.k&&!log['r'+q.k]){log['r'+q.k]=1;await shot('road-'+q.k);}
   }

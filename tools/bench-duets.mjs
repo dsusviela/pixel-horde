@@ -5,6 +5,7 @@
 //
 //   node tools/bench-duets.mjs [teams] [--picks 12]   teams x habits, crowd and single
 //   node tools/bench-duets.mjs pairs [--picks 12]     every duet alone, with its share of the median
+//   node tools/bench-duets.mjs grand                 the four grand spells, each alone, 3 or 4 players
 //   node tools/bench-duets.mjs curve                  what a kit deals by pick count (the damage curve is fitted to this)
 //   --clones / --np 3 / --seeds 2 narrow the team bench; paths not written yet borrow drafted kits
 //
@@ -14,7 +15,7 @@ import {draftBuild,benchTeam,benchHorde,teamOf,mean,median} from './duet-bots.mj
 
 const argv=process.argv.slice(2);
 const opt=(n,d)=>{const i=argv.indexOf('--'+n);return i<0?d:argv[i+1];};
-const MODE=['teams','pairs','curve'].indexOf(argv[0])>=0?argv[0]:'teams';
+const MODE=['teams','pairs','grand','curve'].indexOf(argv[0])>=0?argv[0]:'teams';
 const PICKS=+opt('picks',12),SEC=+opt('sec',30);
 const pad=(v,n)=>String(v).padStart(n),pct=(a,b)=>((a/b-1)*100>=0?'+':'')+((a/b-1)*100).toFixed(0)+'%';
 const g0=boot(1),IDS=[...g0.ev('SCHOOL_IDS')];
@@ -62,4 +63,12 @@ if(MODE==='teams'){
     for(const single of [false,true]){const a=row(ids,{single,habit:'ignore'});if(same){out.push([a]);continue;}
       const h=row(ids,{single,habit:'huddle'}),m=row(ids,{single,habit:'dance',duets:false}),d=row(ids,{single,habit:'dance'});out.push([a,h,m,d,pct(d,Math.max(m,a))]);}
     console.log(t.replace(/illusion/g,'illus').padEnd(28),out.map(r=>r.map(v=>pad(typeof v==='number'?v.toFixed(0):v,7)).join('')).join('   |  '));}
+}
+
+if(MODE==='grand'){
+  const NP=+opt('np',3),ids=['destro','necro','frost','illusion'].slice(0,NP),o={seconds:41,level:PICKS+1,seed:100},kits=ids.map((id,i)=>draftBuild(id,PICKS,100+i*13));
+  const b=[benchHorde(kits,{...o,only:'none',duets:false}).dps,benchTeam(kits,{...o,single:true,only:'none',duets:false}).dps];
+  console.log(NP+' players, one cast in 41 s; party alone '+b.map(v=>v.toFixed(0)).join(' / ')+'\ngrand spell      cast  crowd+   one body+');
+  for(const d of g0.ev('GRANDS')){const c=benchHorde(kits,{...o,only:d.key}),s=benchTeam(kits,{...o,single:true,only:d.key});
+    console.log(d.key.padEnd(16),pad(c.fired+'/'+s.fired,5),pad(pct(c.dps,b[0]),7),pad(pct(s.dps,b[1]),9));}
 }

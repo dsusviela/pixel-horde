@@ -4910,7 +4910,7 @@ const DUET_PAL={destro:['#fff2c0','#ff7a2e','#a8321a'],illusion:['#ffffff','#d9b
   blood:['#ffb0c8','#e0306e','#7a1038'],grove:['#d0ffe8','#3fdca0','#1a7a5a'],dawn:['#ffffff','#fff0b0','#e0b050']};
 // one unit of duet damage: fitted to what a drafted kit deals at that level
 // (bench-duets.mjs curve: about 3.6 x level^2 a second per player in a crowd)
-const duetPow=(p,q)=>{const L=Math.max(1,G.level);return L*(L+2.5)*(p.dmgMul+q.dmgMul)/2*DUET_CFG.k;};
+const duetPow=(p,q)=>{const L=Math.max(1,G.level);return 1.25*L*(L+2.5)*(p.dmgMul+q.dmgMul)/2*DUET_CFG.k;};
 const DU_FLAT=new Set(['shock','rain','drop','giant','cord','prism','march','trail','track','well','garden','wall','mantle','burst','flash'].map(k=>'du_'+k).concat(['gr_sun','gr_host','gr_hour','gr_tree','gr_root'])); // everything but the small signs worn overhead
 let inDuet=0; // read by damageEnemy: duet damage prices no boss and no wave
 function duHit(f,e,mul){
@@ -4984,7 +4984,7 @@ function fireDuet(p,q,d,x,y,a){
   const f=Object.assign({kind:'du_'+d.does,own:p,p:q,n:d.id,x,y,ang:a,dmg:duetPow(p,q)*d.w,seed:(G.time*13)&63},DUET_DO[d.does](p,q,d,x,y,a));
   f.dur=f.t;G.fx.push(f);
   G.fx.push({kind:'du_flash',own:p,p:q,n:d.id,x,y,t:0.35,dur:0.35});
-  G.texts.push({x,y:y-26,str:d.name,col:DUET_PAL[d.of[0]][1],t:1.6,dur:1.6,vy:-9,size:11});
+  G.texts.push({x,y:y-38,str:d.name,col:DUET_PAL[d.of[0]][1],t:1.6,dur:1.6,vy:-9,size:12});
   sfx('duet');sfx(d.snd||'duet');G.shake=Math.max(G.shake,3);
   (G.duetLog||(G.duetLog={}))[d.key]=((G.duetLog||0)[d.key]||0)+1;
 }
@@ -5591,10 +5591,10 @@ defDuet('stone','dawn',{name:'SUN TITAN',es:'TITÁN DEL SOL',does:'giant',w:5.28
 defDuet('blood','grove',{name:'BRIAR ROPE',es:'SOGA DE ZARZAS',does:'cord',w:4.18,boss:0.11,heal:1,touch:'grove',snd:'souls'});
 defDuet('blood','dawn',{name:'JUDGEMENT',es:'JUICIO',does:'mark',w:4.4,boss:2.7,beam:'dawn',heal:0.004,leap:1,snd:'evocation'});
 defDuet('grove','dawn',{name:'FIRST LIGHT',es:'PRIMERA LUZ',does:'mantle',w:1.71,boss:1.4,ward:0.1,mend:0.008,snd:'icenova'});
-defGrand('sun',{name:'THE SUN FALLS',es:'CAE EL SOL',does:'sun',of:['destro','storm','dawn'],w:9,boss:0.5,snd:'evocation'});
-defGrand('host',{name:'THE LONG MARCH',es:'LA LARGA MARCHA',does:'host',of:['necro','stone','blood'],w:5,boss:0.5,snd:'souls'});
-defGrand('hour',{name:'THE STILL HOUR',es:'LA HORA QUIETA',does:'hour',of:['frost','illusion'],w:4,boss:1,snd:'icenova'});
-defGrand('tree',{name:'THE WORLD TREE',es:'EL ÁRBOL DEL MUNDO',does:'tree',of:['grove','dawn','blood'],w:3,boss:0.5,snd:'souls'});
+defGrand('sun',{name:'THE SUN FALLS',es:'CAE EL SOL',does:'sun',of:['destro','storm','dawn'],w:14,boss:2,snd:'evocation'});
+defGrand('host',{name:'THE LONG MARCH',es:'LA LARGA MARCHA',does:'host',of:['necro','stone','blood'],w:9,boss:2.4,snd:'souls'});
+defGrand('hour',{name:'THE STILL HOUR',es:'LA HORA QUIETA',does:'hour',of:['frost','illusion'],w:9,boss:4,snd:'icenova'});
+defGrand('tree',{name:'THE WORLD TREE',es:'EL ÁRBOL DEL MUNDO',does:'tree',of:['grove','dawn','blood'],w:4,boss:1.35,snd:'souls'});
 SFX_GAP.duready=200;PATH_SFX.duready=()=>{beep(1180,0.07,'sine',240,0.035);};
 SFX_GAP.duwind=300;PATH_SFX.duwind=()=>{beep(330,0.9,'triangle',520,0.05);beep(495,0.9,'sine',780,0.035);};
 SFX_GAP.duet=200;PATH_SFX.duet=()=>{seq([523,784,1046],45,0.35,'triangle',0.10);noiseHit(0.25,0.12,900);};

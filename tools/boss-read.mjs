@@ -17,7 +17,7 @@ const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT||'/opt/no
 const ROOT=path.join(path.dirname(fileURLToPath(import.meta.url)),'..');
 const o={};for(let a=process.argv.slice(2),i=0;i<a.length;i+=2)o[a[i].slice(2)]=a[i+1];
 const [W,H]=(o.size||'1360x800').split('x').map(Number),phone=H>W,SEEN=48,CROP=o.crop&&!phone,[SW,SH]=CROP?o.crop.split('x').map(Number):[W,H]; // --crop 640x440: only the ground round the boss
-const BOSSES=(o.bosses||'wave:slagmaw,wave:pyraxis,geminox,worldeater,arcano,hive').split(','),NPS=(o.np||'1,4').split(',').map(Number);
+const BOSSES=(o.bosses||'wave:hulk,wave:slagmaw,wave:pyraxis,geminox,worldeater,arcano,hive').split(','),NPS=(o.np||'1,4').split(',').map(Number);
 const TEAMS=(o.teams||'destro+frost,illusion+dawn,necro+grove,storm+blood').split(',').map(s=>s.split('+'));
 let html=fs.readFileSync(o.file||path.join(ROOT,'index.html'),'utf8');
 if(phone){ // the same two changes tools/playtest/build.mjs makes for a phone
@@ -41,7 +41,7 @@ function setup(id,np,teams,picks){
     finishLevelup();}
   G.level=Math.round(picks*0.77);G.freeLevels=0;G.xp=0;G.enemies.length=0;HORDE=kind==='horde';
   if(HORDE){G.wave=+nm-1;nextWave();}
-  else{const slot=bossRoster().findIndex(d=>d.id===nm);G.wave=slot+1;if(kind==='wave')for(let w=1;w<60;w++)if(waveDef(w).boss===slot){G.wave=w;break;}
+  else{const slot=bossRoster().findIndex(d=>d.id===nm);G.wave=kind==="wave"&&!slot?5:slot+1;if(kind==='wave')for(let w=1;w<60;w++)if(waveDef(w).boss===slot){G.wave=w;break;}
     G.bossKills=slot;setBiome(bossRoster()[slot].biome||'volcano');openArena();spawnClassicBoss(slot);G.waveState='boss';}
   G.cam.w=G.cam.tw;return JSON.stringify(G.players.map(p=>[p.school,p.school2,Object.keys(p.weapons).length]));
 }

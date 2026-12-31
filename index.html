@@ -5832,7 +5832,7 @@ const SLAGMAW={
      e.sp=0;G.shake=9;sfx('crack');
      addParticles(e.x,e.y,'#ffd85a',40,170);
      for(const f of G.fx)if(f.kind==='pool')f.t=Math.min(f.t,0.4);
-     a.step=0;a.walk=0;a.addT=5;a.offT=11;
+     a.step=0;a.walk=0;a.addT=5;a.offT=G.road?6:11; // the road's graves answer as soon as the forge opens
    }else if(ph===3){
      a.body=slagmawCrackedSprites[0];e.scale=2;e.hopY=0;e.barCol=VOLC.lava;G.bossTint=VOLC.lava;
      e.sp=38;a.walk=1.5;a.riverT=18;a.step=0;a.pos=null;
@@ -11291,7 +11291,7 @@ function roadBossOpen(){
   const b=spawnClassicBoss(1);
   b.hp=b.maxhp=roadBossHp(n);
 }
-const roadBossHp=n=>Math.round(15000*(1+1.1*(n-1))*(1+0.13*(G.level-8)));
+const roadBossHp=n=>Math.round(15000*(1+0.95*(n-1))*(1+0.13*(G.level-8)));
 function roadBossTick(dt,alive){
   const R=G.road,B=R.boss;
   if(G.waveState==='clear'){
@@ -13096,6 +13096,7 @@ function render(){
   if(G.voidTiles)drawOverlay(G.voidTiles,voidFrames,G.time);
   // lava rivers (ground) — VOLCANIC PRESSURE and Slagmaw's cracked cauldron
   if(G.lava)drawOverlay(G.lava,lavaFrames,G.time*1.5,true);
+  if(G.road&&G.road.flood&&G.road.boss.tiles){ctx.fillStyle='rgba(26,3,6,'+(0.5*G.road.boss.fi/G.road.boss.tiles.length).toFixed(3)+')';ctx.fillRect(0,0,vw,vh);} // the flood as dark as the ford, so his orange still reads
   if(G.road)roadDrawGround(ctx,W2V,vw,vh);
   // arena floor + border
   if(G.arena){
@@ -14008,7 +14009,7 @@ function renderVictory(vw,vh){
   text(ctx,'DEATHS  '+G.deaths,vw/2-150*k,y0+33*k,F(8),G.deaths?'#ff4d6d':'#57e86b');
   // classic lists four kills in one column; the rush lists two dozen, so it
   // wraps into columns and drops to the small font
-  const roster=bossRoster();
+  const roster=G.mode==='road'?[SLAGMAW]:bossRoster();
   const perCol=G.mode==='rush'?8:G.bossTimes.length,colW=G.mode==='rush'?112*k:150*k;
   G.bossTimes.forEach((bt,i)=>{
     const col=Math.floor(i/Math.max(1,perCol)),row=i%Math.max(1,perCol);

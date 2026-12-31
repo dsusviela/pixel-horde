@@ -4489,7 +4489,7 @@ definePath('dawn',{
         for(let i=0;i<P.length;i++){
           const a=P[i],b=P[(i+1)%P.length],d=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(3,Math.round(d/11));
           dawnShaft(g,a[0],a[1],b[0],b[1],3,DAWN.body,al*0.8);
-          for(let j=0;j<n;j++){const u=(j+0.5)/n,h=9+9*h2(j,i,f.seed)+4*Math.sin(G.time*5+j*1.7+i),x=lerp(a[0],b[0],u),y=lerp(a[1],b[1],u);dawnShaft(g,x,y,x,y-h,2,DAWN.tints[(i+j)%3],al*0.55,1);} // rays rising off the line
+          for(let j=0;j<n;j++){const u=(j+0.5)/n,h=9+9*h2(j,i,f.seed)+4*Math.sin(G.time*5+j*1.7+i),x=lerp(a[0],b[0],u),y=lerp(a[1],b[1],u);g.fillStyle=DAWN.tints[(i+j)%3];g.globalAlpha=al*0.5;g.beginPath();g.moveTo(x-1.3,y);g.lineTo(x,y-h);g.lineTo(x+1.3,y);g.closePath();g.fill();} // rays rising off the line
           dawnStar(g,a[0],a[1]-2,9+2*Math.sin(G.time*6+i),al);
         }
         g.globalAlpha=1;

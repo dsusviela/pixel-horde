@@ -15,7 +15,8 @@
 //                               parties of n, in order (a hand-picked team)
 //   --seeds   1,2 or 1-6        (default 1)
 //   --mode    classic|rush      (default classic: 20 waves, bosses at 10, 15, 20)
-//   --until   10                stop as a win once wave 10 is beaten (Slagmaw)
+//   --until   15                stop as a win once that wave's boss is dead (10 = Slagmaw,
+//                               which ends the run BEFORE anyone takes a second path)
 //   --pick    greedy|random     drafter, as in path-overlap.mjs (default greedy)
 //   --guard   0.35              incoming damage x this (default 1). See below.
 //   --bosshp  0.6               boss health x this (default 1). See below.
@@ -208,11 +209,11 @@ function play(job){
   for(let i=0;i<n;i++)g.addPad();
   G0.state='title';for(let i=0;i<n;i++)g.ev('joinPlayer')(i,0);
   g.ev('startRun')(job.mode);g.ev(TAGS(job.guard));
-  const G=g.G,T=g.ev('__T'),take=g.ev('takeOffer'),fin=g.ev('finishLevelup'),t0=Date.now();
+  const G=g.G,T=g.ev('__T'),take=g.ev('takeOffer'),fin=g.ev('finishLevelup'),t0=process.cpuUsage().user;
   g.haz=g.ev('hazardAt');g.solid=g.ev('solidAt');
   const st=G.players.map((_,i)=>({dir:i%2?1:-1,x:0,y:0,stuck:0,det:0,mx:0,my:0,g:0}));
   const picks=G.players.map(()=>[]),bosses=[];let fight=null,res='timeout',firstDown=null,wave1=null;
-  for(let k=0;G.time<4000;k++){
+  for(let k=0;G.time<(job.mode==='rush'?12000:4000);k++){
     if(G.state==='levelup'){
       let q=0;
       while(G.levelupPicks&&G.levelupPicks.some(p=>!p.done)&&q++<10)for(const pk of G.levelupPicks)if(!pk.done){
@@ -248,7 +249,7 @@ function play(job){
   const round=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,Math.round(v)]));
   return Object.assign({key:keyOf(job)},job,{res,wave:G.wave,level:G.level,time:Math.round(G.time),bosses,last,downs:T.downs,firstDown,kills:G.kills,
     by:round(T.by),boss:round(T.boss),early:wave1?round(wave1):Object.assign(round(T.by),{time:Math.round(G.time)}),hits:Object.fromEntries(Object.entries(T.hits).map(([k,v])=>[k,+v.toFixed(1)])),
-    picks,wall:+((Date.now()-t0)/1000).toFixed(1)});
+    picks,cpu:+((process.cpuUsage().user-t0)/1e6).toFixed(1)});
 }
 
 // ----------------------------------------------------------------- report --
@@ -257,9 +258,9 @@ function report(files){
   for(const f of files)for(const l of fs.readFileSync(f,'utf8').split('\n')){if(!l)continue;const r=JSON.parse(l);if(r.err){bad++;console.log('ERROR',r.key,r.err);continue;}seen.set(r.key,r);}
   const R=[...seen.values()];if(!R.length){console.log('no runs');return;}
   const pct=v=>(100*v).toFixed(0)+'%',P=(s,n)=>String(s).padStart(n),K=v=>v>=1e6?(v/1e6).toFixed(1)+'M':v>=1000?(v/1000).toFixed(0)+'k':v.toFixed(0);
-  const bossIds=[...new Set(R.flatMap(r=>r.bosses.map(b=>b.id)))].slice(0,6);
   for(const [cfg,rs] of Object.entries(R.reduce((m,r)=>{const c=r.mode+(r.until?' until '+r.until:'')+', '+r.n+'p '+r.kind+', '+r.pick+', guard '+r.guard+(r.bosshp!==1?', boss hp '+r.bosshp:'');(m[c]=m[c]||[]).push(r);return m;},{}))){
     console.log('\n== '+cfg+': '+rs.length+' runs, '+pct(mean(rs.map(r=>+(r.res==='win'))))+' won ==');
+    const bossIds=[...new Set(rs.flatMap(r=>r.bosses.map(b=>b.id)))].slice(0,8);
     // in `mixed` only seat 1 was chosen; every other table counts whoever walked the path
     const seats=r=>r.kind==='mixed'?[0]:r.team.map((_,i)=>i);
     const row=(name,sel)=>{
@@ -300,13 +301,14 @@ else{
   const J=jobs();
   if(CMD==='jobs'){J.forEach(j=>console.log(keyOf(j)));console.log(J.length+' runs');process.exit(0);}
   const have=new Set(fs.existsSync(OUT)?fs.readFileSync(OUT,'utf8').split('\n').filter(Boolean).map(l=>{const r=JSON.parse(l);return r.err?'':r.key;}):[]);
-  const t0=Date.now(),B=+arg('budget','1e9');let done=0,left=0;
+  const t0=Date.now(),B=+arg('budget','1e9');let done=0,left=0,threw=0;
   for(const j of J){
     if(have.has(keyOf(j)))continue;
     if((Date.now()-t0)/1000>B){left++;continue;}
-    let r;try{r=play(j);}catch(e){r=Object.assign({key:keyOf(j)},j,{err:String(e.stack).slice(0,300)});}
+    let r;try{r=play(j);}catch(e){r=Object.assign({key:keyOf(j)},j,{err:String(e.stack).slice(0,300)});threw++;}
     fs.appendFileSync(OUT,JSON.stringify(r)+'\n');done++;
-    console.log(r.err?'ERROR '+r.key+' '+r.err:r.key+' -> '+r.res+' wave '+r.wave+' lv '+r.level+' t '+r.time+'s downs '+r.downs+' bosses '+r.bosses.map(b=>b.id+' '+b.t+'s').join(', ')+(r.last?' stopped by '+r.last.id+' at '+Math.round(100*r.last.left)+'%':'')+' ['+r.wall+'s]');
+    console.log(r.err?'ERROR '+r.key+' '+r.err:r.key+' -> '+r.res+' wave '+r.wave+' lv '+r.level+' t '+r.time+'s downs '+r.downs+' bosses '+r.bosses.map(b=>b.id+' '+b.t+'s').join(', ')+(r.last?' stopped by '+r.last.id+' at '+Math.round(100*r.last.left)+'%':'')+' ['+r.cpu+'s cpu]');
   }
-  console.log(done+' played, '+left+' left in this slice, '+((Date.now()-t0)/1000).toFixed(0)+'s, '+OUT);
+  console.log(done+' played, '+left+' left in this slice, '+((Date.now()-t0)/1000).toFixed(0)+'s, '+OUT+(threw?', '+threw+' THREW':''));
+  if(threw)process.exitCode=1;
 }

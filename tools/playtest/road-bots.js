@@ -41,6 +41,32 @@ function pick(G,p,skip){
 }
 
 const V={};
+// CARRY: pick the ember up, let the light grow while they gather, spend it on the next lamp or beacon.
+// Friends stay beside the holder and take it when it has grown: every hand-over burns what followed.
+V.carry=function(G,p,m,o){
+  const R=G.road,E=R.ember,L=alive(G);if(!E)return go(G,p,R.goal.x,R.goal.y);
+  const pairUp=o.style==='verb'&&L.length>1;
+  if(E.on<0){const n=L.slice().sort((a,b)=>hyp(a.x-E.x,a.y-E.y)-hyp(b.x-E.x,b.y-E.y))[0];return n===p?go(G,p,E.x,E.y,0.5):go(G,p,E.x-24,E.y+(rank(G,p)&1?26:-26));}
+  if(E.on===p.idx){
+    const T=(R.targets||[]).filter(t=>!t.done&&t.x>p.x-70).sort((a,b)=>hyp(a.x-p.x,a.y-p.y)-hyp(b.x-p.x,b.y-p.y))[0]||{x:R.goal.x,y:R.goal.y};
+    const near=G.enemies.filter(e=>!e.dead&&hyp(e.x-p.x,e.y-p.y)<100).length,d=hyp(T.x-p.x,T.y-p.y);
+    if(d<70&&E.q<0.75&&near>1&&T.r){const a=Math.atan2(p.y-T.y,p.x-T.x)+0.6;return go(G,p,T.x+Math.cos(a)*52,T.y+Math.sin(a)*52);} // round it until the light has grown
+    return go(G,p,T.x,T.y,d<40?0.3:0.8);
+  }
+  const h=G.players[E.on];if(!pairUp)return V.kite(G,p,m);
+  const near=G.enemies.filter(e=>!e.dead&&hyp(e.x-h.x,e.y-h.y)<95).length,first=L.filter(q=>q!==h).sort((a,b)=>hyp(a.x-h.x,a.y-h.y)-hyp(b.x-h.x,b.y-h.y))[0];
+  if(first===p&&E.q>0.8&&near>=4)return go(G,p,h.x,h.y,0.2);
+  const s=rank(G,p)&1?1:-1;return go(G,p,h.x+30,h.y+s*36);
+};
+// CUT: straight for the next heart; friends cut their own way in from the other side and meet there
+V.cut=function(G,p,m,o){
+  const R=G.road,t=pick(G,p,0),wx=t?t.x:R.goal.x,wy=t?t.y:R.goal.y,L=alive(G),d=hyp(wx-p.x,wy-p.y);
+  let y=wy;if(o.style==='verb'&&L.length>1&&d>105)y+=(rank(G,p)&1?1:-1)*42;
+  const a=dodge(G,p,22),dx=wx-p.x,dy=y-p.y,wall=(R.push&&R.push[p.idx].at)?1:0;
+  // keep the stick square to the wall: one axis at a time cuts cleaner
+  let ux=Math.abs(dx)>6?Math.sign(dx):0,uy=Math.abs(dy)>6?Math.sign(dy)*(Math.abs(dx)<60||!wall?Math.min(1,Math.abs(dy)/40):0):0;
+  return clampLen(ux+a.x*(wall?0.15:0.6),uy+a.y*(wall?0.15:0.6),1);
+};
 // CIRCLE: get to the ring of stones and walk round it. With a friend, go the other way round and meet.
 V.circle=function(G,p,m,o){
   const n=alive(G).length,r=rank(G,p),pairUp=o.style==='verb';
@@ -95,7 +121,9 @@ V.bossWant=function(G,p,m,o){
   const safe=G.fx.find(f=>f.kind==='safe'&&f.t>0&&f.boss===b);
   if(safe)return W(safe.x+(p.x-safe.x)*0.3,safe.y+(p.y-safe.y)*0.3,2.5); // the pale disc: go in
   if(a.cast==='ring'&&a.ringDir<0){const t=Math.atan2(p.y-b.y,p.x-b.x),r=(a.ringR||72)+26;return W(b.x+Math.cos(t)*r,b.y+Math.sin(t)*r,2);} // the wall comes in: be outside it
-  if(G.fx.some(f=>f.kind==='mark'&&f.p===p&&f.t>0)){const t=Math.atan2(p.y-A.y,p.x-A.x);return W(A.x+Math.cos(t)*A.w*0.42,A.y+Math.sin(t)*A.h*0.40);} // carry the brand to the rim
+  if(G.fx.some(f=>f.kind==='mark'&&f.p===p&&f.t>0)){
+    const z=(R.braz||[]).slice().sort((q,c)=>hyp(q.x-p.x,q.y-p.y)-hyp(c.x-p.x,c.y-p.y))[0];if(verb&&z)return W(z.x+(p.idx&1?14:-14),z.y+10,1.2); // to a brazier: lit, it drinks the brand; cold, the brand lights it
+    const t=Math.atan2(p.y-A.y,p.x-A.x);return W(A.x+Math.cos(t)*A.w*0.42,A.y+Math.sin(t)*A.h*0.40);} // carry the brand to the rim
   if(verb&&R.lines&&b.phase>1){
     const L=R.graves.filter(g=>!g.done).sort((q,c)=>hyp(q.x-p.x,q.y-p.y)-hyp(c.x-p.x,c.y-p.y));
     if(L.length){const t=L[o.style==='verb'?0:Math.min(rank(G,p),L.length-1)],g=Math.atan2(p.y-t.y,p.x-t.x),D=hyp(p.x-t.x,p.y-t.y),dir=(rank(G,p)&1)?-1:1;

@@ -60,11 +60,54 @@ const ring=(q,r,n,a0,a1)=>Array.from({length:n+1},(_,i)=>{const a=a0+(a1-a0)*i/n
   const g=start('ford'),G=g.G,q=G.road.piers[0];put(g,0,q.x-q.r,q.y);G.road.rock.set(-1,{x:0,y:0,b:1e9,lt:0,n:0,by:0,set:0});let t=0;
   walk(g,[ring(q,19,60,Math.PI,Math.PI*9)],12,i=>{t=i/60;return !q.done;});say(q.done,'one walker sets a pier by going round twice ('+t.toFixed(1)+' s)');
 }
+{ // CARRY: the ember is picked up, its light grows, and a lamp spends it on what followed
+  const g=start('lantern',1,{level:2}),G=g.G,R=G.road,E=R.ember,q=R.lamps[0];put(g,0,E.x-30,E.y);
+  walk(g,[[{x:E.x,y:E.y}]],2);say(E.on===0&&E.q>0,'walking over the ember picks it up and it grows');
+  for(let i=0;i<300;i++)g.step(1/60);say(E.q>=1,'full light after a few seconds');
+  put(g,0,q.x-40,q.y);const a=g.ev('spawnEnemy')('tank',q.x-60,q.y),b=g.ev('spawnEnemy')('tank',q.x+230,q.y);a.sp=b.sp=0;a.hp=b.hp=1e9;
+  walk(g,[[{x:q.x,y:q.y}]],2,()=>!q.done);say(q.done&&a.dead&&!b.dead,'lighting a lamp burns what stands in the light, not beyond it');
+  say(g.ev('roadLit')(q.x+20,q.y)&&!g.ev('roadLit')(q.x+230,q.y),'the lamp stays lit; the dark is not aimed into');
+}
+{ // passed by touch, and dropped by the fallen
+  const g=start('lantern',2,{level:2}),G=g.G,E=G.road.ember;put(g,0,E.x,E.y);put(g,1,E.x+60,E.y);for(let i=0;i<290;i++)g.step(1/60);
+  const e=g.ev('spawnEnemy')('tank',E.x+60,E.y);e.sp=0;e.hp=1e9;put(g,1,E.x+10,E.y);for(let i=0;i<5;i++)g.step(1/60);
+  say(E.on===1&&e.dead,'a friend\'s touch takes the ember, and the hand-over burns');
+  G.players[1].dead=true;g.step(1/60);g.step(1/60);say(E.on===-1||E.on===0,'the fallen drop it');
+}
+{ // CUT: the owner's crystal rules, and the walls themselves
+  const g=start('crystal',1,{level:6}),G=g.G,R=G.road,f=R.fields[0],A=g.ev('tileAt'),B=g.ev('roadChip');
+  let solid=0,open=0,at=null;for(let ty=-20;ty<20;ty++)for(let tx=Math.floor(f.a/16)+2;tx<Math.floor(f.b/16)-2;tx++){if(A(tx,ty)===1){solid++;if(!at&&ty>4&&A(tx+1,ty)===1)at=[tx,ty];}else open++;}
+  say(solid>200&&open>15,'walls with thin ways already open ('+solid+' shards, '+open+' open)');
+  let h=0;while(A(at[0],at[1])===1&&h<9){B(at[0],at[1],1,G.players[0]);h++;}say(h===3,'the weakest shot needs three hits');
+  h=0;while(A(at[0]+1,at[1])===1&&h<9){B(at[0]+1,at[1],28*1.75*0.6,G.players[0]);h++;}say(h===2,'an ordinary shot needs two');
+  let row=0;for(let ty=6;ty<22&&!row;ty++){let ok=1;for(let k=0;k<6;k++)if(A(Math.floor(f.a/16)+4+k,ty)!==1)ok=0;if(ok)row=ty;}
+  const x0=(Math.floor(f.a/16)+4)*16;R.cut.set((x0/16-1)+','+row,{by:-1,t:0});g.ev('tileCache').clear();put(g,0,x0-8,row*16+8);const p=G.players[0],gems=G.gems.length;let aimed=0,t=0;
+  walk(g,[[{x:x0+90,y:row*16+8}]],6,i=>{t=i/60;if(p.wallT)aimed++;return p.x<x0+80;});
+  say(aimed>5,'pushing into a shard aims at it');say(p.x>=x0+80,'five shards cut in '+t.toFixed(1)+' s');
+  say(R.gemAcc>0||G.gems.length>gems,'broken shards drop xp');
+  const w=g.ev('spawnEnemy')('swarm',x0+60,(row+3)*16+8);w.flow=1;w.wraith=1;w.hp=1e9;p.weapons={};g.pads[0].axes[0]=g.pads[0].axes[1]=0;const d0=Math.hypot(w.x-p.x,w.y-p.y);for(let i=0;i<40;i++)g.step(1/60);
+  say(Math.hypot(w.x-p.x,w.y-p.y)<d0-8,'ghosts come through the walls');
+}
+{ // reaching a heart rings the crystal: near and far down the way you cut
+  const g=start('crystal',1,{level:6}),G=g.G,R=G.road,q=R.hearts[1];put(g,0,q.x-30,q.y);
+  const e=g.ev('spawnEnemy')('tank',q.x+70,q.y);e.sp=0;e.hp=1e9;for(let i=8;i<12;i++)g.ev('roadBreak')(Math.floor(q.x/16)-i,Math.floor(q.y/16),0);
+  const u=g.ev('spawnEnemy')('tank',(Math.floor(q.x/16)-9)*16+8,Math.floor(q.y/16)*16+8);u.sp=0;u.hp=1e9;
+  walk(g,[[{x:q.x,y:q.y}]],2);say(q.done&&e.dead&&u.dead,'a heart reached shatters what is near, and rings down the tunnel');
+}
+{ // SLAGMAW: a lit brazier drinks the brand, a cold one is lit by it; his crystals stand until the hammer
+  const g=start('slagmaw',1,{level:7,keep:{beacons:1,crystals:4,graves:5,piers:4}}),G=g.G,R=G.road;put(g,0,R.arenaX,g.ev('roadY')(R.arenaX));for(let i=0;i<5;i++){g.step(1/60);g.ev('updateCamera')(1/60);}
+  say(G.waveState==='boss'&&R.kept.beacons===1&&R.kept.crystals===4&&R.stand.size===16,'one brazier burns, four crystals stand '+JSON.stringify(R.kept));
+  const lit=R.braz.find(b=>b.done),cold=R.braz.find(b=>!b.done),n=G.fx.length,P=g.ev('pushPool');P(G.boss,lit.x+50,lit.y,42,22,0.05,'#ff3b1e','circle');P(G.boss,cold.x+10,cold.y,42,22,0.05,'#ff3b1e','circle');P(G.boss,G.arena.x,G.arena.y,42,22,0.05,'#ff3b1e','circle');
+  g.ev('roadBrand')(n);say(G.fx[n].t<1&&G.fx[n+1].t<1&&cold.done&&G.fx[n+2].t>20,'brands burn out at a brazier, light a cold one, and burn on elsewhere');
+  const k=[...R.stand.keys()][0].split(','),X=+k[0]*16+16,Y=+k[1]*16+16;
+  G.ebullets.push({x:X-40,y:Y,vx:90,vy:0,r:3,dmg:1,life:9,col:'#fff',boss:1});const b=G.ebullets[G.ebullets.length-1];for(let i=0;i<40;i++)g.step(1/60);say(b.dead||!G.ebullets.includes(b),'a crystal stops his shot');
+  g.ev('roadSlam')(X,Y,40);say(R.stand.size===12&&g.ev('tileAt')(+k[0],+k[1])!==1,'the hammer breaks it');
+}
 for(const NP of (process.env.NP||'1,2,4').split(',').map(Number)){
-  const A=[1,2].map(seed=>runRoad({seed,np:NP,style:'verb'}));
+  const A=[1,2].map(seed=>runRoad({seed,np:NP,style:'verb',max:500}));
   const best=A.find(r=>r.state==='victory')||A[0];
   say(A.some(r=>r.state==='victory'),NP+'p: the verb bots walk the whole road ('+A.map(r=>r.state+' '+r.time+' s').join(', ')+')');
-  say(best.boss&&best.boss.kept.graves>=4&&best.boss.kept.piers>=3,NP+'p: what they did stands in the arena '+JSON.stringify(best.boss&&best.boss.kept));
+  say(best.boss&&best.boss.kept.graves>=4&&best.boss.kept.piers>=3&&best.boss.kept.beacons===3&&best.boss.kept.crystals>=3,NP+'p: what they did stands in the arena '+JSON.stringify(best.boss&&best.boss.kept));
 }
 { // nothing of it leaks into the other modes, and every place starts on its own
   const g=start('ford');g.ev('startRun')('classic');say(!g.G.road&&g.G.terrain===null,'classic starts clean after a road run');

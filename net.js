@@ -218,6 +218,14 @@ function encodeSnapshot(){
     arena:G.arena?{x:G.arena.x,y:G.arena.y,w:G.arena.w,h:G.arena.h,
       pillars:G.arena.pillars.map(function(q){return {x:q.x,y:q.y,hw:q.hw,hh:q.hh};})}:null,
     creep:G.creep?Array.from(G.creep):null,
+    // the ground itself: without these a guest walked a green meadow while
+    // standing in lava only the host could see
+    biome:G.biome,terrain:G.terrain||null,fade:r2(G.fade||0),
+    lava:G.lava?Array.from(G.lava):null,
+    voidTiles:G.voidTiles?Array.from(G.voidTiles):null,
+    objective:G.objective||null,objectiveCol:G.objectiveCol||null,
+    descent:G.descent||null,
+    camLock:G.camLock?{x:r1(G.camLock.x),y:r1(G.camLock.y),w:r1(G.camLock.w)}:null,
     players:G.players.map(encPlayer),
     enemies:G.enemies.filter(function(e){return !e.dead;}).map(encEnemy),
     // glow/prism/star ride along: they are what makes a school bolt look like a
@@ -298,6 +306,12 @@ function applySnapshot(snap){
   var a=snap.arena;
   G.arena=a?{x:a.x,y:a.y,w:a.w,h:a.h,pillars:a.pillars||[]}:null;
   G.creep=snap.creep?new Set(snap.creep):null;
+  if(typeof setTerrain==='function')setTerrain(snap.terrain||null);
+  if(typeof setBiome==='function')setBiome(snap.biome||'surface');
+  G.lava=snap.lava?new Set(snap.lava):null;
+  G.voidTiles=snap.voidTiles?new Set(snap.voidTiles):null;
+  G.fade=snap.fade||0;G.descent=snap.descent||null;G.camLock=snap.camLock||null;
+  G.objective=snap.objective||null;G.objectiveCol=snap.objectiveCol||null;
   if(snap.tiles){
     G.tileOverride=new Map(snap.tiles);
     try{if(typeof chunkCanvases!=='undefined')chunkCanvases.clear();}catch(e){}

@@ -20,7 +20,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '..');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
 const GUESTS = +arg('guests', 1), MODE = arg('mode', 'classic'), UNTIL = arg('until', 'wave=2');
-const TIMEOUT = +arg('timeout', 180), SHOTS = arg('shots', ''), NETJS = arg('net', ''), PORT = +arg('port', 8795);
+const TIMEOUT = +arg('timeout', 180), SHOTS = arg('shots', ''), NETJS = arg('net', ''), PORT = +arg('port', 20000 + process.pid % 20000);
 const { chromium } = createRequire(import.meta.url)('playwright'); // resolved through NODE_PATH
 
 const srv = http.createServer((q, r) => {

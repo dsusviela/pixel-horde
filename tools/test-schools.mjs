@@ -358,6 +358,7 @@ for(const path of PATHS)for(const pid of S0[path].passives){
     const out=[];
     for(let i=0;i<600;i++){
       G.xp=0;me.invuln=ally.invuln=0;if(me.hp<30)me.hp=60;if(ally.hp<30)ally.hp=60;
+      if(i%150===75)for(const p of [me,ally]){p.hurtCd=0;g.ev('hurtPlayer')(p,14);} // sure bites, for kits that let nobody near
       if(i%60===0)for(let k=0;k<6;k++)g.ev('spawnEnemy')('chaser',me.x+Math.cos(k+i)*50,me.y+Math.sin(k+i)*50);
       ally.x=me.x+20;ally.y=me.y;g.pads[0].axes[0]=i%120<60?0.8:-0.8;
       g.step(1/60);
@@ -444,6 +445,45 @@ if(PATHS.indexOf('blood')>=0){
     const saved=!a.dead&&a.hp>=a.maxhp*0.24;a.invuln=0;a.hp=10;ev('bossHit')(a,0.4);const second=a.dead;
     a.dead=false;a.hp=a.maxhp;a.pv.stub=0;a.invuln=0;ev('bossHit')(a,3);
     say(saved&&second&&a.dead,'stubborn heart: refuses one killing blow, not two in a row, and never a wipe');
+  }
+}
+
+// ---- grove: planted by walking, fed by friends, and never left behind ----
+if(PATHS.indexOf('grove')>=0){
+  const set=()=>{const g=solo(19,'classic',2),G=g.G,[a,b]=G.players;a.school='grove';a.weapons={};b.weapons={};G.level=20;b.x=a.x+300;
+    const foe=(x,y,hp=1e6)=>{const e=g.ev('spawnEnemy')('chaser',x,y);e.hp=e.maxhp=hp;e.sp=0;e.dmg=0;g.ev('rebuildGrid')();return e;};
+    const run=(sec,vx=0,each)=>{for(let i=0;i<sec*60;i++){G.xp=0;G.spawnT=9;G.waveT=9;a.invuln=b.invuln=1;g.pads[0].axes[0]=vx;if(each)each();g.step(1/60);}};
+    const plants=k=>G.fx.filter(f=>f.plant&&f.t>0.3&&(!k||f.kind===k));
+    return {g,G,a,b,foe,run,plants,ev:g.ev,cast:(id,lv=4)=>g.ev('castSpell')(a,id,lv,a.x,a.y,1,false)};};
+  {
+    const far=vx=>{const q=set();q.run(1.6,vx);q.foe(q.a.x+100,q.a.y);q.cast('briar',6);return Math.max(...q.plants('grbriar').map(f=>Math.abs(f.x-q.a.x)));};
+    const stood=far(0),walked=far(1);
+    say(stood<45&&walked>60,'briar path: grows back along the steps ('+walked.toFixed(0)+'px), round the feet of a mage who stands ('+stood.toFixed(0)+'px)');
+  }
+  {
+    const q=set();for(let i=0;i<120;i++){q.foe(q.a.x+60,q.a.y);for(const id of spellsOf('grove'))q.cast(id,6);q.G.enemies.length=0;}
+    const n=q.plants().length;say(n<=26,'grove: 120 rounds of casting leave '+n+' plants (12 briars, 7 seeds, 4 flowers, 2 lotuses, 1 oak at most)');
+  }
+  {
+    const q=set();q.foe(q.a.x+60,q.a.y);for(let i=0;i<3;i++)q.cast('snapdragon');q.run(8.5);
+    const size=Math.max(...q.plants('grsnap').map(f=>f.n)),x0=q.a.x;q.a.x+=280;q.b.x=q.a.x;q.G.cam.x+=280;q.G.enemies.length=0;q.run(4);
+    const P=q.plants('grsnap'),near=P.filter(f=>Math.hypot(f.x-q.a.x,f.y-q.a.y)<110);
+    say(size>=1&&P.length===3&&near.length===3&&Math.max(...P.map(f=>f.n))<=size,'grove: thrown 280px away, all three flowers tunnel after their mage');
+  }
+  {
+    const fed=(d,who)=>{const q=set();q.foe(q.a.x+60,q.a.y);q.cast('snapdragon');const f=q.plants('grsnap')[0],g0=f._g,e=q.foe(f.x+d,f.y,5);q.ev('damageEnemy')(e,50,who?q.b:q.a);return f._g-g0;};
+    say(fed(30,1)>0&&Math.abs(fed(30,1)-fed(30,0))<1e-9&&fed(110,1)===0,'grove: a friend\u2019s kill beside a plant feeds it like your own, one far off does not');
+  }
+  {
+    const q=set();q.a.pas={haven:3,barkskin:2};q.foe(q.a.x+80,q.a.y);q.cast('lifebloom');q.G.enemies.length=0;const f=q.plants('grbloom')[0];
+    const mend=dx=>{q.b.hp=40;q.b.armV=0;q.b.armT=0;q.run(2,0,()=>{q.b.x=f.x+dx;q.b.y=f.y;});return q.b.hp-40;};
+    const out=mend(160),bare=q.b.armV,inn=mend(10);
+    say(out===0&&bare===0&&inn>5&&q.b.armV>0.2,'grove: a friend in the garden mends (+'+inn.toFixed(1)+' in 2s) and is barked, one outside gets nothing');
+  }
+  {
+    const q=set(),e=q.foe(q.a.x+90,q.a.y);e.boss=true;e.r=16;e.ai={t:1e9,sumT:1e9};q.G.boss=e;q.cast('strangle');q.run(5);
+    say(e.hp<1e6&&e.slow===1&&!(e.rootT>0),'strangleroot: ripe seeds reach for a boss 90px off, and never hold it');q.G.boss=null;e.boss=false;
+    q.G.fx.length=0;const m=q.foe(q.a.x+60,q.a.y);q.cast('strangle');const sd=q.plants('grsnare')[0];m.x=sd.x;m.y=sd.y;q.run(0.7);say(m.rootT>0&&m.slow<0.1,'strangleroot: holds the rank and file');
   }
 }
 

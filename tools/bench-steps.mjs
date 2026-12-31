@@ -28,7 +28,7 @@ export function steps(kit,move,single){
   G.level=8; // aim range of mid-run
   const ds=[];const N=single?1:12;
   for(let i=0;i<N;i++){const a=i*2.4,r=single?0:34*Math.sqrt(i/N),e=ev('spawnEnemy')('chaser',Math.cos(a)*r,Math.sin(a)*r);
-    e.hp=e.maxhp=1e9;e.sp=0;e.dmg=0;if(single){e.r=16;e.boss=true;e.ai={t:1e9,sumT:1e9};}e._at=[e.x,e.y];ds.push(e);}
+    e.hp=e.maxhp=1e9;e.sp=0;e.dmg=0;if(single){e.r=16;e.boss=true;e.ai={t:1e9,sumT:1e9};G.boss=e;}e._at=[e.x,e.y];ds.push(e);}
   p.x=60;p.y=0;let dealt=0;const last=ds.map(()=>1e9);
   for(let f=0;f<SEC/DT;f++){
     G.xp=0;G.spawnT=9;G.waveT=99;G.freeLevels=0;p.invuln=1;p.hp=p.maxhp*HPF;p.dtReady=1e9;

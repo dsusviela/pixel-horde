@@ -349,6 +349,7 @@ for(const [path,ids] of [[null,['blaster']],...PATHS.map(id=>[id,spellsOf(id)])]
     id+': mirrors bounded (x'+(mir.dealt/Math.max(1,solo1.dealt)).toFixed(2)+', no extra price or plants)');
 }
 
+const P0_GAIT=id=>(T.ev('PATHS')[id]||{}).gait; // a path that lives on standing still is not made to pace
 // ---- every passive changes something ----
 // The same ten seeded seconds — the path's three starters, an ally beside you,
 // foes that bite — with and without the passive at full rank.
@@ -361,8 +362,8 @@ for(const path of PATHS)for(const pid of S0[path].passives){
     const out=[];
     for(let i=0;i<600;i++){
       G.xp=0;me.invuln=ally.invuln=0;if(me.hp<30)me.hp=60;if(ally.hp<30)ally.hp=60;
-      if(i%60===0)for(let k=0;k<6;k++)g.ev('spawnEnemy')('chaser',me.x+Math.cos(k+i)*50,me.y+Math.sin(k+i)*50);
-      ally.x=me.x+20;ally.y=me.y;g.pads[0].axes[0]=i%120<60?0.8:-0.8;
+      if(i%60===0)for(let k=0;k<6;k++)g.ev('spawnEnemy')('chaser',me.x+(k?Math.cos(k+i)*50:7),me.y+(k?Math.sin(k+i)*50:0)); // one of the six arrives biting
+      ally.x=me.x+20;ally.y=me.y;g.pads[0].axes[0]=P0_GAIT(path)==='stand'?0:i%120<60?0.8:-0.8;
       g.step(1/60);
       if(i%60===59)out.push(G.kills,Math.round(me.hp),Math.round(ally.hp),Math.round(me.shield),Math.round(me.dmgTotal+ally.dmgTotal));
     }
@@ -449,6 +450,58 @@ if(PATHS.indexOf('storm')>=0){
       for(const f of G.fx)if(f.kind==='strod')g.ev('PATH_FX').strod.tick(f,0.01);e.dead=true;return 1e7-e.hp;};
     const one=run(false),two=run(true);
     say(one>0&&Math.abs(one-two)<0.01,'live wire: two wires over one foe burn it once ('+one.toFixed(0)+')');
+  }
+}
+
+// ---- PATH OF STONE: standing is the weapon, and rock never breaks a script ----
+if(PATHS.indexOf('stone')>=0){
+  const mk=(n=1)=>{const g=solo(14,'classic',n),G=g.G,a=G.players[0];a.school='stone';a.weapons={};G.level=8;for(const p of G.players)p.weapons={};
+    const run=(sec,fn)=>{for(let f=0;f<sec*60;f++){G.xp=0;G.spawnT=9;for(const p of G.players){p.hp=p.maxhp;p.invuln=1;}if(fn)fn(f);g.step(1/60);}};
+    const foe=(x,y,o)=>{const e=g.ev('spawnEnemy')('chaser',x,y);e.hp=e.maxhp=1e7;e.dmg=0;return Object.assign(e,o||{});};
+    const wall=(o)=>{const f=Object.assign({kind:'stwall',x:a.x+40,y:a.y,ang:0,half:60,r:60,dmg:10,march:0,tick:0,n:8,seed:1,t:3.6,dur:3.8},o||{});g.ev('plant')(a,f,2);return f;};
+    return {g,G,a,run,foe,wall};};
+  {
+    const {g,a,run}=mk();run(1.5);const stood=a.pv.root,arm=a.armV,lure=a.lure;g.pads[0].axes[0]=1;run(1);
+    say(stood===1&&arm>0&&lure<0.5&&a.pv.root<0.5,'stone: standing roots you (armour '+arm.toFixed(2)+', the horde prefers you), walking off undoes it ('+a.pv.root.toFixed(2)+')');
+  }
+  {
+    const {G,a,run,foe}=mk(2),q=G.players[1];q.x=a.x+60;q.y=a.y;run(1.5);const e=foe(a.x+30,a.y+90);e.x=a.x+34;const d0=Math.hypot(e.x-a.x,e.y-a.y);run(1);
+    say(Math.hypot(e.x-a.x,e.y-a.y)<d0-20&&Math.abs(e.x-a.x)<Math.abs(34),'stone: a foe nearer the friend walks at the rooted mage instead');
+  }
+  {
+    const {g,G,a,run,foe,wall}=mk();wall();
+    const horde=[];for(let i=0;i<8;i++)horde.push(foe(a.x+70,a.y-14+i*4,{sp:60}));
+    const boss=foe(a.x+70,a.y+20,{sp:60,boss:true});const band=foe(a.x+70,a.y-20,{msp:60,mvx:-1,mvy:0}),tomb=foe(a.x+40,a.y+40,{sp:0,fixed:true});
+    const bx=boss.x,tx=tomb.x;for(let f=0;f<60;f++){g.ev('rebuildGrid')();boss.x-=1;for(const w of G.fx)if(w.kind==='stwall'){w.t-=1/60;g.ev('PATH_FX').stwall.tick(w,1/60);}for(const e of horde)e.x-=1;band.x-=1;}
+    say(horde.every(e=>e.x>a.x+40)&&horde[0].hp<1e7,'wall: holds the walking horde and grinds it');
+    say(Math.abs(boss.x-(bx-60))<0.01&&boss.hp<1e7&&band.x<a.x+15&&tomb.x===tx,'wall: a boss, a marching band and a fixed prop never feel it');
+    boss.boss=false;boss.dead=true;
+    G.enemies.length=0;const x0=a.x;g.pads[0].axes[0]=1;run(1);say(a.x>x0+70,'wall: players walk straight through');
+  }
+  {
+    const {g,G,a,wall}=mk();const f=wall({t:3});const sh=(o)=>{const b=Object.assign({x:f.x,y:f.y,vx:0,vy:0,r:2,dmg:1,life:3,col:'#fff'},o);G.ebullets.push(b);g.ev('PATH_FX').stwall.tick(f,0.01);const r=!!b.dead;G.ebullets.length=0;return r;};
+    const arrow=sh({}),bossShot=sh({boss:1});G.boss={dead:false};const during=sh({});G.boss=null;
+    say(arrow&&!bossShot&&!during,'wall: stops the horde\u2019s shots, never a boss\u2019s, and nothing at all while a boss is up');
+    for(let i=0;i<5;i++)wall();say(G.fx.filter(w=>w.kind==='stwall'&&w.t>0.3).length===2,'wall: two standing at most');
+  }
+  {
+    const {G,a,run,foe}=mk();a.weapons={swell:{lv:4,t:0,ang:0}};const e=foe(a.x+30,a.y,{sp:0});const hit=[];let h=e.hp;
+    run(9,()=>{e.x=a.x+30;e.y=a.y;if(e.hp<h){hit.push(Math.round(h-e.hp));h=e.hp;}});
+    say(hit.length>4&&hit[1]<hit[3]&&hit[4]===hit[5],'groundswell: every heave you stand through is bigger, up to the fourth ('+hit.slice(0,6)+')');
+  }
+  {
+    const {g,G,a,run,foe}=mk(3),[,b,c]=G.players;a.pas={bedrock:3};b.x=a.x-30;b.y=a.y;c.x=a.x+40;c.y=a.y;for(let i=0;i<5;i++)foe(a.x+150,a.y-20+i*10,{sp:0});
+    run(1.6);say(b.armV>0.25&&!(c.armV>0),'bedrock: shelters the friend behind you, not the one out in front');
+    a.weapons={guard:{lv:4,t:0,ang:0}};const e=G.enemies[0];g.step(1/60);const sh=b.shield;
+    say(sh>0&&Math.abs(b.shield-c.shield)<0.01,'guardian slabs: everyone near is shielded ('+sh.toFixed(0)+')');
+    const hp=G.enemies.reduce((s,q)=>s+q.hp,0);b.shield=0;b.shieldT=0;run(0.8);say(G.enemies.reduce((s,q)=>s+q.hp,0)<hp,'guardian slabs: a broken slab flies at a foe');
+  }
+  {
+    const {G,a,run,foe}=mk(2),q=G.players[1];q.x=a.x+20;q.y=a.y+20;a.weapons={mountain:{lv:1,t:0,ang:0}};
+    const in1=[];for(let i=0;i<8;i++)in1.push(foe(a.x+Math.cos(i)*45,a.y+Math.sin(i)*45,{sp:50}));
+    const band=foe(a.x+30,a.y-30,{msp:0,mvx:0,mvy:0}),bx=band.x;run(1.5);
+    say(in1.every(e=>Math.hypot(e.x-a.x,e.y-a.y)>92)&&band.x===bx&&q.armV>=0.3&&q.shield>0,'mountain: horde out, friends sheltered, scripted bodies left where they are');
+    run(4.5);say(!G.fx.some(f=>f.kind==='stmount'),'mountain: it falls again');
   }
 }
 

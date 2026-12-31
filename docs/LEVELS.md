@@ -10,14 +10,23 @@ This does not bring random obstacles back. It adds authored places, each built a
 2. **Your feet are the verb.** Every place has one new thing walking does, learnt in ten seconds without text.
 3. **It stays.** What you did in a place is still standing in the boss's arena, and again when you walk back. No menu, no score screen: you see it.
 
-## Act 1: the Road Down (ends at Slagmaw)
+## Act 1: the Road Down (ends at Slagmaw), built
+`G.mode==='road'`, the fourth card on the title screen. From code: `startRoad(place,{level,school,keep:{beacons:3,graves:5,piers:4,crystals:4}})` starts at any place; `keep` says what already stands in the arena.
+
 | Place | What walking does | Together | What stays |
 |---|---|---|---|
-| Lantern Field | CARRY. It is dark. One ember lights the ground; the horde hunts whoever holds it. Walk it to three beacons. | Touch a friend to pass it on; the others escort, or bait | Each beacon lit is a brazier in Slagmaw's arena: a patch of light where his marks burn out |
-| Barrow Rings | CIRCLE. Graves pour out the dead. Walk a closed line around one to seal it; foes caught inside the line are destroyed | Friends finish each other's line, so two seal a grave in half the time | Each grave left open sends offerings for Slagmaw to eat in his second phase |
-| Lava Ford | COOL. Rock forms under your feet and sinks a few seconds later. Lead the horde onto it and step off | Two walkers side by side make a wide, lasting road; a lone path sinks behind you | Stretches cooled by two stay as islands when his arena floods with lava in phase three |
-| Crystal Pass | CUT. Walls of crystal; pushing into one breaks it. Choose the way through while ghosts drift through the walls | Cut two ways and meet, or one cuts while others hold the gap | Crystals carried out stand in the arena and stop his bullets, until his hammer breaks them |
-| **Slagmaw** | The same four things at once | | |
+| Lantern Field | CARRY. It is dark, and spells only aim at what is lit. Walk over the ember to hold it: its light grows as you carry it, and most of the horde hunts you. That circle is also what burns when you spend it, on one of 12 lamps or 3 beacons | Touch a friend: they take it, and the hand-over burns what followed. The others escort | Each beacon is a brazier in Slagmaw's arena. A lit one drinks his brand; the brand, carried to a cold one, lights it |
+| Barrow Rings | CIRCLE. Nine graves pour out the dead: singles, twins, three great mounds. Every walker leaves a glowing line; close it round a grave and twelve stones light, the grave shuts, and what is inside is destroyed. Any closed line kills, grave or not | Friends finish each other's line. Loose ends within 26 px are joined | Each grave left open lies still until his second phase, then feeds him. It can be shut there, and pays a heart |
+| Lava Ford | COOL. Five channels. Rock forms under your feet and sinks four seconds later; walk over it twice and it stays. At each channel a hard pack comes in that spells only scratch: it runs out on your road and goes under. Pay climbs with the chain | Two abreast cool everything between them, and it stays | Each pier set (seven of them) is an island when his floor floods in phase three; rock still forms under a walker, but never lasts there |
+| Crystal Pass | CUT. Four fields of crystal with a few thin ways open. Pushing into a shard aims your spells at it (two or three hits) and wears it down by itself, faster the longer you keep going. A shot is spent on the shard it meets; broken shards drop xp; ghosts come through the walls, the rest of the horde only by the way you cut. Reach a heart and the crystal rings: what is near shatters, and the ringing runs back down the field through everyone who followed | Two ways that meet ring too | Each heart taken stands as a crystal in his arena and stops his shots until his hammer breaks it |
+| **Slagmaw** | About two minutes, with all of it standing: braziers, graves, islands, crystals | | |
+
+What play changed from the first design:
+- The ember does not gutter. A light that shrinks punished one player alone; one that grows and is then spent gives everyone the same rhythm: gather, then burn.
+- Every place ends its rhythm the same way: lead them in, then the place kills them. Lamp, ring, sinking rock and ringing crystal all pay more for a bigger pack.
+- What you skipped is not lost. In the boss fight three of the verbs still work, at the worst moment, and pay a heart: shut a grave, set an island, carry the brand to a cold brazier.
+- The arena holds fewer things than the road did (3, 5, 4, 4), so it takes the same share of what was done.
+- Foes know one kind of path: your footsteps.
 
 ## Act 2: the Burning Road (ends at Pyraxis)
 The same verbs in pairs, so nothing new has to be taught: carry a frost ember across a ford (it cools wider, but slows its carrier); circle graves that crystal keeps regrowing over; two roads at once, where each half of the party opens the other's gate; a last climb with the Magma Tide behind you. Frost carried out feeds the Font in the Pyraxis fight.
@@ -32,7 +41,8 @@ The Worldeater eats the land from below, and the party walks back up through Act
 Movement is the only input. No text needed: tells on the ground and in the light. Every place can be finished alone and scales 1-4. Skipping or failing a place is never a dead end: the road goes on and the boss is harder in a way you can see. No damage from the road's own mechanics that a player could not read. XP budget per wave is kept (see TODO-waves.md).
 
 ## How we know it works
-- Share of play time spent walking toward or around something, against running in circles, old waves versus the road.
-- Bots that use the verb beat bots that only kite, clearly, in every place, and two that cooperate beat two that do not.
-- What was done in the places changes the boss fight measurably (time, hits taken), both ways.
-- The owner plays it and wants the next place.
+`tools/test-road.mjs` checks each verb and full runs; `tools/road-lab.mjs` compares ways of playing; `tools/road-walk.mjs` compares walking with the old waves; `tools/road-shots.mjs` renders sequences. The players are the bots in `tools/playtest/road-bots.js`; nothing below is about people yet.
+- Share of steps that end up somewhere else ten seconds later: old waves 30-38%, the road 67-72%.
+- Bots that use the verbs finish the act alone (4 of 4) and as a pair (3 of 3, about 4 minutes). A lone kiter never leaves the first place (0 of 3); a pair of kiters gets through in about 10 minutes.
+- With everything done Slagmaw falls about 30% faster alone and as a pair, 10% faster for four (two fights each).
+- Still open: the owner plays it and wants the next place.

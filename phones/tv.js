@@ -284,7 +284,7 @@ function viewFor(s,p){
 function cardOf(o){
   if(o.kind==='school'){
     var d=SCHOOLS[o.id];
-    return {name:d.name,desc:d.how||d.desc,col:d.col,tag:d.tag,first:(d.first||[]).map(function(id){return [WEAPONS[id].name,WEAPONS[id].col];})};
+    return {name:d.name,desc:(o.second&&d.second)||d.how||d.desc,col:d.col,tag:d.tag,first:(d.first||[]).map(function(id){return [WEAPONS[id].name,WEAPONS[id].col];})};
   }
   return o.card||null;
 }

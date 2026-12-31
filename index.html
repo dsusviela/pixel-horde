@@ -2129,6 +2129,7 @@ function hookOf(p,i,name){const id=i?p.school2:p.school,P=id&&PATHS[id];return P
 function pathHook(p,name,a,b,c){
   if(inHook)return;
   for(let i=0;i<2;i++){const h=hookOf(p,i,name);if(h){inHook++;try{h(p,a,b,c);}finally{inHook--;}}}
+  if(p.school2&&(name==='hit'||name==='kill')){inHook++;try{secondHook(p,name,a);}finally{inHook--;}} // what a second path makes of every hit
 }
 function partyHook(name,a,b,c){for(const q of G.players)if(!q.dead)pathHook(q,name,a,b,c);}
 function pathMul(p,name,a){let m=1;for(let i=0;i<2;i++){const h=hookOf(p,i,name);if(h)m*=h(p,a);}return m;}
@@ -2141,6 +2142,7 @@ function tickPaths(p,dt,walked){
     const t=hookOf(p,i,'tick'),m=hookOf(p,i,'move');
     if(t)t(p,dt);if(m&&walked>0)m(p,walked,dt);
   }
+  if(p.school2&&SECOND[p.school2]&&SECOND[p.school2].tick)SECOND[p.school2].tick(p,dt);
 }
 // drawn over the hero: the shield skin, then whatever each path wears
 function drawPaths(g,p,x,y){
@@ -5956,6 +5958,152 @@ definePath('dawn',{
 // ---- end dawn ----
 
 
+// ---- second paths ----
+// A second path is not a few weak spells beside a grown kit: from the moment it
+// is taken it changes what EVERY hit of yours does, and asks its own thing of
+// your feet. hit(p,e,dmg) and kill(p,e) run as path hooks do (never nested), at
+// most once every `cd` s per player, so the first path's spell count does not
+// matter; echoes and plants of the second path count as its own work.
+// Its spells also join at SECOND_LV, so they stand beside the first path's.
+const SECOND_LV=3;
+const joinLv=(p,id)=>{const w=WEAPONS[id];return p.school2&&w.school===p.school2&&!w.ult?SECOND_LV:1;};
+const secPow=p=>(10+6*G.level)*p.dmgMul;
+const SECOND={
+  destro:{cd:1.5,how:'YOUR HITS EXPLODE. THE TIGHTER YOU PACK THEM, THE BIGGER THE BLAST.',
+    es:'TUS GOLPES EXPLOTAN. CUANTO MÁS JUNTOS LOS TENGAS, MAYOR EL ESTALLIDO.',
+    hit(p,e){
+      let n=0;foesIn(e.x,e.y,38,()=>{n++;});
+      const k=1+0.1*Math.min(6,n-1),R=34+Math.min(6,n)*2;
+      foesIn(e.x,e.y,R,o=>damageEnemy(o,secPow(p)*k*(o===e?1:0.6)*(o.boss?1.25:1),p));
+      if(fxRoom())G.fx.push({kind:'scflame',x:e.x,y:e.y,r:R,seed:(G.time*10)&63,t:0.34,dur:0.34});
+      addParticles(e.x,e.y,'#fff0d8',6,90);sfx('emberpop');
+    }},
+  illusion:{cd:1.3,how:'AN AFTERIMAGE STANDS WHERE YOU JUST WERE AND STRIKES WHAT YOU STRIKE. RUN ROUND THEM: FROM BOTH SIDES IT HITS TWICE AS HARD.',
+    es:'UNA IMAGEN QUEDA DONDE ESTABAS Y GOLPEA LO QUE GOLPEAS. RODÉALOS: DESDE AMBOS LADOS PEGA EL DOBLE.',
+    tick(p,dt){ // where you stood a second and a half ago
+      const v=p.pv;if((v.imT=(v.imT||0)-dt)<=0){v.imT=0.15;(v.im||(v.im=[])).push(p.x,p.y);if(v.im.length>20)v.im.splice(0,2);
+        if(v.im.length>18&&dist2(v.im[0],v.im[1],p.x,p.y)>400)addStars(v.im[0],v.im[1]-6,'#d9b8ff',1,14,true);}
+    },
+    hit(p,e){
+      const L=p.pv.im;if(!L||L.length<4)return false;
+      const x=L[0],y=L[1],ax=p.x-e.x,ay=p.y-e.y,bx=x-e.x,by=y-e.y,two=ax*bx+ay*by<0;
+      if(bx*bx+by*by>240*240)return false;
+      if(fxRoom())G.fx.push({kind:'beam',x1:x,y1:y-6,x2:e.x,y2:e.y,t:0.2,dur:0.2,col:'rgba(232,213,255,0.8)'});
+      addStars(e.x,e.y,'#ffffff',two?10:5,90,true);addStars(x,y-6,'#d9b8ff',5,50,true);
+      damageEnemy(e,secPow(p)*(two?1.7:0.85),p);
+      if(two&&!e.dead&&canFreeze(e))e.stunT=Math.max(e.stunT||0,0.5);
+    }},
+  necro:{cd:1.2,how:'STAY CLOSE: WHAT YOU HIT NEAR YOU ROTS, AND EVERY SOUL THAT FALLS THERE HUNTS THE NEXT.',
+    es:'QUÉDATE CERCA: LO QUE GOLPEAS A TU LADO SE PUDRE, Y CADA ALMA QUE CAE AHÍ CAZA AL SIGUIENTE.',
+    kill(p,e){const v=p.pv;if(G.time<(v.soulT||0)||dist2(p.x,p.y,e.x,e.y)>125*125)return;v.soulT=G.time+0.4;secSoul(p,e.x,e.y,0.8);healPlayer(p,1.5);},
+    hit(p,e){
+      const d=130+e.r;if(dist2(p.x,p.y,e.x,e.y)>d*d)return false;
+      damageEnemy(e,secPow(p)*(e.boss?1.1:0.8),p);
+      if(fxRoom())G.fx.push({kind:'scrot',x:e.x,y:e.y,r:Math.max(9,e.r),seed:(G.time*10)&63,t:0.6,dur:0.6});
+    }},
+  frost:{cd:1.4,how:'ALL YOUR HITS CHILL. STRIKE WHAT IS ALREADY COLD AND IT CRACKS: KEEP HITTING THE SAME ONES.',
+    es:'TODOS TUS GOLPES ENFRÍAN. GOLPEA LO QUE YA ESTÁ FRÍO Y SE QUIEBRA: INSISTE CON LOS MISMOS.',
+    hit(p,e){
+      const cold=isCold(e);chillFoe(e,0.65,2.4);if(!cold)return false;
+      damageEnemy(e,secPow(p)*(e.boss?1.15:1),p);if(!e.dead)freezeFoe(e,0.8);
+      if(fxRoom())G.fx.push({kind:'frspike',x:e.x,y:e.y+e.r*0.6,r:26,seed:(e.x|0)&7,t:0.5,dur:0.5});
+      iceBits(e.x,e.y,5,100);sfx('icebreak');
+    }},
+  storm:{cd:0.9,how:'RUNNING CHARGES YOU, AND A CHARGED HIT LEAPS THROUGH THREE OF THEM. DO NOT STAND STILL.',
+    es:'CORRER TE CARGA, Y UN GOLPE CARGADO SALTA ENTRE TRES. NO TE QUEDES QUIETO.',
+    hit(p,e){
+      if(p.chg<0.45)return false;
+      p.chg=Math.max(0,p.chg-0.2);stChain(p,p.x,p.y-4,e,3,secPow(p)*(e.boss?0.27:0.42),2);sfx('stfork');
+    }},
+  stone:{cd:1.2,how:'STAND YOUR GROUND: ONCE YOU ARE ROOTED THE EARTH BREAKS OPEN UNDER EVERYTHING YOU HIT.',
+    es:'PLÁNTATE: CUANDO ECHAS RAÍZ LA TIERRA SE ABRE BAJO TODO LO QUE GOLPEAS.',
+    hit(p,e){
+      const k=stRoot(p);if(k<0.28)return false; // a dodge or two does not silence it; standing makes it strike in full
+      foesIn(e.x,e.y,30,o=>{damageEnemy(o,secPow(p)*(0.4+0.9*k)*(o===e?1:0.75)*(o.boss?1.2:1),p);if(!o.dead)knockFoe(o,Math.atan2(o.y-p.y,o.x-p.x),18);});
+      if(fxRoom())G.fx.push({kind:'stswell',ground:1,own:p,x:e.x,y:e.y,r:28,n:1,seed:(G.time*10)&63,t:0.45,dur:0.45});
+      sfx('stswell');
+    }},
+  blood:{cd:1.2,how:'GET IN CLOSE: YOUR HITS THERE TEAR AND FEED YOU. THE EMPTIER YOU ARE, THE DEEPER THEY CUT.',
+    es:'ACÉRCATE: AHÍ TUS GOLPES DESGARRAN Y TE ALIMENTAN. CUANTO MENOS VIDA TE QUEDA, MÁS HONDO CORTAN.',
+    hit(p,e){
+      const d=Math.hypot(e.x-p.x,e.y-p.y);if(d>122+e.r)return false;
+      const m=lackOf(p),a=Math.atan2(e.y-p.y,e.x-p.x);
+      foesIn(e.x,e.y,26,o=>{damageEnemy(o,secPow(p)*(1.1+0.9*m)*(o===e?1:0.7),p);bloodDrops(o.x,o.y,3,80);});
+      drink(p,e,4.5,false);
+      if(fxRoom())G.fx.push({kind:'blclaw',own:p,x:p.x,y:p.y,r:Math.max(30,d+6),a,n:1,t:0.24,dur:0.24});
+      sfx('blrend');
+    }},
+  grove:{cd:1.1,how:'WHATEVER YOU HIT SPROUTS THORNS AT ITS FEET. FIGHT THEM ON ONE SPOT AND IT BECOMES A THICKET.',
+    es:'LO QUE GOLPEAS BROTA ESPINAS A SUS PIES. PELEA EN UN MISMO SITIO Y SE HARÁ ESPESURA.',
+    hit(p,e){
+      let n=0;for(const f of G.fx)if(f.kind==='grbriar'&&f.own===p&&f.t>0.3&&dist2(f.x,f.y,e.x,e.y)<34*34)n++; // thicker ground bites deeper
+      foesIn(e.x,e.y,24,o=>damageEnemy(o,secPow(p)*(0.45+0.15*Math.min(4,n))*(o===e?1:0.6),p));
+      if(n<4)plant(p,{kind:'grbriar',x:e.x+Math.random()*16-8,y:e.y+e.r*0.4+Math.random()*10-5,r:17,n:0,seed:(Math.random()*64)|0,_dmg:secPow(p)*0.07,t:6,dur:6},12);
+      leafBits(e.x,e.y,4,70);sfx('grthorn');
+    }},
+  dawn:{cd:1.3,how:'A LANTERN STAYS WHERE YOU LEAVE IT. HIT WHAT STANDS BETWEEN YOU AND IT, OR A FRIEND, AND LIGHT RUNS THROUGH THEM ALL.',
+    es:'UN FAROL SE QUEDA DONDE LO DEJAS. GOLPEA LO QUE ESTÉ ENTRE TÚ Y ÉL, O UN AMIGO, Y LA LUZ LOS ATRAVIESA A TODOS.',
+    hit(p,e){
+      let best=null,bd=1e9;
+      for(const q of dawnPts(p,3,0,280)){ // how far the foe stands off the line to each light
+        const dx=q.x-p.x,dy=q.y-p.y,l2=dx*dx+dy*dy||1,t=clamp(((e.x-p.x)*dx+(e.y-p.y)*dy)/l2,0,1),d=Math.hypot(e.x-p.x-dx*t,e.y-p.y-dy*t)-e.r;
+        if(d<bd){bd=d;best=q;}
+      }
+      if(!best)return false;
+      const on=bd<30,to=on?best:e,pw=secPow(p)*(on?1.25:0.6),seen=new Set([e]);
+      rayFoes(p.x,p.y,to.x,to.y,10,o=>seen.add(o));if(on)rayFoes(to.x,to.y,e.x,e.y,6,o=>seen.add(o));
+      for(const o of seen)dawnBurn(p,o,pw*(o===e?1:0.7));
+      if(fxRoom()){G.fx.push({kind:'dwray',x1:p.x,y1:p.y,x2:to.x,y2:to.y,w:on?5:3,seed:2,t:0.3,dur:0.3});if(on)G.fx.push({kind:'dwray',x1:to.x,y1:to.y,x2:e.x,y2:e.y,w:4,seed:3,t:0.3,dur:0.3});}
+      sfx('dwray');
+    }}
+};
+// torn tongues of flame thrown outward, white at the heart and smoke at the tip: never a ring or a disc, those are the bosses'
+PATH_FX.scflame={
+  draw(g,f,x,y,k){
+    const e=Math.sqrt(1-k),n=9;
+    for(let i=0;i<n;i++){
+      const a=i*TAU/n+h2(i,f.seed,3)*0.5,L=f.r*(0.7+0.4*h2(i,f.seed,5)),r0=L*e*0.55,r1=L*(0.35+0.65*e),w=(4.5-3*e)*(0.7+0.6*h2(i,f.seed,7)),c=Math.cos(a),s=Math.sin(a)*0.8;
+      for(const [m,col,al] of [[1,'#5a2a3a',0.7],[0.62,'#ff9a5a',0.85],[0.28,'#fff4e0',1]]){
+        g.globalAlpha=Math.min(1,k*1.8)*al;g.fillStyle=col;g.beginPath();
+        g.moveTo(x+c*r0-s*w*m,y+s*r0+c*w*m);g.lineTo(x+c*(r0+(r1-r0)*(0.55+0.45*m)),y+s*(r0+(r1-r0)*(0.55+0.45*m)));g.lineTo(x+c*r0+s*w*m,y+s*r0-c*w*m);g.closePath();g.fill();
+      }
+    }
+    g.globalAlpha=1;
+  },
+  glow(f,x,y,k){glow(x,y,f.r,'#ff9a5a',0.3*k);}
+};
+// rot: three wisps climb off the body, wavering, green over violet
+PATH_FX.scrot={
+  draw(g,f,x,y,k){
+    const e=1-k;
+    for(const dark of [1,0])for(let i=0;i<3;i++){ // all the shadow first, or each step of a wisp would be boxed in
+      const ox=(i-1)*f.r*0.75,h=(20+10*h2(i,f.seed,4))*(0.4+e);
+      for(let j=0;j<12;j++){
+        const q=j/11,z=1+Math.round(Math.sin(Math.PI*Math.min(1,q*1.6+0.2))*(1-q)*2.4),X=Math.round(x+ox+Math.sin(q*5+e*7+i*2+f.seed)*4*q-z/2),Y=Math.round(y+5-q*h-e*8);
+        g.globalAlpha=Math.min(1,k*2)*(1-q*0.5);
+        if(dark){g.fillStyle='#3a1650';g.fillRect(X-1,Y-1,z+2,z+2);}
+        else{g.fillStyle=q<0.3?'#d8ff9a':q<0.7?'#9fe84a':'#c04aff';g.fillRect(X,Y,z,z);}
+      }
+    }
+    g.globalAlpha=1;
+  },
+  glow(f,x,y,k){glow(x,y-6,f.r*2,'#9fe84a',0.35*k);}
+};
+for(const id in SECOND){SCHOOLS[id].second=SECOND[id].how;ES[SECOND[id].how]=SECOND[id].es;}
+// a soul let out at x,y: slow to turn, hunts the nearest
+function secSoul(p,x,y,k){
+  const t=nearestEnemy(x,y,240);if(!t)return;const a=Math.atan2(t.y-y,t.x-x);
+  G.bullets.push({x,y,vx:Math.cos(a)*190,vy:Math.sin(a)*190,r:3,dmg:secPow(p)*k,life:1.6,owner:p,col:'#8ef0a0',trail:true,trailCol:'#8a5cff',sparkTrail:true,home:5,homeR:260,tgt:null});
+}
+// called by pathHook for the player's own hits and kills
+function secondHook(p,name,e){
+  const S=SECOND[p.school2],v=p.pv;if(!S||!S[name]||p.dead||e.vulnMul===0)return;
+  if(name==='hit'){if(G.time<(v.secT||0))return;v.secT=G.time+S.cd;if(S.hit(p,e)===false)v.secT=G.time+0.05;}
+  else S[name](p,e);
+}
+// ---- end second paths ----
+
+
 // ============================================================
 // DUETS — spells that need two players
 // ============================================================
@@ -6834,7 +6982,7 @@ function buildOffers(p){
   // and so is the first one after the first boss falls (never the same path twice)
   if(schoolsOn()&&(!p.school||(G.path2&&!p.school2))){
     const open=SCHOOL_IDS.filter(id=>id!==p.school);
-    if(open.length)return open.map(id=>({kind:'school',id}));
+    if(open.length)return open.map(id=>({kind:'school',id,second:p.school?1:0}));
   }
   if(schoolsOn())return buildPathOffers(p);
   const pool=[];
@@ -6946,7 +7094,7 @@ function applyOffer(p,o){
     return;
   }
   if(o.kind==='new'){
-    p.weapons[o.id]={lv:1,t:0,ang:Math.random()*TAU};
+    p.weapons[o.id]={lv:joinLv(p,o.id),t:0,ang:Math.random()*TAU};
     if(WEAPONS[o.id].ult){
       flash(WEAPONS[o.id].name+' CLAIMED');
       addSparkles(p.x,p.y-4,'#ffd23e',24,80);
@@ -15317,7 +15465,7 @@ function renderLevelup(vw,vh){
       else if(o.kind==='evob'){const wd=WEAPONS[o.id].alt;name='EVOLVE: '+wd.name;desc=wd.desc;col='#ffd23e';}
       else{
         const wd=WEAPONS[o.id];col=wd.col;
-        if(o.kind==='new'){name=(wd.ult?'ULTIMATE: ':'NEW: ')+wd.name;desc=wd.desc;}
+        if(o.kind==='new'){name=(wd.ult?'ULTIMATE: ':'NEW: ')+wd.name+(joinLv(p,o.id)>1?' LV'+joinLv(p,o.id):'');desc=wd.desc;}
         else{name=wd.name+' LV'+(p.weapons[o.id].lv+1);desc='upgrade!';}
       }
       o.card={name,desc,col}; // phones show the same words (phones/tv.js)
@@ -15368,7 +15516,7 @@ function renderPathRow(ctx,pick,y,rowH,vw,k,F){
   const tx=x0+50*k,cw=W*0.5-50*k,lh=Math.max(6,F(6)+1);
   text(ctx,sd.name,tx,cy+5*k,F(8),sd.col);
   if(sd.tag)text(ctx,sd.tag,tx+uiTextW(tr(sd.name),F(8))+8*k,cy+6*k,F(5),'#ffd23e');
-  const fit=fitText(tr(sd.how),cw,F(6),Math.max(1,Math.floor((ch-26*k)/lh)),5);
+  const fit=fitText(tr(p.school?sd.second:sd.how),cw,F(6),Math.max(1,Math.floor((ch-26*k)/lh)),5);
   fit.lines.forEach((ln,li)=>text(ctx,ln,tx,cy+17*k+li*lh,fit.size,'#e8e0d0'));
   // one line that always fits its box, drawn at the size it was fitted to
   const line1=(str,x,y,w,size,col)=>{const f=fitText(tr(str),w,size,1,Math.ceil(size*0.8));text(ctx,f.lines[0]||'',x,y,f.size,col);};

@@ -2134,7 +2134,7 @@ const KA_RADIUS=80;
 //  - damage dealt inside a hit/kill hook fires no further hooks: no chains.
 //  - what the renderer needs is plain data on players, enemies and G.fx.
 //    Fields starting with _ are host-only scratch and are never drawn from.
-const PATHS={},PATH_CAST={},PATH_FX={},PATH_SFX={},FOE_DRAW=[],FOE_TIMERS=[];
+const PATHS={},PATH_CAST={},PATH_FX={},PATH_SFX={},FOE_DRAW=[],FOE_TIMERS=[],FOE_MUL=[];
 function definePath(id,d){
   PATHS[id]=d;
   for(const sid in d.spells){d.spells[sid].school=id;WEAPONS[sid]=d.spells[sid];}
@@ -2144,6 +2144,7 @@ function definePath(id,d){
   Object.assign(PATH_CAST,d.cast);Object.assign(PATH_FX,d.fx);
   for(const n in d.snd){SFX_GAP[n]=d.snd[n][0];PATH_SFX[n]=d.snd[n][1];}
   if(d.foeDraw)FOE_DRAW.push(d.foeDraw);
+  if(d.foeMul)FOE_MUL.push(d.foeMul); // damage from ANYBODY x foeMul(e): a mark the whole party profits from
   if(d.foeTimers)FOE_TIMERS.push(...d.foeTimers); // e.<name> counts down to 0 on every foe
   for(const k in d.es)if(!(k in ES))ES[k]=d.es[k];
   refreshPaths();
@@ -3047,6 +3048,7 @@ function damageEnemy(e,dmg,owner){
   // Illusion school's collaboration window
   if(e.stunT>0)dmg*=1.3;
   if(e.iceT>0)dmg*=FROZEN_MUL; // ice is brittle for the WHOLE party (path kit)
+  for(const M of FOE_MUL)dmg*=M(e);
   if(owner&&owner.pas)dmg*=pathMul(owner,'mul',e);
   // the campaign prices the next boss off the party's measured output on this
   // one (overkill excluded, adds excluded — only the health bar that gates
@@ -5602,7 +5604,388 @@ definePath('grove',{
 // ---- end grove ----
 
 
-// ---- dawn ---- PATH OF DAWN goes here
+// ---- dawn ---- PATH OF DAWN: light runs between two points, and you are one of them
+// Every spell needs a second point: the living friends in reach, or, with none
+// near, the LANTERN. Walk and the lantern stays where it was, so the light
+// stretches; stand still and it comes back to circle you; stray past the reach
+// and it flies home, through whatever is chasing you. Against a boss it drifts
+// for the far side, where a friend would stand. Nothing is aimed: you
+// steer by where you stand. SUNTHREAD wants the horde BETWEEN you and the
+// point, PRISM LANCE wants the point between you and the horde, TWIN DAWNS wants
+// both of you close round the same knot, CROSSLIGHT wants opposite sides.
+// Light: cream cores with cool blue-grey edges, thin, in the air and moving.
+// Never gold, never a filled disc or a ring: those belong to the bosses.
+const DAWN={lit:'#fffef6',body:'#fff0b0',cool:'#aebbe0',deep:'#6f7ca8',tints:['#fff0b0','#ffe6e0','#e2eaff','#fff8dc','#e9e2ff']};
+const DAWN_REACH=190,DAWN_WARD=0.12; // px between two points of light; most of max hp the thread's ward builds up to
+const dawnFar=p=>p.pas.longdawn?PASSIVES.longdawn.vals[p.pas.longdawn-1]:1;
+const dawnTwin=p=>!!(p.weapons.sunthread&&p.weapons.sunthread.evo===true);
+// the points of light p can use, nearest first: up to n friends, then the lit
+// lanterns (a mirror's echo knows only the first: TWIN LANTERNS is an evolution)
+function dawnPts(p,n,echo,reach){
+  const R=(reach||DAWN_REACH)*dawnFar(p),out=[];
+  for(const q of G.players)if(q!==p&&!q.dead){const d=dist2(p.x,p.y,q.x,q.y);if(d<R*R)out.push({x:q.x,y:q.y,q,d});}
+  out.sort((a,b)=>a.d-b.d);if(out.length>n)out.length=n;
+  for(const f of G.fx)if(f.kind==='dwlamp'&&f.own===p&&f.n&&f.t>0&&!(echo&&f.i))out.push({x:f.x,y:f.y,q:null,lamp:f,d:dist2(p.x,p.y,f.x,f.y)});
+  return out;
+}
+function dawnBurn(p,e,dmg){
+  if(p.pas.exposed){ // the best rank wins, two dawn mages do not stack
+    const v=PASSIVES.exposed.vals[p.pas.exposed-1];
+    e.dawnV=e.dawnT>0?Math.max(e.dawnV,v):v;e.dawnT=3;
+  }
+  damageEnemy(e,dmg,p);
+}
+// everything a straight ray of half-width w touches, once each
+function rayFoes(x1,y1,x2,y2,w,cb){
+  const dx=x2-x1,dy=y2-y1,l2=dx*dx+dy*dy||1;
+  for(let i=0,n=G.enemies.length;i<n;i++){
+    const e=G.enemies[i];if(e.dead||e.vulnMul===0)continue;
+    const t=clamp(((e.x-x1)*dx+(e.y-y1)*dy)/l2,0,1),r=w+e.r;
+    if(dist2(e.x,e.y,x1+dx*t,y1+dy*t)<r*r)cb(e);
+  }
+}
+// a ward grows a little with every hit and stops at `top` of max hp
+function dawnWard(q,frac,top,dur){if(q&&!q.dead)giveShield(q,Math.max(q.shield,Math.min(q.maxhp*top,q.shield+q.maxhp*frac)),dur);}
+// a shaft of light: cool edge, cream body, white core. Tapers to nothing at the far end when `tip`
+function dawnShaft(g,x1,y1,x2,y2,w,col,a,tip){
+  const d=Math.hypot(x2-x1,y2-y1)||1,nx=-(y2-y1)/d,ny=(x2-x1)/d,e=tip?0.25:1;
+  const q=(h,c,al)=>{g.globalAlpha=al;g.fillStyle=c;g.beginPath();g.moveTo(x1+nx*h,y1+ny*h);g.lineTo(x2+nx*h*e,y2+ny*h*e);g.lineTo(x2-nx*h*e,y2-ny*h*e);g.lineTo(x1-nx*h,y1-ny*h);g.closePath();g.fill();};
+  q(w,DAWN.cool,a*0.28);q(w*0.6,col,a*0.6);q(Math.max(0.5,w*0.22),DAWN.lit,a);g.globalAlpha=1;
+}
+function dawnStar(g,x,y,s,a){ // the glint at a point of light
+  g.globalAlpha=a;g.fillStyle=DAWN.body;x=Math.round(x);y=Math.round(y);s=Math.round(s);
+  g.fillRect(x-s,y,s*2+1,1);g.fillRect(x,y-s,1,s*2+1);
+  g.fillStyle=DAWN.lit;const h=s>>1;g.fillRect(x-h,y,h*2+1,1);g.fillRect(x,y-h,1,h*2+1);g.fillRect(x-1,y-1,3,3);g.globalAlpha=1;
+}
+// SUNRISE's shape: the caster, the friends in reach and the lantern are its
+// corners. One pair alone gets two more corners across it, so it is never a line.
+function dawnShape(p){
+  const pts=[[p.x,p.y]];
+  for(const q of dawnPts(p,3,0,380))pts.push([q.x,q.y]); // the whole party, wherever it has spread
+  let cx=0,cy=0;for(const q of pts){cx+=q[0]/pts.length;cy+=q[1]/pts.length;}
+  if(pts.length<3){
+    const o=pts[1]||[p.x+1,p.y];let dx=o[0]-p.x,dy=o[1]-p.y;const d=Math.hypot(dx,dy)||1,h=Math.max(62,d*0.42);
+    dx/=d;dy/=d;pts.push([cx-dy*h,cy+dx*h],[cx+dy*h,cy-dx*h]);
+    if(!pts[1]||pts.length<4)pts.push([cx+dx*h,cy+dy*h]);
+  }
+  const out=pts.map(q=>{const dx=q[0]-cx,dy=q[1]-cy,d=Math.hypot(dx,dy)||1,l=Math.max(62,d+10);return [cx+dx/d*l,cy+dy/d*l,Math.atan2(dy,dx)];});
+  out.sort((a,b)=>a[2]-b[2]);
+  const line=[];for(const q of out)line.push(q[0],q[1]);
+  return line;
+}
+function inShape(L,x,y){
+  let c=false;
+  for(let i=0,j=L.length-2;i<L.length;j=i,i+=2)
+    if((L[i+1]>y)!==(L[j+1]>y)&&x<(L[j]-L[i])*(y-L[i+1])/(L[j+1]-L[i+1])+L[i])c=!c;
+  return c;
+}
+definePath('dawn',{
+  name:'PATH OF DAWN',short:'DAWN',col:'#fff0b0',light:['#fff0b0',0.14],ready:1,
+  desc:'beams and wards that run from friend to friend',
+  how:'LIGHT TIES YOU TO FRIENDS, OR TO YOUR LANTERN. DRAG IT THROUGH THE HORDE.',
+  actives:['sunthread','prism','twindawn','crosslight'],first:['sunthread','prism','twindawn'],ult:'sunrise',
+  spells:{
+    sunthread:{name:'SUNTHREAD',col:'#fff0b0',max:6,desc:'a cord of light ties you to a friend or your lantern — it burns what it crosses and wards you both',
+      evoName:'TWIN LANTERNS',evoDesc:'a second lantern, and both stay lit beside friends',
+      alt:{name:'DRAWN BOWSTRING',desc:'the longer you stretch the cord, the harder it burns'},
+      sp:{a:33,b:10,c:0.5,r:0.965,h:1,hp:0.34,fx:'sunthread'}},
+    prism:{name:'PRISM LANCE',col:'#e2eaff',max:6,desc:'a beam that splits when it passes through a friend or your lantern',
+      evoName:'SHATTERED DAWN',evoDesc:'the beam breaks into five',
+      alt:{name:'UNBROKEN RAY',desc:'it no longer splits: past the friend it is one enormous ray',dmg:1.1},
+      sp:{a:50,b:21,c:1.5,r:0.92,h:3,hp:0,fx:'prism'}},
+    twindawn:{name:'TWIN DAWNS',col:'#ffe6e0',max:6,desc:'light bursts from you and from your friend or lantern — foes caught by both burn twice',
+      evoName:'WIDE MORNING',evoDesc:'larger bursts that throw the horde back',
+      alt:{name:'ONE SUN',desc:'both bursts become one between you: the closer you stand, the hotter'},
+      sp:{a:26,b:10,c:2.0,r:0.93,h:1,hp:0.34,fx:'twindawn'}},
+    crosslight:{name:'CROSSLIGHT',col:'#fffef6',max:6,desc:'light from every side finds the biggest foe — from opposite sides it hits twice as hard',
+      evoName:'DAWN COURT',evoDesc:'two more foes are judged with it',
+      alt:{name:'HIGH NOON',desc:'slower and far heavier, and opposite sides pay triple',dmg:1.55,cd:1.45},
+      sp:{a:80,b:40,c:2.3,r:0.91,h:1,hp:0,fx:'crosslight'}},
+    sunrise:{name:'SUNRISE',col:'#fffef6',max:4,ult:1,desc:'you, your friends and your lantern are the corners — all inside burns, and the party is warded',
+      evoName:'',evoDesc:'',sp:{a:120,b:42,c:10,r:0.92,h:1,hp:0,fx:'sunrise'}}
+  },
+  pas:{
+    exposed:{name:'NOWHERE TO HIDE',col:'#fff0b0',ranks:3,vals:[0.10,0.16,0.22],
+      desc:['foes your light has touched take 10% more from EVERYONE','16% more from everyone','22% more from everyone']},
+    longdawn:{name:'LONG DAWN',col:'#e2eaff',ranks:2,vals:[1.18,1.36],
+      desc:['your light reaches 18% farther, in wider beams and bursts','36% farther and wider']},
+    kindred:{name:'KINDRED LIGHT',col:'#ffe6e0',ranks:3,vals:[0.08,0.14,0.2],
+      desc:['you and friends close to you take 8% less damage — alone, stay by your lantern','14% less damage','20% less damage']}
+  },
+  cast:{
+    // SUNTHREAD: drag the cord through them. The cord is always there to be
+    // seen; it only spends its cooldown when something is touching it.
+    sunthread(p,c){
+      const far=dawnFar(p),W=(5+c.lv*0.5)*far;let n=0,hot=0;
+      for(const q of dawnPts(p,c.hits,c.echo)){
+        const L=Math.sqrt(q.d),m=c.alt?1+1.3*Math.min(1,L/150):1;let k=0;
+        if(L>14)rayFoes(c.ox,c.oy,q.x,q.y,W,e=>{dawnBurn(p,e,c.dmg*m);k++;});
+        n+=k;
+        if(c.echo)continue;
+        const j=q.q?q.q.idx:-1-q.lamp.i;let f=null;
+        for(const o of G.fx)if(o.kind==='dwthread'&&o.own===p&&o.j===j&&o.t>0){f=o;break;}
+        if(!f)G.fx.push(f={kind:'dwthread',own:p,j,_q:q.q,_l:q.lamp||null,x1:p.x,y1:p.y,x2:q.x,y2:q.y,seed:j&7,a:0,t:0.6,dur:0.6});
+        f.t=0.6;f.w=W*(c.alt?0.7+0.5*m:1);
+        if(k){f.a=1;hot=1;if(q.q)dawnWard(q.q,0.009,DAWN_WARD,2.5);dawnWard(p,q.q?0.009:0.005,DAWN_WARD,2.5);}
+      }
+      if(hot)sfx('dwhum');
+      return n>0;
+    },
+    // PRISM LANCE: put a point of light between you and them
+    prism(p,c){
+      const far=dawnFar(p),W=5*far,near=nearestEnemy(c.ox,c.oy,320);if(!near)return false;
+      let best=null,bs=0,bAhead=null;
+      for(const q of dawnPts(p,3,c.echo)){
+        const dx=q.x-c.ox,dy=q.y-c.oy,D=Math.hypot(dx,dy);if(D<12)continue;
+        const ahead=[];let s=0;
+        foesIn(q.x,q.y,180*far,e=>{
+          if(e.vulnMul===0)return;
+          const ex=e.x-q.x,ey=e.y-q.y,d=Math.hypot(ex,ey)||1;
+          if((ex*dx+ey*dy)/(d*D)>0.3||d<e.r+6){ahead.push({a:d<e.r+6?Math.atan2(dy,dx):Math.atan2(ey,ex),d,boss:e.boss});s+=e.boss?6:1;}
+        });
+        if(s>bs){bs=s;best=q;bAhead=ahead;}
+      }
+      const hit=new Set(),beam=(x1,y1,a,len,w,mul,col)=>{
+        const x2=x1+Math.cos(a)*len,y2=y1+Math.sin(a)*len;
+        rayFoes(x1,y1,x2,y2,w,e=>{if(!hit.has(e)){hit.add(e);dawnBurn(p,e,c.dmg*mul);}});
+        if(fxRoom())G.fx.push({kind:'dwray',x1,y1,x2,y2,w,seed:col,t:0.34,dur:0.34});
+      };
+      if(!best){ // nothing to shine through: a plain ray at the nearest
+        beam(c.ox,c.oy,Math.atan2(near.y-c.oy,near.x-c.ox),230*far,W,1,0);
+      }else{
+        const main=Math.atan2(best.y-c.oy,best.x-c.ox),n=c.alt?1:c.hits+(c.mod===EVO_A?2:0),as=[];
+        // beams beyond the point are resolved first: a foe standing in both takes the strong one
+        bAhead.sort((u,v)=>(v.boss?1:0)-(u.boss?1:0)||u.d-v.d);
+        for(const h of bAhead){if(as.length>=n)break;if(as.every(a=>Math.abs(Math.atan2(Math.sin(a-h.a),Math.cos(a-h.a)))>0.22))as.push(h.a);}
+        for(let i=1;as.length<n;i++)as.push(main+(i&1?1:-1)*0.34*((i+1)>>1));
+        as.forEach((a,i)=>beam(best.x,best.y,a,(c.alt?270:180)*far,W*(c.alt?2.4:1),c.alt?3:1.5,i));
+        const D=Math.hypot(best.x-c.ox,best.y-c.oy);
+        beam(c.ox,c.oy,main,D,W,1,0);
+        if(fxRoom())G.fx.push({kind:'dwglint',x:best.x,y:best.y,r:c.alt?16:11,t:0.4,dur:0.4});
+        if(!c.echo&&best.q)dawnWard(best.q,0.07,0.18,3);
+      }
+      sfx(best?'dwprism':'dwray');c.crText(c.ox,c.oy);
+    },
+    // TWIN DAWNS: close in on the same knot from two sides
+    twindawn(p,c){
+      const far=dawnFar(p),wide=c.mod===EVO_A?1.2:1,pts=dawnPts(p,c.hits,c.echo),at=[];
+      let R=(38+c.lv*3.5)*far*wide,mul=1;
+      if(c.alt&&pts.length){
+        const q=pts[0],d=Math.sqrt(q.d);
+        at.push([(c.ox+q.x)/2,(c.oy+q.y)/2]);R*=1.35;mul=lerp(2.9,1.2,clamp((d-30)/100,0,1));
+      }else{at.push([c.ox,c.oy]);for(const q of pts)at.push([q.x,q.y]);}
+      let n=0;for(const q of at)foesIn(q[0],q[1],R,()=>{n++;});
+      if(!n)return false;
+      for(const q of at){
+        foesIn(q[0],q[1],R,e=>{dawnBurn(p,e,c.dmg*mul);if(wide>1&&!e.dead)knockFoe(e,Math.atan2(e.y-q[1],e.x-q[0]),16);});
+        if(fxRoom())G.fx.push({kind:'dwburst',x:q[0],y:q[1],r:R,n:mul>2?1:0,seed:(G.time*10)|0,t:0.42,dur:0.42});
+      }
+      if(!c.echo){dawnWard(p,0.04,0.14,3);for(const q of pts)if(q.q)dawnWard(q.q,0.07,0.18,3);}
+      sfx('dwbell');c.crText(c.ox,c.oy);
+    },
+    // CROSSLIGHT: stand across the foe from your friend or your lantern
+    crosslight(p,c){
+      const first=relicTarget(p,320);if(!first)return false;
+      const foes=[first],src=[[c.ox,c.oy]];
+      for(const q of dawnPts(p,3,c.echo,290))src.push([q.x,q.y]);
+      if(c.mod===EVO_A)for(let i=0;i<2;i++){
+        let best=null,bd=170*170;
+        for(const e of G.enemies){if(e.dead||e.vulnMul===0||foes.indexOf(e)>=0)continue;const d=dist2(e.x,e.y,first.x,first.y)/(e.elite?4:1);if(d<bd){bd=d;best=e;}}
+        if(best)foes.push(best);
+      }
+      let top=0;
+      foes.forEach((e,i)=>{
+        let min=1; // cosine of the widest angle between two lights, seen from the foe
+        for(let a=0;a<src.length;a++)for(let b=a+1;b<src.length;b++){
+          const ax=src[a][0]-e.x,ay=src[a][1]-e.y,bx=src[b][0]-e.x,by=src[b][1]-e.y,l=Math.hypot(ax,ay)*Math.hypot(bx,by);
+          if(l>1)min=Math.min(min,(ax*bx+ay*by)/l);
+        }
+        const flank=(1-min)/2;top=Math.max(top,flank);
+        const line=[e.x,e.y];for(const s of src)line.push(s[0],s[1]);
+        if(fxRoom())G.fx.push({kind:'dwcross',line,x:e.x,y:e.y,r:Math.max(12,e.r),pts:flank>0.75?1:0,w:c.alt?4:2.5,t:0.5,dur:0.5});
+        dawnBurn(p,e,c.dmg*(i?0.7:1)*(1+flank*(c.alt?2:1)));
+      });
+      G.shake=Math.max(G.shake,top>0.75?2.5:1);
+      sfx(top>0.75?'dwflank':'dwcross');c.crText(first.x,first.y);
+    },
+    // SUNRISE: spread out, get them inside
+    sunrise(p,c){
+      const line=dawnShape(p);let n=0;
+      foesIn(p.x,p.y,260,()=>{n++;});
+      if(!n)return false;
+      G.fx.push({kind:'dwsun',own:p,ground:1,x:p.x,y:p.y,line,dps:c.dmg,_e:c.echo?1:0,tick:0,hit:0,seed:(G.time*3)|0,t:c.echo?2:4,dur:c.echo?2:4});
+      if(!c.echo){
+        dawnWard(p,0.25,0.3,5);for(const q of dawnPts(p,3,0,380))if(q.q)dawnWard(q.q,0.25,0.3,5);
+        pflash(0.4,'#fff6dc');setSlow(0.1);addText(c.ox,c.oy-16,'SUNRISE',DAWN.body);
+      }
+      sfx('dwrise');
+    }
+  },
+  fx:{
+    dwlamp:{ // the lantern. n: lit (no friend in reach, or TWIN LANTERNS); home: flying back
+      tick(f,dt){
+        const p=f.own;
+        if(p.dead||!hasPath(p,'dawn')||G.players.indexOf(p)<0||(f.i&&!dawnTwin(p))){f.n=0;return;} // burns down
+        f.t=f.dur;
+        const R=DAWN_REACH*dawnFar(p);let friend=false;
+        for(const q of G.players)if(q!==p&&!q.dead&&dist2(p.x,p.y,q.x,q.y)<R*R*(f.n?1:1.15))friend=true; // a friend on the edge does not make it flicker
+        const lit=!friend||dawnTwin(p)?1:0;
+        if(lit&&!f.n){f.x=p.x;f.y=p.y;f.home=0;}
+        f.n=lit;if(!lit)return;
+        f.still=p.moving?0:f.still+dt;f.ang+=dt*2.3;
+        const d=Math.hypot(p.x-f.x,p.y-f.y);
+        if(d>R*(f.i?0.5:1))f.home=1; // the second keeps closer, or both would hang in one spot
+        // alone against a boss it plays the missing friend: it drifts, slower
+        // than you walk, for the far side of the boss. Circle calmly and the
+        // cord stays across it; run and you leave the lantern behind.
+        const b=G.boss,bd=b&&!b.dead&&b.vulnMul!==0?Math.hypot(p.x-b.x,p.y-b.y):1e9;
+        if(bd<1e9&&!friend&&!f.i&&!f.home&&bd<R-b.r-20){
+          const o=Math.min(b.r+42,R-bd-8)/(bd||1),gx=b.x+(b.x-p.x)*o-f.x,gy=b.y+(b.y-p.y)*o-f.y,l=Math.hypot(gx,gy)||1,s=Math.min(l,62*dt);
+          f.x+=gx/l*s;f.y+=gy/l*s;return;
+        }
+        const call=f.still>0.45;
+        if(!f.home&&!call)return; // you walk: it stays, and the light stretches
+        const a=f.ang+(f.i?Math.PI:0),tx=p.x+(call?Math.cos(a)*64:0),ty=p.y+(call?Math.sin(a)*64:0);
+        const gx=tx-f.x,gy=ty-f.y,l=Math.hypot(gx,gy)||1,s=Math.min(l,(f.home?420:260)*dt);
+        f.x+=gx/l*s;f.y+=gy/l*s;
+        if(l<10)f.home=0;
+      },
+      draw(g,f,x,y){
+        if(!f.n)return;
+        const b=Math.round(Math.sin(G.time*3+f.seed)*1.5);x=Math.round(x);y=Math.round(y);
+        g.fillStyle='rgba(20,18,34,0.45)';g.fillRect(x-4,y+6,9,2);
+        y+=b-3;
+        g.fillStyle='#3a3f5c';g.fillRect(x-3,y-5,7,2);g.fillRect(x-3,y+4,7,2);g.fillRect(x-3,y-3,1,7);g.fillRect(x+3,y-3,1,7);g.fillRect(x-1,y-8,3,1);g.fillRect(x-2,y-7,1,2);g.fillRect(x+2,y-7,1,2);
+        g.fillStyle=DAWN.body;g.fillRect(x-2,y-3,5,7);g.fillStyle=DAWN.lit;g.fillRect(x-1,y-2,3,4);
+        dawnStar(g,x,y-1,5+Math.round(2*Math.sin(G.time*5+f.seed)),0.55);
+      },
+      glow(f,x,y){if(f.n){glow(x,y-3,26,DAWN.body,0.34);}}
+    },
+    dwthread:{ // the cord. a: 1 when it has just burned something
+      tick(f,dt){
+        const p=f.own,q=f._q||f._l;f.a=Math.max(0,f.a-dt*3);
+        if(p.dead||q.dead||(f._l&&!q.n)){f.t=Math.min(f.t,0.1);return;}
+        f.x1=p.x;f.y1=p.y;f.x2=q.x;f.y2=q.y;
+      },
+      draw(g,f,_x,_y,k,W2V){
+        const a=W2V(f.x1,f.y1),b=W2V(f.x2,f.y2),d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<18)return;
+        const ux=(b[0]-a[0])/d*7,uy=(b[1]-a[1])/d*7,x1=a[0]+ux,y1=a[1]-2+uy,x2=b[0]-ux,y2=b[1]-3-uy; // stops short of the bodies it ties
+        const al=Math.min(1,k*2),w=f.w*(0.55+0.45*f.a);
+        dawnShaft(g,x1,y1,x2,y2,w,DAWN.body,al*(0.72+0.28*f.a));
+        g.fillStyle=DAWN.lit;g.globalAlpha=al; // beads of light run along it both ways
+        const n=Math.max(2,Math.round(d/26));
+        for(let i=0;i<n;i++){const u=((i/n+G.time*0.7)%1),v=i&1?u:1-u,s=i%3?2:3;g.fillRect(Math.round(lerp(x1,x2,v))-1,Math.round(lerp(y1,y2,v)+Math.sin(v*9+G.time*8)*2)-1,s,s);}
+        g.globalAlpha=1;
+      },
+      glow(f,x,y,k,W2V){const a=W2V(f.x1,f.y1),b=W2V(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],16,DAWN.body,0.1+0.14*f.a);}
+    },
+    dwray:{
+      draw(g,f,x,y,k,W2V){const a=W2V(f.x1,f.y1),b=W2V(f.x2,f.y2);dawnShaft(g,a[0],a[1]-2,b[0],b[1]-2,f.w*(0.4+0.8*k),DAWN.tints[f.seed%5],Math.min(1,k*1.6),1);},
+      glow(f,x,y,k,W2V){const a=W2V(f.x1,f.y1),b=W2V(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],18,DAWN.tints[f.seed%5],0.26*k);}
+    },
+    dwglint:{
+      draw(g,f,x,y,k){dawnStar(g,x,y-3,f.r*(0.5+0.7*k),k);},
+      glow(f,x,y,k){glow(x,y,f.r*2.2,DAWN.lit,0.45*k);}
+    },
+    dwburst:{ // rays thrown outward from the body: no disc, no rim
+      draw(g,f,x,y,k){
+        const e=Math.sqrt(1-k),n=f.n?22:15;
+        for(let i=0;i<n;i++){
+          const a=i*TAU/n+h2(i,f.seed,4)*0.25,L=f.r*(0.72+0.28*h2(i,f.seed,6)),r0=L*e*0.75,r1=L*Math.min(1,e*1.25+0.1);
+          dawnShaft(g,x+Math.cos(a)*r0,y+Math.sin(a)*r0,x+Math.cos(a)*r1,y+Math.sin(a)*r1,f.n?3.4:2.4,DAWN.tints[i%3],Math.min(1,k*1.5),1);
+        }
+        dawnStar(g,x,y-3,10*k+3,k);
+      },
+      glow(f,x,y,k){glow(x,y,f.r,DAWN.body,0.34*k);}
+    },
+    dwcross:{ // one ray from every light to the foe, and a column where they meet; pts: a true flank
+      draw(g,f,x,y,k,W2V){
+        const L=f.line,al=Math.min(1,k*1.8);
+        for(let i=2;i<L.length;i+=2){const s=W2V(L[i],L[i+1]);dawnShaft(g,x,y-4,s[0],s[1]-4,f.w*(0.5+k),DAWN.tints[(i>>1)%5],al*0.85,1);}
+        const h=(f.pts?64:30)*(0.6+0.4*k),w=f.r*(f.pts?0.75:0.4)*k;
+        dawnShaft(g,x,y+f.r*0.5,x,y-h,w,DAWN.body,al,1);
+        dawnStar(g,x,y-4,(f.pts?18:8)*(0.4+0.6*k),al);
+      },
+      glow(f,x,y,k){glow(x,y-6,f.pts?46:26,DAWN.lit,0.45*k);}
+    },
+    dwsun:{ // SUNRISE: walls of light from corner to corner, and the corners walk with you
+      tick(f,dt){
+        const p=f.own;if(p.dead){f.t=Math.min(f.t,0.3);return;}
+        f.line=dawnShape(p);f.x=p.x;f.y=p.y;
+        f.tick-=dt;
+        if(f.tick<=0){
+          f.tick+=0.3;const L=f.line;
+          for(let i=0,n=G.enemies.length;i<n;i++){const e=G.enemies[i];if(!e.dead&&e.vulnMul!==0&&inShape(L,e.x,e.y))dawnBurn(p,e,f.dps*0.3);}
+        }
+      },
+      draw(g,f,_x,_y,k,W2V){
+        const L=f.line,al=Math.min(1,f.t*2.5,(f.dur-f.t)*4+0.1),P=[];for(let i=0;i<L.length;i+=2)P.push(W2V(L[i],L[i+1]));
+        g.globalAlpha=al*0.10;g.fillStyle=DAWN.body;g.beginPath();P.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();g.fill();
+        for(let i=0;i<P.length;i++){
+          const a=P[i],b=P[(i+1)%P.length],d=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(3,Math.round(d/11));
+          dawnShaft(g,a[0],a[1],b[0],b[1],3,DAWN.body,al*0.8);
+          for(let j=0;j<n;j++){const u=(j+0.5)/n,h=9+9*h2(j,i,f.seed)+4*Math.sin(G.time*5+j*1.7+i),x=lerp(a[0],b[0],u),y=lerp(a[1],b[1],u);g.fillStyle=DAWN.tints[(i+j)%3];g.globalAlpha=al*0.5;g.beginPath();g.moveTo(x-1.3,y);g.lineTo(x,y-h);g.lineTo(x+1.3,y);g.closePath();g.fill();} // rays rising off the line
+          dawnStar(g,a[0],a[1]-2,9+2*Math.sin(G.time*6+i),al);
+        }
+        g.globalAlpha=1;
+      },
+      glow(f,x,y,k,W2V){const L=f.line;for(let i=0;i<L.length;i+=2){const j=(i+2)%L.length,a=W2V(L[i],L[i+1]),b=W2V(L[j],L[j+1]);glowLine(a[0],a[1],b[0],b[1],26,DAWN.body,0.16);}}
+    }
+  },
+  foeTimers:['dawnT'],
+  hooks:{
+    tick(p,dt){
+      // the lanterns: one, two with TWIN LANTERNS; relit here if anything swept the field
+      const want=dawnTwin(p)?2:1;let have=0;
+      for(const f of G.fx)if(f.kind==='dwlamp'&&f.own===p&&f.t>0)have|=1<<f.i;
+      for(let i=0;i<want;i++)if(!(have&(1<<i)))G.fx.push({kind:'dwlamp',own:p,i,n:0,x:p.x,y:p.y,ang:i*Math.PI,still:0,home:0,seed:i*2+p.idx,t:0.4,dur:0.4});
+      if((p.pv.dawn=(p.pv.dawn||0)-dt)>0)return;
+      p.pv.dawn=0.25;
+      if(p.pas.kindred){ // best armour wins, so two of these never add up
+        const v=PASSIVES.kindred.vals[p.pas.kindred-1];
+        for(const q of dawnPts(p,3))if(q.d<95*95){giveArmour(p,v,0.6);if(q.q)giveArmour(q.q,v,0.6);}
+      }
+    }
+  },
+  foeMul:e=>e.dawnT>0?1+e.dawnV:1, // NOWHERE TO HIDE: whoever throws the hit
+  foeDraw(g,e,x,y){ // lit foes: two motes standing over the head
+    if(!(e.dawnT>0))return;
+    const h=Math.round(y-Math.min(e.r,26)-6-(G.time*4+(e.id||0)&1));
+    g.fillStyle=DAWN.lit;g.fillRect(Math.round(x)-3,h+1,1,3);g.fillRect(Math.round(x)+2,h+1,1,3);g.fillStyle=DAWN.body;g.fillRect(Math.round(x),h-1,1,4);
+  },
+  snd:{
+    dwhum:[260,()=>{beep(988,0.12,'sine',40,0.03);}],
+    dwray:[90,()=>{beep(1480,0.12,'sine',-520,0.05);noiseHit(0.05,0.03,6000);}],
+    dwprism:[90,()=>{beep(1175,0.14,'sine',300,0.05);beep(1760,0.18,'triangle',-200,0.035);}],
+    dwbell:[140,()=>{beep(784,0.4,'sine',-10,0.07);beep(1568,0.3,'sine',-20,0.035);}],
+    dwcross:[120,()=>{beep(1319,0.18,'triangle',-300,0.05);}],
+    dwflank:[120,()=>{beep(880,0.35,'sine',0,0.07);beep(1319,0.4,'sine',0,0.05);noiseHit(0.1,0.08,4000);}],
+    dwrise:[400,()=>{[392,523,659,784].forEach((f,i)=>beep(f,0.7+i*0.12,'sine',f*0.02,0.06));noiseHit(0.6,0.05,3000);}]
+  },
+  es:{
+    'PATH OF DAWN':'SENDA DEL ALBA','DAWN':'ALBA',
+    'beams and wards that run from friend to friend':'rayos y amparos que van de amigo a amigo',
+    'LIGHT TIES YOU TO FRIENDS, OR TO YOUR LANTERN. DRAG IT THROUGH THE HORDE.':'LA LUZ TE UNE A TUS AMIGOS O A TU FAROL. ARRÁSTRALA POR LA HORDA.',
+    'SUNTHREAD':'HILO DE SOL','a cord of light ties you to a friend or your lantern — it burns what it crosses and wards you both':'un cordón de luz te une a un amigo o a tu farol — quema lo que cruza y os ampara a ambos',
+    'TWIN LANTERNS':'FAROLES GEMELOS','a second lantern, and both stay lit beside friends':'un segundo farol, y ambos siguen encendidos junto a amigos',
+    'DRAWN BOWSTRING':'CUERDA TENSA','the longer you stretch the cord, the harder it burns':'cuanto más estiras el cordón, más quema',
+    'PRISM LANCE':'LANZA PRISMA','a beam that splits when it passes through a friend or your lantern':'un rayo que se divide al atravesar a un amigo o tu farol',
+    'SHATTERED DAWN':'ALBA HECHA AÑICOS','the beam breaks into five':'el rayo se rompe en cinco',
+    'UNBROKEN RAY':'RAYO ENTERO','it no longer splits: past the friend it is one enormous ray':'ya no se divide: tras el amigo es un solo rayo enorme',
+    'TWIN DAWNS':'ALBAS GEMELAS','light bursts from you and from your friend or lantern — foes caught by both burn twice':'la luz estalla en ti y en tu amigo o farol — quien reciba ambas arde dos veces',
+    'WIDE MORNING':'AMPLIA MAÑANA','larger bursts that throw the horde back':'estallidos mayores que empujan a la horda',
+    'ONE SUN':'UN SOLO SOL','both bursts become one between you: the closer you stand, the hotter':'ambos estallidos se vuelven uno entre vosotros: cuanto más cerca, más arde',
+    'CROSSLIGHT':'LUZ CRUZADA','light from every side finds the biggest foe — from opposite sides it hits twice as hard':'la luz de cada lado busca al enemigo más grande — desde lados opuestos golpea el doble',
+    'DAWN COURT':'TRIBUNAL DEL ALBA','two more foes are judged with it':'otros dos enemigos son juzgados con él',
+    'HIGH NOON':'PLENO MEDIODÍA','slower and far heavier, and opposite sides pay triple':'más lento y mucho más fuerte, y desde lados opuestos golpea el triple',
+    'SUNRISE':'AMANECER','you, your friends and your lantern are the corners — all inside burns, and the party is warded':'tú, tus amigos y tu farol sois las esquinas — todo lo de dentro arde y el grupo queda amparado',
+    'NOWHERE TO HIDE':'SIN ESCONDITE','foes your light has touched take 10% more from EVERYONE':'los enemigos que tocó tu luz reciben un 10% más de TODOS',
+    '16% more from everyone':'16% más de todos','22% more from everyone':'22% más de todos',
+    'LONG DAWN':'ALBA LARGA','your light reaches 18% farther, in wider beams and bursts':'tu luz llega un 18% más lejos, con rayos y estallidos más anchos','36% farther and wider':'36% más lejos y más ancha',
+    'KINDRED LIGHT':'LUZ HERMANA','you and friends close to you take 8% less damage — alone, stay by your lantern':'tú y los amigos cercanos recibís un 8% menos de daño — a solas, quédate junto a tu farol',
+    '14% less damage':'14% menos de daño','20% less damage':'20% menos de daño'
+  }
+});
 // ---- end dawn ----
 
 

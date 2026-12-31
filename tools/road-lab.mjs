@@ -19,7 +19,7 @@ export function runRoad(o){
   const open=()=>{prev={k:G.kills,t:G.time,x:lv(),hurt:out.hurt,deaths:G.deaths,s:Object.assign({},G.road.stats)};walked=0;toward=0;cur=G.road.place;};
   const lv=()=>{const b=g.ev('bankedLevels')();return G.level+b.banked+b.frac;};
   const close=()=>{const s=G.road.stats;out.places.push({id:cur,t:+(G.time-prev.t).toFixed(1),kills:G.kills-prev.k,lv:+(lv()-prev.x).toFixed(2),hurt:+(out.hurt-prev.hurt).toFixed(2),deaths:G.deaths-prev.deaths,
-    flare:s.flare-prev.s.flare,lamp:s.lamp-prev.s.lamp,shard:s.shard-prev.s.shard,heart:s.heart-prev.s.heart,meet:s.meet-prev.s.meet,drown:s.drown-prev.s.drown,ring:s.ring-prev.s.ring,seal:s.seal-prev.s.seal,pier:s.pier-prev.s.pier,toward:walked?+(toward/walked).toFixed(2):0});};
+    ...Object.fromEntries(['ice','well','lake','share','free','spirit','crush','gate','both','tide','dam','burnt'].map(k=>[k,(s[k]||0)-(prev.s[k]||0)])),flare:s.flare-prev.s.flare,lamp:s.lamp-prev.s.lamp,shard:s.shard-prev.s.shard,heart:s.heart-prev.s.heart,meet:s.meet-prev.s.meet,drown:s.drown-prev.s.drown,ring:s.ring-prev.s.ring,seal:s.seal-prev.s.seal,pier:s.pier-prev.s.pier,toward:walked?+(toward/walked).toFixed(2):0});};
   open();
   for(let i=0;i<60*(o.max||400);i++){
     if(G.state==='levelup'){
@@ -55,7 +55,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     console.log('\n'+np+'p '+style.padEnd(5)+' '+runs.map(r=>r.state+'@'+r.time+'s L'+r.level).join('  '));
     const ids=[...new Set(runs.flatMap(r=>r.places.map(p=>p.id)))];
     for(const id of ids){const X=runs.flatMap(r=>r.places.filter(p=>p.id===id));
-      console.log('  '+id.padEnd(8),['t','kills','lv','hurt','deaths'].concat({lantern:['flare','lamp'],barrow:['ring','seal'],ford:['drown','pier'],crystal:['shard','heart','meet'],slagmaw:['seal','pier']}[id],'toward').map(k=>k+' '+avg(X,p=>p[k])).join('  '));}
+      console.log('  '+id.padEnd(8),['t','kills','lv','hurt','deaths'].concat({lantern:['flare','lamp'],barrow:['ring','seal'],ford:['drown','pier'],crystal:['shard','heart','meet'],frost:['ice','well','lake','share'],vale:['free','spirit'],gates:['crush','gate','both'],climb:['tide','dam','burnt'],pyraxis:['free','well','gate','dam'],slagmaw:['seal','pier']}[id],'toward').map(k=>k+' '+avg(X,p=>p[k])).join('  '));}
     const B=runs.filter(r=>r.boss).map(r=>r.boss);if(B.length)console.log('  boss     win '+B.filter(b=>b.win).length+'/'+B.length+'  t '+avg(B,b=>b.t)+'  hurt '+avg(B,b=>b.hurt)+'  lv '+avg(B,b=>b.lv)+'  hp '+avg(B,b=>b.hp0)+'  left '+B.map(b=>b.left).join('/')+'  phases '+B.map(b=>b.phase.join('-')).join(' ')+'  kept '+JSON.stringify(B[0].kept));
   }
 }

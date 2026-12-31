@@ -31,7 +31,7 @@ await page.evaluate(({place,np,keep,level,lang,school})=>{
 },{place:o.place||'0',np:+(o.np||1),keep,level:o.level?+o.level:undefined,lang:o.lang,school:o.school});
 let t=0,k=0;
 for(const at of (o.at||'3,6,9').split(',').map(Number)){
-  await page.evaluate(({n,style,when})=>{const ok=when?new Function('return G.boss&&G.arena&&('+when+')'):null;for(let i=0;i<n+(ok?1200:0);i++){
+  await page.evaluate(({n,style,when})=>{const ok=when?new Function('return '+when):null;for(let i=0;i<n+(ok?1200:0);i++){
     if(ok&&i>=n&&ok())break;
     if(G.state==='levelup'){for(const pk of G.levelupPicks)if(!pk.done){pk.sel=pk.offers[0]&&pk.offers[0].kind==='school'?pk.p.idx%pk.offers.length:i%pk.offers.length;takeOffer(pk,true);}finishLevelup();continue;}
     if(G.state!=='play')break;

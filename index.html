@@ -16159,7 +16159,9 @@ function drawFx(f,W2V,g){
 // wide around them) go to a layer of their own, laid down UNDER every tell and every body,
 // a little see-through, and cut thin where a tell or the boss stands: the shapes and colours
 // stay, the fight reads on top. Drawing only, and only at a boss: the horde gets the full show.
-const CALM={spell:0.72,tell:0.75,near:0.5,glow:0.4,num:0.62,nums:3};
+// How much they fade goes by how many paths are casting: one mage alone keeps nearly full colour.
+const CALM={spell:[0.95,0.72],glow:[0.75,0.4],num:[0.85,0.62],tell:[0.45,0.75],near:[0.15,0.5],nums:3};
+let calmK=0;const calmV=k=>lerp(CALM[k][0],CALM[k][1],calmK);
 const FOE_KINDS=new Set(['tel','met','pool','safe','stack','mark','sweep','strip','line','cone','wander','edge','pole','ring','shadow','vent','slagwarn','crack','defile','beam','chain','ward']);
 const foeFx=f=>!!f.boss||!f.own&&FOE_KINDS.has(f.kind);
 const heroBlink=p=>p.invuln>0&&Math.floor(G.time*10)%2===0;
@@ -16168,7 +16170,8 @@ function drawSpells(vw,vh,W2V){
   const g=spctx,bw=vw*DEN,bh=vh*DEN;
   if(spellC.width!==bw||spellC.height!==bh){spellC.width=bw;spellC.height=bh;}
   g.setTransform(DEN,0,0,DEN,0,0);g.imageSmoothingEnabled=false;g.clearRect(0,0,vw,vh);
-  glowK=CALM.glow;
+  let n=0;for(const p of G.players)n+=1+(p.school2?1:0);calmK=clamp((n-1)/5,0,1);
+  glowK=calmV('glow');
   for(const f of G.fx)if(f.ground&&!foeFx(f))drawFx(f,W2V,g);
   for(const p of G.players)if(!p.dead&&!heroBlink(p)){const q=W2V(p.x,p.y);drawWorn(g,p,q[0],q[1]);}
   drawBullets(g,W2V);
@@ -16176,14 +16179,14 @@ function drawSpells(vw,vh,W2V){
   drawParticles(g,W2V);
   glowK=1;
   // each tell cuts its own shape: it is drawn once more, as an eraser of one strength whatever its paint
-  g.globalAlpha=CALM.tell;g.fillStyle=g.strokeStyle='#000';g.globalCompositeOperation='destination-out';
+  g.globalAlpha=calmV('tell');g.fillStyle=g.strokeStyle='#000';g.globalCompositeOperation='destination-out';
   for(const k of ['globalAlpha','fillStyle','strokeStyle'])Object.defineProperty(g,k,{configurable:true,get:()=>k==='globalAlpha'?1:'#000',set(){}});
   spHole=true;for(const f of G.fx)if(f.ground&&foeFx(f))drawFx(f,W2V,g);spHole=false;
   delete g.globalAlpha;delete g.fillStyle;delete g.strokeStyle;
-  g.fillStyle='#000';g.globalAlpha=CALM.near;
+  g.fillStyle='#000';g.globalAlpha=calmV('near');
   for(const e of G.enemies)if(e.boss){const q=W2V(e.x,e.y);for(const m of [1.25,1.6]){g.beginPath();g.arc(q[0],q[1]-(e.hopY||0),e.r*m+4,0,TAU);g.fill();}}
   g.globalAlpha=1;g.globalCompositeOperation='source-over';
-  ctx.globalAlpha=CALM.spell;ctx.drawImage(spellC,0,0,vw,vh);ctx.globalAlpha=1;
+  ctx.globalAlpha=calmV('spell');ctx.drawImage(spellC,0,0,vw,vh);ctx.globalAlpha=1;
 }
 // what a hero wears beyond the body: path accents, rings, orbits, friends in the mirror
 function drawWorn(g,p,x,y){
@@ -16692,7 +16695,7 @@ function render(){
     if(num&&on&&old-->0)continue;
     const q=W2U(t.x,t.y-(num&&on?10:0));
     sctx.globalAlpha=Math.min(1,t.t*2)*(num?0.7:on?0.5:1);
-    let sz=(t.size||7)*(num?CALM.num:calm?0.8:1);
+    let sz=(t.size||7)*(num?calmV('num'):calm?0.8:1);
     if(t.big&&!num){
       // a punch-in on arrival, then settle
       const age=t.dur-t.t;
@@ -16745,7 +16748,7 @@ function uiEnd(){
 // it reads as light, never as a whiteout you have to play through.
 function renderPrismFlash(vw,vh){
   if(G.pflash<=0.01)return;
-  const ctx=sctx,a=G.pflash*G.pflash*(G.boss&&!G.boss.dead?CALM.glow:1);
+  const ctx=sctx,a=G.pflash*G.pflash*(G.boss&&!G.boss.dead?calmV('glow'):1);
   if(G.pflashCol){
     ctx.fillStyle='rgba('+hexRgb(G.pflashCol)+','+(0.20*a).toFixed(3)+')';
     ctx.fillRect(0,0,vw,vh);

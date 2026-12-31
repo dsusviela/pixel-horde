@@ -67,6 +67,7 @@ let SUBPX=Q.get('lite')===null;        // sub-unit motion: W2V/drawSpriteC round
 const ZOOM=Math.max(0.7,Math.min(2,parseFloat(Q.get('zoom'))||1.8));
 const DEV=/[?&]dev/.test(location.search);
 const lightC=document.createElement('canvas'),lctx=lightC.getContext('2d'); // step 4
+const spellC=document.createElement('canvas'),spctx=spellC.getContext('2d'); // the party's spells while a boss is up (drawSpells)
 function resize(){
   const dpr=Math.min(window.devicePixelRatio||1,2);
   screenC.width=Math.floor(innerWidth*dpr);
@@ -15457,7 +15458,7 @@ function hexRgb(h){
 // halves the light canvas (and turns it off, see step 12).
 const LITE=Q.get('lite')!==null;
 const LD=LITE?0.5:1;                              // light px per world unit
-let LIGHT_ON=Q.get('light')!=='0'&&!LITE,LIGHT_MAX=600,lightN=0;
+let LIGHT_ON=Q.get('light')!=='0'&&!LITE,LIGHT_MAX=600,lightN=0,glowK=1; // glowK: how bright glow() burns just now (spells dim theirs at a boss)
 const LIGHT_GAIN=0.9,LIGHT_OP='screen';           // 'lighter' clips to white with 4 heroes + lava
 let lavaVisN=0;                                   // lava tiles drawn last frame (picks the glow stride)
 const glowCache=new Map();
@@ -15469,7 +15470,7 @@ function glowSprite(col,r){ // r whole up to 16, then bucketed 24,32; 8 concentr
   glowCache.set(k,c);return c;}
 const GLOW_R=[4,6,8,12,16,24,32];const bucket=r=>GLOW_R.find(b=>b>=r)||32;
 function glow(x,y,r,col,a){ if(!LIGHT_ON||lightN>=LIGHT_MAX)return; if(x<-r||y<-r||x>lightC.width/LD+r||y>lightC.height/LD+r)return;
-  lightN++;lctx.globalAlpha=Math.min(0.45,a);
+  lightN++;lctx.globalAlpha=Math.min(0.45,a)*glowK;
   // small ones (nearly all) are stamped 1:1 on whole light pixels: half the price of a scaled, shifted stamp
   if(r<=16){r=Math.max(2,Math.round(r));x=Math.round(x-r)+r;y=Math.round(y-r)+r;lctx.drawImage(glowSprite(col,r),x-r,y-r,r*2,r*2);}
   else lctx.drawImage(glowSprite(col,bucket(r)),x-r,y-r,r*2,r*2);
@@ -15527,9 +15528,9 @@ function drawFx(f,W2V,g){
   const pt=W2V(f.x||0,f.y||0),x=pt[0],y=pt[1];
   const k=clamp(f.t/(f.dur||0.3),0,1);
   const PF=PATH_FX[f.kind];
-  if(LIGHT_ON&&g===ctx){const lg=FX_GLOW[f.kind]||(PF&&PF.glow);if(lg)lg(f,x,y,k,W2V);}
+  if(LIGHT_ON&&(g===ctx||g===spctx&&!spHole)){const lg=FX_GLOW[f.kind]||(PF&&PF.glow);if(lg)lg(f,x,y,k,W2V);}
   if(PF){if(PF.draw)PF.draw(g,f,x,y,k,W2V);return;}
-  if(g===ctx&&FX_ROUND[f.kind]&&f.r&&(x<-f.r-40||y<-f.r-40||x>view.width/DEN+f.r+40||y>view.height/DEN+f.r+40))return; // wholly off the window
+  if((g===ctx||g===spctx)&&FX_ROUND[f.kind]&&f.r&&(x<-f.r-40||y<-f.r-40||x>view.width/DEN+f.r+40||y>view.height/DEN+f.r+40))return; // wholly off the window
   switch(f.kind){
     case 'tel':{
       const rgb=hexRgb(f.col);
@@ -16153,6 +16154,278 @@ function drawFx(f,W2V,g){
   }
 }
 
+// ---- while a boss is up: he, his tells and the heroes first ----
+// Four full builds bury a boss. So the party's spells (fx, bolts, sparks, what heroes wear
+// wide around them) go to a layer of their own, laid down UNDER every tell and every body,
+// a little see-through, and cut thin where a tell or the boss stands: the shapes and colours
+// stay, the fight reads on top. Drawing only, and only at a boss: the horde gets the full show.
+const CALM={spell:0.72,tell:0.75,near:0.5,glow:0.4,num:0.62,nums:3};
+const FOE_KINDS=new Set(['tel','met','pool','safe','stack','mark','sweep','strip','line','cone','wander','edge','pole','ring','shadow','vent','slagwarn','crack','defile','beam','chain','ward']);
+const foeFx=f=>!!f.boss||!f.own&&FOE_KINDS.has(f.kind);
+const heroBlink=p=>p.invuln>0&&Math.floor(G.time*10)%2===0;
+let spHole=false;
+function drawSpells(vw,vh,W2V){
+  const g=spctx,bw=vw*DEN,bh=vh*DEN;
+  if(spellC.width!==bw||spellC.height!==bh){spellC.width=bw;spellC.height=bh;}
+  g.setTransform(DEN,0,0,DEN,0,0);g.imageSmoothingEnabled=false;g.clearRect(0,0,vw,vh);
+  glowK=CALM.glow;
+  for(const f of G.fx)if(f.ground&&!foeFx(f))drawFx(f,W2V,g);
+  for(const p of G.players)if(!p.dead&&!heroBlink(p)){const q=W2V(p.x,p.y);drawWorn(g,p,q[0],q[1]);}
+  drawBullets(g,W2V);
+  for(const f of G.fx)if(!f.ground&&!foeFx(f))drawFx(f,W2V,g);
+  drawParticles(g,W2V);
+  glowK=1;
+  // each tell cuts its own shape: it is drawn once more, as an eraser of one strength whatever its paint
+  g.globalAlpha=CALM.tell;g.fillStyle=g.strokeStyle='#000';g.globalCompositeOperation='destination-out';
+  for(const k of ['globalAlpha','fillStyle','strokeStyle'])Object.defineProperty(g,k,{configurable:true,get:()=>k==='globalAlpha'?1:'#000',set(){}});
+  spHole=true;for(const f of G.fx)if(f.ground&&foeFx(f))drawFx(f,W2V,g);spHole=false;
+  delete g.globalAlpha;delete g.fillStyle;delete g.strokeStyle;
+  g.fillStyle='#000';g.globalAlpha=CALM.near;
+  for(const e of G.enemies)if(e.boss){const q=W2V(e.x,e.y);for(const m of [1.25,1.6]){g.beginPath();g.arc(q[0],q[1]-(e.hopY||0),e.r*m+4,0,TAU);g.fill();}}
+  g.globalAlpha=1;g.globalCompositeOperation='source-over';
+  ctx.globalAlpha=CALM.spell;ctx.drawImage(spellC,0,0,vw,vh);ctx.globalAlpha=1;
+}
+// what a hero wears beyond the body: path accents, rings, orbits, friends in the mirror
+function drawWorn(g,p,x,y){
+    drawPaths(g,p,x,y);
+    if(g===ctx)glow(x,y,14,PCOLORS[p.col],0.20);
+    const fw=p.weapons.flame;
+    if(fw){
+      g.strokeStyle=(fw.evo?'rgba(255,210,62,':'rgba(255,90,61,')+(0.25+0.1*Math.sin(G.time*6))+')';g.lineWidth=1;
+      g.beginPath();g.arc(x,y,flameRad(fw),0,TAU);g.stroke();
+      glow(x,y,flameRad(fw),'#ff5a3d',0.08);
+    }
+    const ow=p.weapons.orbit;
+    if(ow){
+      const o=orbitGeom(ow),n=o.n,rad=o.rad;
+      for(let i=0;i<n;i++){
+        const a=(ow.ang||0)+i*TAU/n;
+        const gx=Math.round(x+Math.cos(a)*rad),gy=Math.round(y+Math.sin(a)*rad);
+        g.fillStyle=ow.evo?'#ffd23e':'#4cc2ff';
+        g.fillRect(gx-1,gy-2,2,4);g.fillRect(gx-2,gy-1,4,2);
+        g.fillStyle=ow.evo?'#fff6c8':'#d8f8ff';g.fillRect(gx,gy-1,1,2);
+      }
+    }
+    // school aura ring: rot-green for Decaying Presence, matching its real
+    // hitbox. CONSTANT FLAME used to own a ring here too; it is an aimed fan
+    // now and its sparks are ordinary bullets.
+    // DEATH TOUCH shares this ring (dtRad): a necromancer holding the passive
+    // without the spell still gets the level-1 disc drawn, in grave violet;
+    // with both, the one rot ring simply gains violet motes on its rim.
+    for(const aid of ['decay']){
+      const aw=p.weapons[aid];
+      const dt=!!p.pas.dtouch;
+      if(!aw&&!dt)continue;
+      const rad=aw?weaponAuraRad(aid,aw):dtRad(p);
+      const rot=aid==='decay';
+      glow(x,y,rad,aw?(rot?MAT.rot.L:'#ffb62e'):MAT.grave.L,0.06);
+      { // rim glow: rot-green stamps riding the rim (turning with the motes), grave violet when DEATH TOUCH is on it
+        const rc=dt?MAT.grave.L:(rot?MAT.rot.L:'#ffb62e'),n=Math.max(8,Math.ceil(TAU*rad/10)),a0=rot?-G.time*1.1:G.time*1.6;
+        for(let i=0;i<n;i++){const a=a0+i*TAU/n;glow(x+Math.cos(a)*rad,y+Math.sin(a)*rad,10,rc,0.10);}
+      }
+      if(!aw){ // passive only: a thin violet rim, no rot fill
+        g.strokeStyle='rgba(192,74,255,'+(0.30+0.14*Math.sin(G.time*5))+')';
+        g.lineWidth=1;
+        g.beginPath();g.arc(x,y,rad,0,TAU);g.stroke();
+        for(let i=0;i<4;i++){
+          const a=G.time*1.1+i*TAU/4;
+          g.fillStyle=i&1?'#c04aff':'#8a5cff';
+          g.fillRect(Math.round(x+Math.cos(a)*rad)-1,Math.round(y+Math.sin(a)*rad)-1,2,2);
+        }
+        continue;
+      }
+      // a breathing double rim, not a hairline: this is a hitbox you stand in
+      g.strokeStyle=(rot?'rgba(159,232,74,':'rgba(255,182,46,')+(0.30+0.14*Math.sin(G.time*5))+')';
+      g.lineWidth=2;
+      g.beginPath();g.arc(x,y,rad,0,TAU);g.stroke();
+      g.strokeStyle=(rot?'rgba(90,122,58,':'rgba(255,90,61,')+(0.22+0.1*Math.sin(G.time*5+1.6))+')';
+      g.lineWidth=1;
+      g.beginPath();g.arc(x,y,rad-3,0,TAU);g.stroke();
+      // motes riding the rim, turning one way for fire and the other for rot
+      for(let i=0;i<8;i++){
+        const a=(rot?-G.time*1.1:G.time*1.6)+i*TAU/8;
+        g.fillStyle=rot?(i&1?'#9fe84a':(dt?'#c04aff':'#5a7a3a')):(i&1?'#ffd23e':'#ff5a3d');
+        g.fillRect(Math.round(x+Math.cos(a)*rad)-1,Math.round(y+Math.sin(a)*rad)-1,2,2);
+      }
+      // Ambient fill, emitted per FRAME (like the Knowledge Aura ring below):
+      // the cast tick is far too slow a heartbeat to keep a standing field
+      // looking occupied, and these motes are cosmetic — no damage rides them.
+      if(Math.random()<0.3&&G.particles.length<760){
+        const a=Math.random()*TAU,rr=rad*Math.sqrt(Math.random());
+        G.particles.push({x:p.x+Math.cos(a)*rr,y:p.y+Math.sin(a)*rr,
+          vx:(Math.random()*2-1)*(rot?6:14),vy:rot?-14-Math.random()*14:-24-Math.random()*18,
+          t:0.7+Math.random()*0.6,drag:1.4,size:1+(Math.random()<0.3?1:0),
+          col:rot?(Math.random()<0.5?'#9fe84a':(Math.random()<0.5?'#5a7a3a':'#c04aff'))
+                 :(Math.random()<0.3?'#fff6c8':(Math.random()<0.5?'#ff5a3d':'#ffb62e'))});
+      }
+    }
+    // Knowledge Aura: a big, deliberately visible blue ring of insight —
+    // allies standing inside share the caster's haste
+    if(p.pas.ka){
+      // one quiet dashed ring, four rim stars: the aura has to stay legible
+      // (its radius is gameplay) without owning an 80px disc of the screen —
+      // with a full party inside it the old two-ring/eight-glyph version was
+      // most of what the eye saw
+      g.setLineDash([3,4]);
+      g.globalAlpha=0.6;
+      g.strokeStyle=prismCol(G.time*4);
+      g.lineWidth=0.5; // dashed hairline
+      g.beginPath();g.arc(x,y,KA_RADIUS-3,G.time*0.7,G.time*0.7+TAU);g.stroke();
+      g.globalAlpha=1;
+      g.setLineDash([]);
+      glow(x,y,KA_RADIUS,prismCol(G.time*4),0.05);
+      for(let i=0;i<4;i++){
+        const a=G.time*0.5+i*TAU/4;
+        const gx=Math.round(x+Math.cos(a)*KA_RADIUS),gy=Math.round(y+Math.sin(a)*KA_RADIUS);
+        g.fillStyle=prismCol(i+G.time*6);
+        g.fillRect(gx-3,gy,7,0.5);g.fillRect(gx,gy-3,0.5,7); // half-unit needles
+        g.fillStyle='#fff';g.fillRect(gx,gy,1,1);
+      }
+      if(Math.random()<0.04){
+        const a=Math.random()*TAU;
+        addStars(p.x+Math.cos(a)*KA_RADIUS,p.y+Math.sin(a)*KA_RADIUS,'#ffffff',1,14,true);
+      }
+    }
+    // Mirror Friends: translucent blue ghosts of the player, mirroring the
+    // bob — they cast from these spots, so the echo reads as theirs
+    if(p.pas.mirror){
+      const spots=p.pas.mirror>=4?[[-13,-5],[13,-5]]:[[-13,-5]];
+      spots.forEach((s,i)=>{
+        const mx=x+s[0],my=y-2+s[1]+((p.anim%1)<0.5?0:-1);
+        // fainter than the caster, one prismatic wash over the sprite — the
+        // old chromatic-split rects behind each ghost read as two MORE bodies
+        // in an already crowded school
+        g.globalAlpha=(i?0.22:0.35)+0.09*Math.sin(G.time*3+i*2);
+        drawSpriteC(g,playerSprites[p.col],mx,my);
+        glow(mx,my,10,prismCol(G.time*7+i*3),0.12);
+        g.globalAlpha=0.12;
+        g.fillStyle=prismCol(G.time*7+i*3);
+        g.fillRect(mx-4,my-7,8,14);
+        g.globalAlpha=1;
+        if(Math.random()<0.04)addStars(p.x+s[0],p.y+s[1]-4,'#ffffff',1,18,true);
+      });
+    }
+}
+function drawBullets(g,W2V){
+  // ribbons first, so every bolt draws on top of every tail
+  for(const b of G.bullets){
+    const w=b.wake;
+    if(!w||w.length<4)continue;
+    // a tapering prismatic streak: three passes, widest and faintest first,
+    // the same halo/body/core idiom the `zap` glow uses (there is no additive
+    // blending in this renderer, so overlap is what sells brightness)
+    const n=w.length/2;
+    // the faint tail (samples 1..n-7) is ONE stroked path per pass at the alpha
+    // of its midpoint sample (and, for prism bolts, the colour at n/2) — the
+    // tail alpha is flat, not f² — and only the last 6 segments keep the exact
+    // per-segment ramp: 33 strokes per full bolt become at most 21
+    const tail=n-7,im=(1+tail)/2;
+    for(let pass=0;pass<3;pass++){
+      g.lineWidth=[2,1,1][pass];
+      g.lineCap='round';
+      if(tail>=1){
+        const f=im/n,a=f*f*[0.10,0.25,0.7][pass];
+        if(a>=0.02){
+          g.strokeStyle=pass===2?'rgba(255,255,255,'+a.toFixed(3)+')'
+            :'rgba('+hexRgb(b.prism?prismCol(b.prism+(n/2)*0.7+G.time*11):(b.trailCol||b.col))+','+a.toFixed(3)+')';
+          const p0=W2V(w[0],w[1]);
+          g.beginPath();g.moveTo(p0[0],p0[1]);
+          for(let i=1;i<=tail;i++){const p1=W2V(w[i*2],w[i*2+1]);g.lineTo(p1[0],p1[1]);}
+          g.stroke();
+        }
+      }
+      for(let i=Math.max(1,tail+1);i<n;i+=2){ // two samples (under 5 px) to a stroke
+        const f=i/n; // 0 at the oldest sample, 1 at the bolt
+        const a=f*f*[0.10,0.25,0.7][pass];
+        if(a<0.02)continue;
+        g.strokeStyle=pass===2?'rgba(255,255,255,'+a.toFixed(3)+')'
+          :'rgba('+hexRgb(b.prism?prismCol(b.prism+i*0.7+G.time*11):(b.trailCol||b.col))+','+a.toFixed(3)+')';
+        const j=Math.min(n-1,i+1),p0=W2V(w[(i-1)*2],w[(i-1)*2+1]),p1=W2V(w[i*2],w[i*2+1]);
+        g.beginPath();g.moveTo(p0[0],p0[1]);g.lineTo(p1[0],p1[1]);if(j>i){const p2=W2V(w[j*2],w[j*2+1]);g.lineTo(p2[0],p2[1]);}g.stroke();
+      }
+    }
+    g.lineWidth=1;
+  }
+  for(const b of G.bullets){
+    const q=W2V(b.x,b.y);
+    if(b.glow||b.star||b.met||b.rocket)glow(q[0],q[1],b.r+5,b.prism?prismCol(b.prism+G.time*15):b.col,0.35);
+    const PB=b.path&&PATHS[b.path];
+    if(PB&&PB.bulletDraw)PB.bulletDraw(g,b,q[0],q[1]);
+    else if(b.met){
+      // a hurled stone: dark rock core in a bleed of fire. Deliberately NOT
+      // the ground-ring + falling-cinder language — that telegraph now
+      // belongs to boss meteors alone.
+      const r=b.r,cx=Math.round(q[0]),cy=Math.round(q[1]);
+      g.fillStyle=b.col;
+      g.fillRect(cx-r-1,cy-1,r*2+2,2);
+      g.fillRect(cx-1,cy-r-1,2,r*2+2);
+      // the rock: a lit basalt body, a shadowed facet that walks round it as
+      // the stone tumbles (G.time, no per-bullet state), and a half-unit hot
+      // fleck on the corner opposite the shadow
+      const sp=[0,1,3,2][Math.floor(G.time*12+cx*0.37)&3],sx=(sp&1)*2,sy=(sp>>1)*2;
+      g.fillStyle='#4a3c40';
+      g.fillRect(cx-2,cy-2,4,4);
+      g.fillStyle='#221a1b';
+      g.fillRect(cx-2+sx,cy-2+sy,2,2);
+      g.fillStyle='#fff2c0';
+      g.fillRect(cx-0.5+(1-sx/2)*1,cy-0.5+(1-sy/2)*1,0.5,0.5);
+    }else if(b.star){
+      // a seeking star, not a pellet: prismatic arms that breathe (the halo is
+      // the light layer's now), diagonals a frame apart so the volley shimmers.
+      // Kept TIGHT on purpose — at r*2+2 arms and a 3x3 core these read as
+      // fireballs rather than starlight, and a full volley swallowed the
+      // screen. The arms are the silhouette; the glow is the wake behind them.
+      // Step 10: the arms are half-unit needles (one buffer px under DEN) so a
+      // volley reads as starlight, not pellets; the white core stays a full unit.
+      const r=b.r,arm=r+2,col=prismCol((b.prism||1)+G.time*15);
+      g.fillStyle=col;
+      g.fillRect(q[0]-arm,q[1],arm*2+1,0.5);
+      g.fillRect(q[0],q[1]-arm,0.5,arm*2+1);
+      if(Math.floor(G.time*14+q[0])&1){
+        const d=Math.max(1,r-1);
+        g.fillRect(q[0]-d,q[1]-d,0.5,0.5);g.fillRect(q[0]+d+0.5,q[1]-d,0.5,0.5);
+        g.fillRect(q[0]-d,q[1]+d+0.5,0.5,0.5);g.fillRect(q[0]+d+0.5,q[1]+d+0.5,0.5,0.5);
+      }
+      g.fillStyle='#ffffff';
+      g.fillRect(q[0],q[1],1,1);
+    }else if(b.glow){
+      // spell bolts are light, not pellets: a coloured cross that bleeds past
+      // the hitbox, a white-hot core, and (illusion) a hue that walks the ramp
+      const r=b.r;
+      g.fillStyle=b.prism?prismCol(b.prism+G.time*15):b.col;
+      g.fillRect(Math.round(q[0]-r-1),Math.round(q[1]-r),r*2+2,r*2);
+      g.fillRect(Math.round(q[0]-r),Math.round(q[1]-r-1),r*2,r*2+2);
+      g.fillStyle='#ffffff';
+      g.fillRect(Math.round(q[0]-r+1),Math.round(q[1]-r+1),Math.max(1,r*2-2),Math.max(1,r*2-2));
+    }else{
+      g.fillStyle=b.col;
+      g.fillRect(Math.round(q[0]-b.r),Math.round(q[1]-b.r),b.r*2,b.r*2);
+    }
+  }
+}
+function drawParticles(g,W2V){
+  for(let pi=0;pi<G.particles.length;pi++){
+    const pt=G.particles[pi],q=W2V(pt.x,pt.y);
+    g.fillStyle=pt.prism?prismCol(pt.prism+G.time*13):pt.col;
+    if((pt.star||pt.spark)&&(G.particles.length<500||(pi&1)===0))glow(q[0],q[1],4,g.fillStyle,0.25);
+    if(pt.star){
+      // a real twinkle: the arms breathe with the mote's life, and the eight-
+      // point stars add diagonals a frame apart so the whole field shimmers
+      const a=Math.min(3,1+Math.round(pt.t*3.2)),bx=q[0],by=q[1];
+      g.fillRect(bx-a,by,a*2+1,1);g.fillRect(bx,by-a,1,a*2+1);
+      if(pt.star>1&&(Math.floor(G.time*16+bx)&1)){
+        const d=Math.max(1,a-1);
+        g.fillRect(bx-d,by-d,1,1);g.fillRect(bx+d,by-d,1,1);
+        g.fillRect(bx-d,by+d,1,1);g.fillRect(bx+d,by+d,1,1);
+      }
+      g.fillStyle='#ffffff';g.fillRect(bx,by,1,1);
+    }else if(pt.spark){
+      if(pt.t>0.15||Math.floor(pt.t*20)%2===0){
+        g.fillRect(q[0]-1,q[1],3,1);g.fillRect(q[0],q[1]-1,1,3);
+      }
+    }else g.fillRect(q[0],q[1],pt.size,pt.size);
+  }
+}
 function render(){
   const c=G.cam;
   const aspect=screenC.width/screenC.height||1.7;
@@ -16245,8 +16518,10 @@ function render(){
   // ground telegraphs must be UNDER everything the player looks at — and
   // the player's own ground spells (lava rivers, rot, dream zones) go under
   // the BOSS's, so a hazard warning is never buried beneath friendly fire
-  for(const f of G.fx)if(f.ground&&f.own)drawFx(f,W2V,ctx);
-  for(const f of G.fx)if(f.ground&&!f.own)drawFx(f,W2V,ctx);
+  const calm=!!(G.boss&&!G.boss.dead);
+  if(calm)drawSpells(vw,vh,W2V);
+  else for(const f of G.fx)if(f.ground&&f.own)drawFx(f,W2V,ctx);
+  for(const f of G.fx)if(f.ground&&(calm?foeFx(f):!f.own))drawFx(f,W2V,ctx);
 
   for(let gi=0;gi<G.gems.length;gi++){
     const g=G.gems[gi],q=W2V(g.x,g.y);
@@ -16313,8 +16588,9 @@ function render(){
     }else{
       drawSpriteC(ctx,mobFrame(e),x,yy,s);
       // a boss is on screen for a minute — never paint over its art, just rim-flash it
-      if(e.flash>0){
-        ctx.strokeStyle='rgba(255,255,255,0.75)';ctx.lineWidth=2;
+      if(e.boss&&calm)glow(x,yy,e.r*1.5,G.bossTint,0.26); // his own light on him
+      if(e.flash>0){ // four builds hit him every frame: the rim stays a thin one
+        ctx.strokeStyle='rgba(255,255,255,'+(calm?0.3:0.75)+')';ctx.lineWidth=calm?1:2;
         ctx.beginPath();ctx.arc(x,y,e.r+3,0,TAU);ctx.stroke();
       }
     }
@@ -16343,7 +16619,7 @@ function render(){
   for(const p of G.players){
     if(p.dead)continue;
     const q=W2V(p.x,p.y),x=q[0],y=q[1];
-    if(p.invuln>0&&Math.floor(G.time*10)%2===0)continue;
+    if(heroBlink(p))continue;
     const walkB=(p.anim%1)>=0.5; // den-2 walk frame B stands in for the old 1 px bob
     if(p.flash>0){ctx.fillStyle='rgba(255,80,80,0.6)';ctx.fillRect(x-6,y-8,12,14);}
     drawSpriteC(ctx,heroFrame(p),x,y-2);
@@ -16351,247 +16627,16 @@ function render(){
     // the first path lights the feet, the second the hat
     {const a=p.school&&SCHOOLS[p.school],b=p.school2&&SCHOOLS[p.school2];
     if(a)glow(x,y+5,6,a.light[0],a.light[1]);if(b)glow(x,y-8,5,b.light[0],b.light[1]);}
-    drawPaths(ctx,p,x,y);
-    glow(x,y,14,PCOLORS[p.col],0.20);
-    const fw=p.weapons.flame;
-    if(fw){
-      ctx.strokeStyle=(fw.evo?'rgba(255,210,62,':'rgba(255,90,61,')+(0.25+0.1*Math.sin(G.time*6))+')';ctx.lineWidth=1;
-      ctx.beginPath();ctx.arc(x,y,flameRad(fw),0,TAU);ctx.stroke();
-      glow(x,y,flameRad(fw),'#ff5a3d',0.08);
-    }
-    const ow=p.weapons.orbit;
-    if(ow){
-      const g=orbitGeom(ow),n=g.n,rad=g.rad;
-      for(let i=0;i<n;i++){
-        const a=(ow.ang||0)+i*TAU/n;
-        const gx=Math.round(x+Math.cos(a)*rad),gy=Math.round(y+Math.sin(a)*rad);
-        ctx.fillStyle=ow.evo?'#ffd23e':'#4cc2ff';
-        ctx.fillRect(gx-1,gy-2,2,4);ctx.fillRect(gx-2,gy-1,4,2);
-        ctx.fillStyle=ow.evo?'#fff6c8':'#d8f8ff';ctx.fillRect(gx,gy-1,1,2);
-      }
-    }
-    // school aura ring: rot-green for Decaying Presence, matching its real
-    // hitbox. CONSTANT FLAME used to own a ring here too; it is an aimed fan
-    // now and its sparks are ordinary bullets.
-    // DEATH TOUCH shares this ring (dtRad): a necromancer holding the passive
-    // without the spell still gets the level-1 disc drawn, in grave violet;
-    // with both, the one rot ring simply gains violet motes on its rim.
-    for(const aid of ['decay']){
-      const aw=p.weapons[aid];
-      const dt=!!p.pas.dtouch;
-      if(!aw&&!dt)continue;
-      const rad=aw?weaponAuraRad(aid,aw):dtRad(p);
-      const rot=aid==='decay';
-      glow(x,y,rad,aw?(rot?MAT.rot.L:'#ffb62e'):MAT.grave.L,0.06);
-      { // rim glow: rot-green stamps riding the rim (turning with the motes), grave violet when DEATH TOUCH is on it
-        const rc=dt?MAT.grave.L:(rot?MAT.rot.L:'#ffb62e'),n=Math.max(8,Math.ceil(TAU*rad/10)),a0=rot?-G.time*1.1:G.time*1.6;
-        for(let i=0;i<n;i++){const a=a0+i*TAU/n;glow(x+Math.cos(a)*rad,y+Math.sin(a)*rad,10,rc,0.10);}
-      }
-      if(!aw){ // passive only: a thin violet rim, no rot fill
-        ctx.strokeStyle='rgba(192,74,255,'+(0.30+0.14*Math.sin(G.time*5))+')';
-        ctx.lineWidth=1;
-        ctx.beginPath();ctx.arc(x,y,rad,0,TAU);ctx.stroke();
-        for(let i=0;i<4;i++){
-          const a=G.time*1.1+i*TAU/4;
-          ctx.fillStyle=i&1?'#c04aff':'#8a5cff';
-          ctx.fillRect(Math.round(x+Math.cos(a)*rad)-1,Math.round(y+Math.sin(a)*rad)-1,2,2);
-        }
-        continue;
-      }
-      // a breathing double rim, not a hairline: this is a hitbox you stand in
-      ctx.strokeStyle=(rot?'rgba(159,232,74,':'rgba(255,182,46,')+(0.30+0.14*Math.sin(G.time*5))+')';
-      ctx.lineWidth=2;
-      ctx.beginPath();ctx.arc(x,y,rad,0,TAU);ctx.stroke();
-      ctx.strokeStyle=(rot?'rgba(90,122,58,':'rgba(255,90,61,')+(0.22+0.1*Math.sin(G.time*5+1.6))+')';
-      ctx.lineWidth=1;
-      ctx.beginPath();ctx.arc(x,y,rad-3,0,TAU);ctx.stroke();
-      // motes riding the rim, turning one way for fire and the other for rot
-      for(let i=0;i<8;i++){
-        const a=(rot?-G.time*1.1:G.time*1.6)+i*TAU/8;
-        ctx.fillStyle=rot?(i&1?'#9fe84a':(dt?'#c04aff':'#5a7a3a')):(i&1?'#ffd23e':'#ff5a3d');
-        ctx.fillRect(Math.round(x+Math.cos(a)*rad)-1,Math.round(y+Math.sin(a)*rad)-1,2,2);
-      }
-      // Ambient fill, emitted per FRAME (like the Knowledge Aura ring below):
-      // the cast tick is far too slow a heartbeat to keep a standing field
-      // looking occupied, and these motes are cosmetic — no damage rides them.
-      if(Math.random()<0.3&&G.particles.length<760){
-        const a=Math.random()*TAU,rr=rad*Math.sqrt(Math.random());
-        G.particles.push({x:p.x+Math.cos(a)*rr,y:p.y+Math.sin(a)*rr,
-          vx:(Math.random()*2-1)*(rot?6:14),vy:rot?-14-Math.random()*14:-24-Math.random()*18,
-          t:0.7+Math.random()*0.6,drag:1.4,size:1+(Math.random()<0.3?1:0),
-          col:rot?(Math.random()<0.5?'#9fe84a':(Math.random()<0.5?'#5a7a3a':'#c04aff'))
-                 :(Math.random()<0.3?'#fff6c8':(Math.random()<0.5?'#ff5a3d':'#ffb62e'))});
-      }
-    }
-    // Knowledge Aura: a big, deliberately visible blue ring of insight —
-    // allies standing inside share the caster's haste
-    if(p.pas.ka){
-      // one quiet dashed ring, four rim stars: the aura has to stay legible
-      // (its radius is gameplay) without owning an 80px disc of the screen —
-      // with a full party inside it the old two-ring/eight-glyph version was
-      // most of what the eye saw
-      ctx.setLineDash([3,4]);
-      ctx.globalAlpha=0.6;
-      ctx.strokeStyle=prismCol(G.time*4);
-      ctx.lineWidth=0.5; // dashed hairline
-      ctx.beginPath();ctx.arc(x,y,KA_RADIUS-3,G.time*0.7,G.time*0.7+TAU);ctx.stroke();
-      ctx.globalAlpha=1;
-      ctx.setLineDash([]);
-      glow(x,y,KA_RADIUS,prismCol(G.time*4),0.05);
-      for(let i=0;i<4;i++){
-        const a=G.time*0.5+i*TAU/4;
-        const gx=Math.round(x+Math.cos(a)*KA_RADIUS),gy=Math.round(y+Math.sin(a)*KA_RADIUS);
-        ctx.fillStyle=prismCol(i+G.time*6);
-        ctx.fillRect(gx-3,gy,7,0.5);ctx.fillRect(gx,gy-3,0.5,7); // half-unit needles
-        ctx.fillStyle='#fff';ctx.fillRect(gx,gy,1,1);
-      }
-      if(Math.random()<0.04){
-        const a=Math.random()*TAU;
-        addStars(p.x+Math.cos(a)*KA_RADIUS,p.y+Math.sin(a)*KA_RADIUS,'#ffffff',1,14,true);
-      }
-    }
-    // Mirror Friends: translucent blue ghosts of the player, mirroring the
-    // bob — they cast from these spots, so the echo reads as theirs
-    if(p.pas.mirror){
-      const spots=p.pas.mirror>=4?[[-13,-5],[13,-5]]:[[-13,-5]];
-      spots.forEach((s,i)=>{
-        const mx=x+s[0],my=y-2+s[1]+((p.anim%1)<0.5?0:-1);
-        // fainter than the caster, one prismatic wash over the sprite — the
-        // old chromatic-split rects behind each ghost read as two MORE bodies
-        // in an already crowded school
-        ctx.globalAlpha=(i?0.22:0.35)+0.09*Math.sin(G.time*3+i*2);
-        drawSpriteC(ctx,playerSprites[p.col],mx,my);
-        glow(mx,my,10,prismCol(G.time*7+i*3),0.12);
-        ctx.globalAlpha=0.12;
-        ctx.fillStyle=prismCol(G.time*7+i*3);
-        ctx.fillRect(mx-4,my-7,8,14);
-        ctx.globalAlpha=1;
-        if(Math.random()<0.04)addStars(p.x+s[0],p.y+s[1]-4,'#ffffff',1,18,true);
-      });
-    }
+    if(calm)glow(x,y,14,PCOLORS[p.col],0.20);else drawWorn(ctx,p,x,y);
   }
-  // ribbons first, so every bolt draws on top of every tail
-  for(const b of G.bullets){
-    const w=b.wake;
-    if(!w||w.length<4)continue;
-    // a tapering prismatic streak: three passes, widest and faintest first,
-    // the same halo/body/core idiom the `zap` glow uses (there is no additive
-    // blending in this renderer, so overlap is what sells brightness)
-    const n=w.length/2;
-    // the faint tail (samples 1..n-7) is ONE stroked path per pass at the alpha
-    // of its midpoint sample (and, for prism bolts, the colour at n/2) — the
-    // tail alpha is flat, not f² — and only the last 6 segments keep the exact
-    // per-segment ramp: 33 strokes per full bolt become at most 21
-    const tail=n-7,im=(1+tail)/2;
-    for(let pass=0;pass<3;pass++){
-      ctx.lineWidth=[2,1,1][pass];
-      ctx.lineCap='round';
-      if(tail>=1){
-        const f=im/n,a=f*f*[0.10,0.25,0.7][pass];
-        if(a>=0.02){
-          ctx.strokeStyle=pass===2?'rgba(255,255,255,'+a.toFixed(3)+')'
-            :'rgba('+hexRgb(b.prism?prismCol(b.prism+(n/2)*0.7+G.time*11):(b.trailCol||b.col))+','+a.toFixed(3)+')';
-          const p0=W2V(w[0],w[1]);
-          ctx.beginPath();ctx.moveTo(p0[0],p0[1]);
-          for(let i=1;i<=tail;i++){const p1=W2V(w[i*2],w[i*2+1]);ctx.lineTo(p1[0],p1[1]);}
-          ctx.stroke();
-        }
-      }
-      for(let i=Math.max(1,tail+1);i<n;i+=2){ // two samples (under 5 px) to a stroke
-        const f=i/n; // 0 at the oldest sample, 1 at the bolt
-        const a=f*f*[0.10,0.25,0.7][pass];
-        if(a<0.02)continue;
-        ctx.strokeStyle=pass===2?'rgba(255,255,255,'+a.toFixed(3)+')'
-          :'rgba('+hexRgb(b.prism?prismCol(b.prism+i*0.7+G.time*11):(b.trailCol||b.col))+','+a.toFixed(3)+')';
-        const j=Math.min(n-1,i+1),p0=W2V(w[(i-1)*2],w[(i-1)*2+1]),p1=W2V(w[i*2],w[i*2+1]);
-        ctx.beginPath();ctx.moveTo(p0[0],p0[1]);ctx.lineTo(p1[0],p1[1]);if(j>i){const p2=W2V(w[j*2],w[j*2+1]);ctx.lineTo(p2[0],p2[1]);}ctx.stroke();
-      }
-    }
-    ctx.lineWidth=1;
-  }
-  for(const b of G.bullets){
-    const q=W2V(b.x,b.y);
-    if(b.glow||b.star||b.met||b.rocket)glow(q[0],q[1],b.r+5,b.prism?prismCol(b.prism+G.time*15):b.col,0.35);
-    const PB=b.path&&PATHS[b.path];
-    if(PB&&PB.bulletDraw)PB.bulletDraw(ctx,b,q[0],q[1]);
-    else if(b.met){
-      // a hurled stone: dark rock core in a bleed of fire. Deliberately NOT
-      // the ground-ring + falling-cinder language — that telegraph now
-      // belongs to boss meteors alone.
-      const r=b.r,cx=Math.round(q[0]),cy=Math.round(q[1]);
-      ctx.fillStyle=b.col;
-      ctx.fillRect(cx-r-1,cy-1,r*2+2,2);
-      ctx.fillRect(cx-1,cy-r-1,2,r*2+2);
-      // the rock: a lit basalt body, a shadowed facet that walks round it as
-      // the stone tumbles (G.time, no per-bullet state), and a half-unit hot
-      // fleck on the corner opposite the shadow
-      const sp=[0,1,3,2][Math.floor(G.time*12+cx*0.37)&3],sx=(sp&1)*2,sy=(sp>>1)*2;
-      ctx.fillStyle='#4a3c40';
-      ctx.fillRect(cx-2,cy-2,4,4);
-      ctx.fillStyle='#221a1b';
-      ctx.fillRect(cx-2+sx,cy-2+sy,2,2);
-      ctx.fillStyle='#fff2c0';
-      ctx.fillRect(cx-0.5+(1-sx/2)*1,cy-0.5+(1-sy/2)*1,0.5,0.5);
-    }else if(b.star){
-      // a seeking star, not a pellet: prismatic arms that breathe (the halo is
-      // the light layer's now), diagonals a frame apart so the volley shimmers.
-      // Kept TIGHT on purpose — at r*2+2 arms and a 3x3 core these read as
-      // fireballs rather than starlight, and a full volley swallowed the
-      // screen. The arms are the silhouette; the glow is the wake behind them.
-      // Step 10: the arms are half-unit needles (one buffer px under DEN) so a
-      // volley reads as starlight, not pellets; the white core stays a full unit.
-      const r=b.r,arm=r+2,col=prismCol((b.prism||1)+G.time*15);
-      ctx.fillStyle=col;
-      ctx.fillRect(q[0]-arm,q[1],arm*2+1,0.5);
-      ctx.fillRect(q[0],q[1]-arm,0.5,arm*2+1);
-      if(Math.floor(G.time*14+q[0])&1){
-        const d=Math.max(1,r-1);
-        ctx.fillRect(q[0]-d,q[1]-d,0.5,0.5);ctx.fillRect(q[0]+d+0.5,q[1]-d,0.5,0.5);
-        ctx.fillRect(q[0]-d,q[1]+d+0.5,0.5,0.5);ctx.fillRect(q[0]+d+0.5,q[1]+d+0.5,0.5,0.5);
-      }
-      ctx.fillStyle='#ffffff';
-      ctx.fillRect(q[0],q[1],1,1);
-    }else if(b.glow){
-      // spell bolts are light, not pellets: a coloured cross that bleeds past
-      // the hitbox, a white-hot core, and (illusion) a hue that walks the ramp
-      const r=b.r;
-      ctx.fillStyle=b.prism?prismCol(b.prism+G.time*15):b.col;
-      ctx.fillRect(Math.round(q[0]-r-1),Math.round(q[1]-r),r*2+2,r*2);
-      ctx.fillRect(Math.round(q[0]-r),Math.round(q[1]-r-1),r*2,r*2+2);
-      ctx.fillStyle='#ffffff';
-      ctx.fillRect(Math.round(q[0]-r+1),Math.round(q[1]-r+1),Math.max(1,r*2-2),Math.max(1,r*2-2));
-    }else{
-      ctx.fillStyle=b.col;
-      ctx.fillRect(Math.round(q[0]-b.r),Math.round(q[1]-b.r),b.r*2,b.r*2);
-    }
-  }
+  if(!calm)drawBullets(ctx,W2V);
   for(const b of G.ebullets){
     const q=W2V(b.x,b.y);
     ctx.fillStyle=b.col;
     ctx.beginPath();ctx.arc(q[0],q[1],b.r,0,TAU);ctx.fill();
   }
-  for(const f of G.fx)if(!f.ground)drawFx(f,W2V,ctx);
-  for(let pi=0;pi<G.particles.length;pi++){
-    const pt=G.particles[pi],q=W2V(pt.x,pt.y);
-    ctx.fillStyle=pt.prism?prismCol(pt.prism+G.time*13):pt.col;
-    if((pt.star||pt.spark)&&(G.particles.length<500||(pi&1)===0))glow(q[0],q[1],4,ctx.fillStyle,0.25);
-    if(pt.star){
-      // a real twinkle: the arms breathe with the mote's life, and the eight-
-      // point stars add diagonals a frame apart so the whole field shimmers
-      const a=Math.min(3,1+Math.round(pt.t*3.2)),bx=q[0],by=q[1];
-      ctx.fillRect(bx-a,by,a*2+1,1);ctx.fillRect(bx,by-a,1,a*2+1);
-      if(pt.star>1&&(Math.floor(G.time*16+bx)&1)){
-        const d=Math.max(1,a-1);
-        ctx.fillRect(bx-d,by-d,1,1);ctx.fillRect(bx+d,by-d,1,1);
-        ctx.fillRect(bx-d,by+d,1,1);ctx.fillRect(bx+d,by+d,1,1);
-      }
-      ctx.fillStyle='#ffffff';ctx.fillRect(bx,by,1,1);
-    }else if(pt.spark){
-      if(pt.t>0.15||Math.floor(pt.t*20)%2===0){
-        ctx.fillRect(q[0]-1,q[1],3,1);ctx.fillRect(q[0],q[1]-1,1,3);
-      }
-    }else ctx.fillRect(q[0],q[1],pt.size,pt.size);
-  }
+  for(const f of G.fx)if(!f.ground&&!(calm&&!foeFx(f)))drawFx(f,W2V,ctx);
+  if(!calm)drawParticles(ctx,W2V);
   // off-screen hunted-straggler arrows so a wave can never hide from you
   // (clamped to the blitted window, not the larger buffer, so they stay visible)
   if(isCampaign()&&G.waveState==='fight'){
@@ -16639,11 +16684,16 @@ function render(){
     const q=W2U(p.x,p.y);
     text(sctx,'P'+(p.idx+1),q[0],q[1]-16,7,PCOLORS[p.col],'center');
   }
+  // at a boss: small plain numbers, only the newest few of them on him, and words faint where they cross him
+  const B=calm?G.boss:null,isNum=t=>calm&&/^\d/.test(t.str),onB=t=>calm&&Math.abs(t.x-B.x)<B.r+34&&Math.abs(t.y+4-B.y)<B.r+16;
+  let old=-CALM.nums;if(calm)for(const t of G.texts)if(isNum(t)&&onB(t))old++;
   for(const t of G.texts){
-    const q=W2U(t.x,t.y);
-    sctx.globalAlpha=Math.min(1,t.t*2);
-    let sz=t.size||7;
-    if(t.big){
+    const num=isNum(t),on=onB(t);
+    if(num&&on&&old-->0)continue;
+    const q=W2U(t.x,t.y-(num&&on?10:0));
+    sctx.globalAlpha=Math.min(1,t.t*2)*(num?0.7:on?0.5:1);
+    let sz=(t.size||7)*(num?CALM.num:calm?0.8:1);
+    if(t.big&&!num){
       // a punch-in on arrival, then settle
       const age=t.dur-t.t;
       if(age<0.12)sz*=1+0.6*(1-age/0.12);
@@ -16695,7 +16745,7 @@ function uiEnd(){
 // it reads as light, never as a whiteout you have to play through.
 function renderPrismFlash(vw,vh){
   if(G.pflash<=0.01)return;
-  const ctx=sctx,a=G.pflash*G.pflash;
+  const ctx=sctx,a=G.pflash*G.pflash*(G.boss&&!G.boss.dead?CALM.glow:1);
   if(G.pflashCol){
     ctx.fillStyle='rgba('+hexRgb(G.pflashCol)+','+(0.20*a).toFixed(3)+')';
     ctx.fillRect(0,0,vw,vh);

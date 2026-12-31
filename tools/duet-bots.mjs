@@ -53,12 +53,13 @@ export function dress(p,k){
 //           out again: what the screen tells two people to do
 // the corners turn slowly: nobody stands still in this game
 let turn=0;
-export const corner=(i,n,R=80)=>n===1?[0,0]:[Math.cos(i*Math.PI*2/n+0.4+turn)*R,Math.sin(i*Math.PI*2/n+0.4+turn)*R];
+export const corner=(i,n,R=n>3?100:80)=>n===1?[0,0]:[Math.cos(i*Math.PI*2/n+0.4+turn)*R,Math.sin(i*Math.PI*2/n+0.4+turn)*R];
 export const setTurn=t=>{turn=t*0.45;};
 export function makeDance(n){
   let live=[];
-  return P=>{ // -> spot per player, or null = stay in your corner
-    const at=Array(n).fill(null);
+  return (P,G)=>{ // -> spot per player, or null = stay in your corner
+    const at=Array(n).fill(null),gr=G&&G.grand;
+    if(gr&&gr.split&&gr.rest<=0.5&&gr.th&&gr.th.t>0)return at.map((_,i)=>corner(i,n,16)); // the star is up: all in
     live=live.filter(([i,j])=>{const s=P[i].duo&&P[i].duo[j];return !P[i].dead&&!P[j].dead&&s&&s.split&&s.rest<=0.5;});
     for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
       if(P[i].dead||P[j].dead||live.some(c=>c.indexOf(i)>=0||c.indexOf(j)>=0))continue;
@@ -68,7 +69,8 @@ export function makeDance(n){
     return at;
   };
 }
-export function spot(habit,i,n,R=80){return habit==='huddle'?corner(i,n,14):corner(i,n,R);}
+export function spot(habit,i,n,R=n>3?100:80){ // a huddle keeps the same distance from the foe as everyone else does, only together
+  if(habit!=='huddle')return corner(i,n,R);const c=corner(0,n,R),d=corner(i,n,14);return [c[0]+d[0],c[1]+d[1]];}
 export function steer(pad,p,tx,ty){
   const dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy);
   if(d<3){pad.axes[0]=pad.axes[1]=0;return;}
@@ -89,7 +91,7 @@ export function benchHorde(kits,{habit='dance',duets=true,seconds=30,seed=7,leve
   const dance=makeDance(n);
   for(let f=0;f<seconds/DT;f++){
     t+=DT;setTurn(t);
-    const meet=habit==='dance'?dance(G.players):[];
+    const meet=habit==='dance'?dance(G.players,G):[];
     G.players.forEach((p,i)=>{if(p.hp<p.maxhp)hurt+=p.maxhp-p.hp;p.hp=p.maxhp;const s=meet[i]||spot(habit,i,n);steer(g.pads[i],p,ax+s[0],ay+s[1]);});
     G.xp=0;G.waveT=0;G.waveState='fight';G.freeLevels=0;G.state='play';G.wave=wave;G.wavePat=null;G.waveSpawned=G.waveQuota;
     G.gems.length=0;G.pickups.length=0;G.crates.length=0;
@@ -118,7 +120,7 @@ export function benchTeam(kits,{habit='dance',duets=true,single=false,seconds=30
   const dance=makeDance(n);let dealt=0,t=0,fired=0;const cast={};
   for(let f=0;f<seconds/DT;f++){
     t+=DT;setTurn(t);
-    const meet=habit==='dance'?dance(G.players):[];
+    const meet=habit==='dance'?dance(G.players,G):[];
     G.players.forEach((p,i)=>{p.hp=p.maxhp*0.8;p.invuln=1;const s=meet[i]||spot(habit,i,n);steer(g.pads[i],p,ax+s[0],ay+s[1]);});
     G.xp=0;G.waveT=0;G.waveState='fight';G.freeLevels=0;G.state='play';
     for(let i=0;i<N;i++){const e=foes[i],q=at(i);e.x=q[0];e.y=q[1];}

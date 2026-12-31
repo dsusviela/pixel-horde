@@ -6,7 +6,7 @@
 //   node tools/bench-duets.mjs [teams] [--picks 12]   teams x habits, crowd and single
 //   node tools/bench-duets.mjs pairs [--picks 12]     every duet alone, with its share of the median
 //   node tools/bench-duets.mjs curve                  what a kit deals by pick count (the damage curve is fitted to this)
-//   --stub    paths that are not ready yet walk with generic kits
+//   --clones / --np 3 / --seeds 2 narrow the team bench; paths not written yet borrow drafted kits
 //
 // Real waves and real bosses live in tools/bench-duets-real.mjs.
 import {boot} from './headless.mjs';
@@ -48,4 +48,18 @@ if(MODE==='pairs'){
   console.log('couple alone: crowd '+cb.toFixed(0)+', one body '+sb.toFixed(0)+'\nduet                    fired  crowd+  one body+  against target');
   for(const r of R)console.log(r.d.key.padEnd(18),r.d.does.padEnd(7),pad(r.n,2),pad(pct(r.c+cb,cb),7),pad(pct(r.s+sb,sb),8),pad((r.c/T[0]).toFixed(2),8),pad((r.s/T[1]).toFixed(2),6),
     argv.indexOf('--tune')<0?'':(()=>{const S=SHARE[r.d.does],w=r.d.w*T[0]*S[0]/r.c,b=(r.d.boss||1)*(r.d.w/w)*T[1]*S[1]/r.s;return '   w:'+w.toFixed(2)+',boss:'+b.toFixed(2);})());
+}
+
+// teams: mixed ones that dance (duets on / the same steps with duets muted), huddle and
+// ignore each other, beside three or four of the same path
+if(MODE==='teams'){
+  const NP=+opt('np',3),NS=+opt('seeds',3),MIX=IDS.slice(0,Math.max(4,NP)),teams=[];
+  for(let i=0;i<MIX.length&&teams.length<4;i++){const t=MIX.filter((_,j)=>NP===MIX.length||j!==i).slice(0,NP).join('+');if(teams.indexOf(t)<0)teams.push(t);}
+  for(const id of MIX)teams.push(Array(NP).fill(id).join('+'));
+  const row=(ids,o)=>mean([100,207,311].slice(0,NS).map(seed=>(o.single?benchTeam:benchHorde)(ids.map((id,i)=>draftBuild(id,PICKS,seed+i*13)),{seconds:SEC,level:PICKS+1,seed,...o}).dps));
+  console.log(NP+' players, '+PICKS+' picks   horde (hp/s): ignore  huddle  dance(muted)  dance  gain | one body: ignore  huddle  muted  dance  gain');
+  for(const t of teams){const ids=t.split('+'),same=new Set(ids).size===1,out=[];
+    for(const single of [false,true]){const a=row(ids,{single,habit:'ignore'});if(same){out.push([a]);continue;}
+      const h=row(ids,{single,habit:'huddle'}),m=row(ids,{single,habit:'dance',duets:false}),d=row(ids,{single,habit:'dance'});out.push([a,h,m,d,pct(d,Math.max(m,a))]);}
+    console.log(t.replace(/illusion/g,'illus').padEnd(28),out.map(r=>r.map(v=>pad(typeof v==='number'?v.toFixed(0):v,7)).join('')).join('   |  '));}
 }

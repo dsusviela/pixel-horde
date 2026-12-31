@@ -94,6 +94,7 @@ if(!only.length){
   {const s=scene([{school:'illusion',w:{},pas:{mirror:4}},'frost']);s.put(0,-80,0);s.put(1,80,0);s.run(4,()=>MEET);say(s.n()===1,'a mirror neither sings nor echoes');}
   {const s=scene(['necro','frost'],{foes:1});const e=s.G.enemies[0];Object.assign(e,{boss:true,r:16,gates:[],casts:0,phase:1,name:'X',barCol:'#ffffff',vulnMul:0,noTouch:1,ai:{mode:'active',t:0,castT:0},def:{id:'x',minCasts:0,tick(){},pick(){},resolve(){},onPhase(){}}});s.G.boss=e;
     s.put(0,-80,0);s.put(1,80,0);const run=()=>{const b=s.G.bossDmgAcc,h=e.hp;s.run(2.5,()=>MEET);s.run(6,()=>SPLIT);return [h-e.hp,s.G.bossDmgAcc-b];};
-    const a=run();e.vulnMul=1;const b=run();say(a[0]===0,'an untouchable boss is untouched');say(b[0]>0&&b[1]===0&&!(e.iceT>0)&&!(e.stunT>0)&&!(e.slowT>0),'an open one is hurt ('+Math.round(b[0])+'), never frozen, stunned or slowed, and its successor is not priced on it');}
+    let low=0,high=0;const flat=s.g.ev('DU_FLAT'),stp=s.g.step;s.g.step=dt=>{stp(dt);for(const f of s.G.fx)if(flat.has(f.kind))f.ground||f.t===f.dur?low++:high++;};
+    const a=run();e.vulnMul=1;const b=run();s.g.step=stp;say(low>20&&high===0,'with a boss up every duet is painted under its tells ('+low+' frames)');say(a[0]===0,'an untouchable boss is untouched');say(b[0]>0&&b[1]===0&&!(e.iceT>0)&&!(e.stunT>0)&&!(e.slowT>0),'an open one is hurt ('+Math.round(b[0])+'), never frozen, stunned or slowed, and its successor is not priced on it');}
 }
 process.exit(fail);

@@ -4606,7 +4606,7 @@ definePath('stone',{
       stWallFoes(f,14,e=>{damageEnemy(e,c.dmg,p);}); // it hits whatever it comes up under
       if(c.echo){f.t=f.dur=0.5;f.ground=1;f.own=p;G.fx.push(f);sfx('stwall');return;} // a mirror's wall crumbles as it lands
       plant(p,f,2);
-      const amt=0.05+0.008*c.lv;
+      const amt=0.04+0.006*c.lv;
       for(const q of G.players)if(!q.dead&&dist2(q.x,q.y,x,y)<95*95&&(q.x-x)*th[0]+(q.y-y)*th[1]<0&&giveShield(q,q.maxhp*amt,3.6))stBits(q.x,q.y,4,50);
       stBits(x,y,8,80);G.shake=Math.max(G.shake,2);sfx('stwall');c.crText(x,y);
     },
@@ -4614,7 +4614,7 @@ definePath('stone',{
       const t=nearestEnemy(c.ox,c.oy,300);if(!t)return false;
       const root=stRoot(p),r=(5+c.lv*0.65)*(1+0.4*root)*c.mod.size,a0=Math.atan2(t.y-c.oy,t.x-c.ox);
       for(let i=0;i<c.hits;i++){
-        const a=a0+(i-(c.hits-1)/2)*0.4;
+        const a=a0+(i&1?-1:1)*Math.ceil(i/2)*0.4; // the first goes straight at them, the rest fan out
         G.fx.push({kind:'strock',x:c.ox+Math.cos(a)*16,y:c.oy+Math.sin(a)*16,ang:a,r,spd:c.alt?105:135,dmg:c.dmg*(0.75+0.25*root),own:p,rad:0,seed:i*5+((G.time*3)&7),t:2.1,dur:2.1});
       }
       sfx('stroll');c.crText(c.ox,c.oy);
@@ -4623,7 +4623,7 @@ definePath('stone',{
       const v=p.pv,k=c.echo?Math.max(1,v.swell||1):Math.min(SWELL_MAX,(v.swell||0)+1),R0=(40+c.lv*3.6)*c.mod.size,R=R0*(1+0.2*(k-1));let near=false;
       foesIn(c.ox,c.oy,R0*1.6,()=>{near=true;}); // it starts for whoever the last heave would reachif(!near)return false;
       if(!c.echo)v.swell=k;
-      foesIn(c.ox,c.oy,R,e=>{damageEnemy(e,c.dmg*(1+0.22*(k-1))*(e.boss?1.4:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),16+6*k);});
+      foesIn(c.ox,c.oy,R,e=>{damageEnemy(e,c.dmg*(1+0.22*(k-1))*(e.boss?1.9:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),16+6*k);});
       if(!c.echo&&k===SWELL_MAX)friendsIn(p.x,p.y,R,q=>{if(q!==p)giveShield(q,q.maxhp*0.08,3);});
       if(fxRoom())G.fx.push({kind:'stswell',ground:1,own:p,x:c.ox,y:c.oy,r:R,n:k,seed:(G.time*10)&63,t:0.55,dur:0.55});
       if(!c.echo)G.shake=Math.max(G.shake,1+k*0.8);
@@ -4634,7 +4634,7 @@ definePath('stone',{
       if(c.echo){ // a mirror has no friends to guard: it only throws
         stThrow(p,c.ox,c.oy,c.dmg*0.8);return;
       }
-      const amt=0.06+0.009*c.lv,who=G.players.filter(q=>!q.dead&&(q===p||dist2(p.x,p.y,q.x,q.y)<125*125));
+      const amt=0.05+0.007*c.lv,who=G.players.filter(q=>!q.dead&&(q===p||dist2(p.x,p.y,q.x,q.y)<125*125));
       if(who.length===1)who.push(p); // alone, you carry two
       who.forEach((q,i)=>{
         const got=giveShield(q,q.maxhp*amt,4.6);
@@ -4662,7 +4662,7 @@ definePath('stone',{
         f.tick-=dt;const bite=f.tick<=0;if(bite)f.tick+=0.4;
         stWallFoes(f,8,(e,n)=>{
           if(stHolds(e)){const want=(age<0.2||n>=0?1:-1)*(8+e.r);moveCollide(e,c*(want-n),s*(want-n));}
-          if(bite&&f.own)damageEnemy(e,f.dmg*0.21*(e.boss?2:1),f.own);
+          if(bite&&f.own)damageEnemy(e,f.dmg*0.21*(e.boss?2.8:1),f.own);
         });
         // it stops arrows too, but only while no boss is up: a boss fight is dodged, not waited out
         if(!(G.boss&&!G.boss.dead))for(const b of G.ebullets){
@@ -4727,14 +4727,14 @@ definePath('stone',{
         }else stThrow(f.own,f.x+Math.cos(f.a)*12,f.y-4,f.dmg*(broke?1.4:1));
       },
       draw(g,f,x,y,k){
-        const a=f.a+G.time*1.5,X=x+Math.cos(a)*16,Y=y+3+Math.sin(a)*6;
+        const X=x+(Math.cos(f.a)<0?-15:15),Y=y+3+Math.sin(G.time*2.2+f.seed)*1.5; // at the shoulder: never across the hero's body
         stSlab(g,X,Y+4,5,9*Math.min(1,(f.dur-f.t)*6),f.seed);
       }
     },
     stfeet:{ // rock closing round the feet, tallest on the horde's side. Ground art: heroes, foes and boss tells all go over it
       draw(g,f,x,y,k,W){
         const L=[];
-        for(let i=-2;i<=2;i++){const a=f.ang+i*0.5;L.push([x+Math.cos(a)*15,y+5+Math.sin(a)*11,(11-Math.abs(i)*2.2)*f.n,i+5]);}
+        for(let i=-2;i<=2;i++){const a=f.ang+i*0.5;L.push([x+Math.cos(a)*15,y+5+Math.sin(a)*11,(9-Math.abs(i)*1.8)*f.n,i+5]);}
         L.sort((a,b)=>a[1]-b[1]);for(const q of L)stSlab(g,q[0],q[1]+3,6,q[2],q[3]);
         const p=f.own;
         if(p&&p.pas&&p.pas.bedrock&&f.n>0.5)for(const q of G.players){ // a smaller guard for whoever shelters behind

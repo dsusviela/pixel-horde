@@ -3,6 +3,7 @@
 //   NODE_PATH=/opt/node-tools/node_modules node tools/playtest/test-page.mjs page.html outdir [options]
 //   --size 390x844   --scene second|path|power|boss|full|duet   --seconds 60   --same (allow-same-origin)
 //   --once (stop at the first end screen and print each wave as it begins: one whole run is --scene full --once --seconds 1500)
+//   --scene full --once --to 5 --path destro|stone|storm   walks the waves and prints one line for each
 //   --cpu 4          --boss 5   --path frost   --mates 2   --tag name   --fast N (N game steps per frame)
 //   --quality 1..4 (force the picture down that many steps)   --lang es
 import http from 'node:http';
@@ -10,8 +11,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT||'/opt/node-tools/node_modules/playwright');
-const [,,PAGE,OUT,...rest]=process.argv,A={size:'390x844',scene:'second',seconds:60,cpu:1,mates:2,fast:1,seed:1};
+const [,,PAGE,OUT,...rest]=process.argv,A={size:'390x844',scene:'second',seconds:60,cpu:1,mates:0,fast:1,seed:1};
 for(let i=0;i<rest.length;i++){const k=rest[i].slice(2);A[k]=rest[i+1]&&!rest[i+1].startsWith('--')?rest[++i]:true;}
+// The Waves are walked by the pace bot of tools/wave-pace.mjs (gems, chests and altars pull, bodies push), through the thumb
+const DRIVE=(fs.readFileSync(new URL('../wave-pace.mjs',import.meta.url),'utf8').match(/export (function drive[\s\S]*?\n\})\n/)||[])[1],PACE=A.scene==='full'&&DRIVE;
+const rows=[];let row=null;
 const [W,H]=A.size.split('x').map(Number),tag=A.tag||A.scene+'-'+A.size,html=fs.readFileSync(PAGE);
 fs.mkdirSync(OUT,{recursive:true});
 const CSP="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'";
@@ -34,10 +38,10 @@ const cdp=await cx.newCDPSession(pg);if(+A.cpu>1)await cdp.send('Emulation.setCP
 const shot=n=>pg.screenshot({path:path.join(OUT,tag+'-'+n+'.png')});
 const tapEl=async l=>{const b=await l.boundingBox();if(!b)throw new Error('nothing to tap');await pg.touchscreen.tap(b.x+b.width/2,b.y+Math.min(b.height/2,40));};
 await pg.waitForTimeout(400);await shot('0-menu');
-const mb=fr.locator('.row .seg button').nth(+A.mates-1);await mb.scrollIntoViewIfNeeded();await tapEl(mb);await ev(()=>{ptPanel.scrollTop=0;});
+const mb=fr.locator('.row .seg button').nth(+A.mates);await mb.scrollIntoViewIfNeeded();await tapEl(mb);await ev(()=>{ptPanel.scrollTop=0;});
 if(A.lang){await tapEl(fr.locator('.seg button',{hasText:A.lang.toUpperCase()}).first());await pg.waitForTimeout(200);await shot('0-menu');}
 const HOME=/Try something else|Probar otra cosa/;let again=0;
-{const c=fr.locator('.cards.menu .card').nth(await ev(id=>PT_SCENES.findIndex(s=>s.id===id),A.scene==='power'?'path':A.scene));await c.scrollIntoViewIfNeeded();await tapEl(c);}
+{if(A.scene==='second'||A.scene==='duet')await tapEl(fr.locator('.more'));const c=fr.locator('.cards.menu .card[data-sc='+(A.scene==='power'?'path':A.scene)+']');await c.scrollIntoViewIfNeeded();await tapEl(c);}
 if(A.scene==='power'){await pg.waitForTimeout(150);await tapEl(fr.locator('.seg button').nth(1));}
 if(A.scene!=='full'){
   await pg.waitForTimeout(200);await shot('1-pick');
@@ -58,7 +62,7 @@ let was=0;while(Date.now()-t0<+A.seconds*1000){
   if(s.scr==='draft'){
     if(down){await touch('touchEnd');down=false;}
     await pg.waitForTimeout(500);if(drafts<6)await shot('draft'+drafts);
-    const c=fr.locator('.cards .card'),n=await c.count();if(n){await tapEl(c.nth((drafts*7+ +A.seed)%Math.min(n,3))).catch(()=>{});drafts++;}
+    const c=fr.locator('.cards .card'),n=await c.count(),want=PACE?await ev(path=>{const k=G.levelupPicks&&G.levelupPicks.find(q=>q.p.idx===0);if(!k||k.done)return 0;if(k.offers[0].kind==='school'){const L=k.p.school?k.offers.map(o=>o.id):Object.keys(PT_FIRST);return Math.max(0,L.indexOf(k.p.school?'frost':path||L[0]));}ptAutoSel(k);return k.sel;},A.path):(drafts*7+ +A.seed)%Math.min(n,3);if(row)row.cards++;if(n){await tapEl(c.nth(want)).catch(()=>{});drafts++;}
     await pg.waitForTimeout(200);continue;
   }
   if(s.scr==='end'){res=s.st;if(!again)await shot('end');again++;if(A.once)break;if(Date.now()-t0>+A.seconds*900)break;if(down){await touch('touchEnd');down=false;}await tapEl(fr.locator('.btn.go'));await pg.waitForTimeout(400);continue;}
@@ -66,13 +70,29 @@ let was=0;while(Date.now()-t0<+A.seconds*1000){
   if(A.scene==='duet'&&shots<8){const du=await ev(()=>{const f=G.fx.find(f=>/^du_/.test(f.kind)&&!/ready|flash/.test(f.kind)&&f.dur-f.t>(f.kind==='du_thread'?-1:0.5));return f?f.kind:'';});if(du&&!log[du+shots]&&!log[du]){log[du]=1;await shot('sing-'+du);}}
   // a plain human: run from the closest foe, otherwise wander; go to a fallen friend
   ang=s.near?Math.atan2(-s.near.y,-s.near.x)+(s.near.b?0:0.6):ang+0.12;
+  let lean=40;
+  if(PACE){
+    const q=await ev(src=>{const f=window.__d||(window.__d=(0,eval)('('+src+')')),p=G.players[0],v=PT.view,on=(c,m)=>G.enemies.filter(e=>!e.dead&&Math.abs(e.x-c.x)<c.w/2+m&&Math.abs(e.y-c.y)<c.h/2+m).length,m=p.dead?[0,0]:f({G},p,0,G.time);
+      return {x:m[0],y:m[1],on:on(v,0),cam:on(G.cam,0),hp:p.hp/p.maxhp,souls:G.souls,buys:G.yard?G.yard.buys:0,life:G.yard?G.yard.used:0,left:G.waveQuota-G.waveSpawned+G.enemies.length,few:G.lastFew,wt:G.waveT,chest:!!G.slotChest,keep:G.enemies.some(e=>e.keeper),boss:G.boss?G.boss.hp/G.boss.maxhp:0,cast:G.boss&&G.boss.castName};},DRIVE).catch(()=>null);
+    if(q){
+      if(Math.hypot(q.x,q.y)<0.1)lean=0;else ang=Math.atan2(q.y,q.x);
+      if(!row||row.w!==s.wave){row={w:s.wave,t0:s.t,lv0:s.lv,n:0,on:0,cam:0,thin:0,max:0,hpMin:1,cards:0,buys0:q.buys,ph:0};rows.push(row);}
+      Object.assign(row,{t1:s.t,lv:s.lv,souls:q.souls,buys:q.buys-row.buys0,life:q.life});row.hpMin=Math.min(row.hpMin,q.hp);
+      if((s.ws==='fight'||s.ws==='boss')&&s.t-row.t0>4){row.n++;row.on+=q.on;row.cam+=q.cam;row.max=Math.max(row.max,q.on);if(q.on<6)row.thin++;if(q.few)row.few=(row.few||0)+1;}
+      const pic=async(k)=>{if(!row['p'+k]){row['p'+k]=1;await shot('w'+s.wave+'-'+k);}},wt=s.t-row.t0;
+      if(s.ws==='fight'){if(wt>8)await pic('a');if(wt>22)await pic('b');if(wt>38)await pic('c');if(q.few)await pic('few');if(q.keep)await pic('keeper');}
+      if(q.chest)await pic('chest');if(q.buys>row.buys0)await pic('buy');if(s.ws==='inter')await pic('inter');if(s.ws==='pre')await pic('pre');
+      if(s.ws==='boss')for(const h of [0.95,0.6,0.3,0.08])if(q.boss&&q.boss<h)await pic('boss'+h*100);
+    }
+  }
   if(A.quality!=null)await ev(q=>{while(PT.q<q)PT_STEPS[PT.q++]();},+A.quality);
   if(!down){await touch('touchStart',ox,oy);down=true;}
-  const lean=40;await touch('touchMove',ox+Math.cos(ang)*lean,oy+Math.sin(ang)*lean);
+  await touch('touchMove',ox+Math.cos(ang)*lean,oy+Math.sin(ang)*lean);
   if(last&&s.P[0]&&!s.P[0].dead&&Math.hypot(s.P[0].x-last.x,s.P[0].y-last.y)>1)moved++;last=s.P[0];
   if(Date.now()-t0>nextShot&&shots<8){await shot('play'+shots++);nextShot=nextShot*1.7+1500;}
-  await pg.waitForTimeout(110);
+  await pg.waitForTimeout(PACE?50:110);if(PACE&&A.to&&s.wave>+A.to)break;
 }
+for(const q of rows)console.log(`wave ${q.w}: ${(q.t1-q.t0).toFixed(0)} s, level ${q.lv0}>${q.lv}, cards ${q.cards}, foes in the picture ${(q.on/(q.n||1)).toFixed(0)} (most ${q.max}; TV window ${(q.cam/(q.n||1)).toFixed(0)}), under 6 for ${Math.round(q.thin/(q.n||1)*100)}% (last few ${Math.round((q.few||0)/(q.n||1)*100)}%), lowest health ${Math.round(q.hpMin*100)}%, altars ${q.buys}, souls left ${q.souls}, second lives used ${q.life}`);
 if(down)await touch('touchEnd');
 const f=await ev(()=>({wave:G.wave,ws:G.waveState,t:+G.time.toFixed(0),lv:G.level,kills:G.kills,deaths:G.deaths,gap:+PT.gapMs.toFixed(1),idle:+PT.idleMs.toFixed(1),upd:+PT.busyMs.toFixed(2),draw:+drawEma.toFixed(2),q:PT.q,DEN,duets:G.duetLog||0,errs:PT.errors,P:G.players.map(p=>[p.school,p.school2,'k'+p.kills,'r'+p.revives,p.dead?'dead':Math.round(p.hp)+'/'+Math.round(p.maxhp),'rng'+Math.round(Math.hypot(p.x-G.players[0].x,p.y-G.players[0].y))].join(' '))}));
 // and back to the start screen

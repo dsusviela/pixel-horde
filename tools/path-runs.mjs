@@ -17,6 +17,10 @@
 //   --mode    classic|rush      (default classic: 20 waves, bosses at 10, 15, 20)
 //   --until   15                stop as a win once that wave's boss is dead (10 = Slagmaw,
 //                               which ends the run BEFORE anyone takes a second path)
+//   --boss    slagmaw           skip to one fight: classic Slagmaw as he is met (12 picks,
+//                               level 12), a win when he falls. 20 s a run. No second path.
+//             road              the same on THE ROAD (9 picks, level 10, half of the places'
+//                               work done), walked by tools/playtest/road-bots.js
 //   --pick    greedy|random     drafter, as in path-overlap.mjs (default greedy)
 //   --guard   0.35              incoming damage x this (default 1). See below.
 //   --bosshp  0.6               boss health x this (default 1). See below.
@@ -46,6 +50,7 @@
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {boot} from './headless.mjs';
+import './playtest/road-bots.js';
 
 console.log=(o=>(...a)=>{if(!String(a[0]).startsWith('PIXEL'))o(...a);})(console.log); // the game prints its own run record
 const STALL=600; // a boss that has not died in ten minutes out-heals this party
@@ -74,11 +79,11 @@ function jobs(){
     const mates=deck.map((a,i)=>[a,deck[(i+3)%deck.length]===a?deck[(i+1)%deck.length]:deck[(i+3)%deck.length]]);
     for(const pr of pairs)out.push({n,seed,team:Array.from({length:n},(_,k)=>k===0||team==='same'?pr:mates[k-1])});
   }
-  const base={mode:arg('mode','classic'),until:+arg('until','0'),pick:arg('pick','greedy'),guard:+arg('guard','1'),bosshp:+arg('bosshp','1'),kind:team};
+  const base={mode:arg('mode','classic'),until:+arg('until','0'),pick:arg('pick','greedy'),guard:+arg('guard','1'),bosshp:+arg('bosshp','1'),only:arg('boss',''),kind:team};
   const [k,N]=arg('slice','1/1').split('/').map(Number);
   return out.map(j=>Object.assign(j,base)).filter((_,i)=>i%N===k-1);
 }
-const keyOf=j=>[j.mode,j.until,j.pick,j.guard,j.bosshp,j.kind,j.n,j.seed,j.team.map(t=>t.join('+')).join('|')].join(' ');
+const keyOf=j=>[j.mode,j.until,j.pick,j.guard,j.bosshp,...(j.only?[j.only]:[]),j.kind,j.n,j.seed,j.team.map(t=>t.join('+')).join('|')].join(' ');
 
 // ------------------------------------------------------------------ TAGS --
 // Wraps, inside the game's own scope, everything that can throw a hit, so that
@@ -203,38 +208,51 @@ function pilot(g,p,s,i){
 }
 
 // ---------------------------------------------------------------- one run --
+// dressed as a real run is when it meets him: the picks, the health, two charms
+function arrive(g,job,draft){
+  const G=g.G,road=job.only==='road',n=road?9:12;
+  for(let i=0;i<n;i++){G.state='play';g.ev('startLevelup')(true);if(G.levelupPicks)draft();}
+  G.level=road?10:12;G.xp=0;G.freeLevels=0;G.state='play';
+  for(const p of G.players){if(road)p.maxhp+=72;else for(const c of ['damage','speed','maxhp'])g.ev('applyBuff')(p,c);p.hp=p.maxhp;}
+  if(!road){G.wave=9;g.ev('nextWave')();}
+}
 const SCORE={evo:100,evob:100,up:80,pas:70,new:60,gdmg:30}; // greedy, as path-overlap: tidy up what you own first
 function play(job){
   const g=boot(job.seed*1000+job.n),G0=g.G,n=job.n,rnd=g.ev('Math').random;
   for(let i=0;i<n;i++)g.addPad();
   G0.state='title';for(let i=0;i<n;i++)g.ev('joinPlayer')(i,0);
-  g.ev('startRun')(job.mode);g.ev(TAGS(job.guard));
+  g.ev(TAGS(job.guard));
+  if(job.only==='road'){globalThis.roadLineY=g.ev('roadY');g.ev('startRoad')('slagmaw',{level:1,keep:{graves:3,piers:2}});}else g.ev('startRun')(job.mode);
   const G=g.G,T=g.ev('__T'),take=g.ev('takeOffer'),fin=g.ev('finishLevelup'),t0=process.cpuUsage().user;
   g.haz=g.ev('hazardAt');g.solid=g.ev('solidAt');
   const st=G.players.map((_,i)=>({dir:i%2?1:-1,x:0,y:0,stuck:0,det:0,mx:0,my:0,g:0}));
   const picks=G.players.map(()=>[]),bosses=[];let fight=null,res='timeout',firstDown=null,wave1=null;
+  const draft=()=>{
+    let q=0;
+    while(G.levelupPicks&&G.levelupPicks.some(p=>!p.done)&&q++<10)for(const pk of G.levelupPicks)if(!pk.done){
+      const pr=job.team[pk.p.idx],of=pk.offers;
+      if(of[0].kind==='school'){
+        const i=of.findIndex(o=>o.id===(pk.p.school?pr[1]:pr[0]));if(i<0)throw new Error('path not on the board: '+pr);pk.sel=i;
+        if(pk.p.school&&!wave1)wave1=Object.assign({},T.by,{time:G.time});
+      }else if(job.pick==='random')pk.sel=(rnd()*of.length)|0;
+      else{let b=0,bs=-1;of.forEach((o,i)=>{const v=(o.kind==='up'&&o.id==='blaster'?40:SCORE[o.kind]||10)+rnd();if(v>bs){bs=v;b=i;}});pk.sel=b;}
+      const o=of[pk.sel];if(o.id&&o.kind!=='school')picks[pk.p.idx].push(o.id+(o.kind==='evo'?'*A':o.kind==='evob'?'*B':''));
+      take(pk,false);
+    }
+    fin();
+  };
+  if(job.only)arrive(g,job,draft);
   for(let k=0;G.time<(job.mode==='rush'?12000:4000);k++){
     if(G.state==='levelup'){
-      let q=0;
-      while(G.levelupPicks&&G.levelupPicks.some(p=>!p.done)&&q++<10)for(const pk of G.levelupPicks)if(!pk.done){
-        const pr=job.team[pk.p.idx],of=pk.offers;
-        if(of[0].kind==='school'){
-          const i=of.findIndex(o=>o.id===(pk.p.school?pr[1]:pr[0]));if(i<0)throw new Error('path not on the board: '+pr);pk.sel=i;
-          if(pk.p.school&&!wave1)wave1=Object.assign({},T.by,{time:G.time});
-        }else if(job.pick==='random')pk.sel=(rnd()*of.length)|0;
-        else{let b=0,bs=-1;of.forEach((o,i)=>{const v=(o.kind==='up'&&o.id==='blaster'?40:SCORE[o.kind]||10)+rnd();if(v>bs){bs=v;b=i;}});pk.sel=b;}
-        const o=of[pk.sel];if(o.id&&o.kind!=='school')picks[pk.p.idx].push(o.id+(o.kind==='evo'?'*A':o.kind==='evob'?'*B':''));
-        take(pk,false);
-      }
-      fin();continue;
+      draft();continue;
     }
     if(G.state==='gameover'){res='wipe';break;}
     if(G.state==='victory'){res='win';break;}
     if(G.state==='play'){
-      if(k%3===0)G.players.forEach((p,i)=>{if(!p.dead)pilot(g,p,st[i],i);});
+      if(k%3===0)G.players.forEach((p,i)=>{if(p.dead)return;if(job.only!=='road')return pilot(g,p,st[i],i);const w=globalThis.ROADBOTS.play(G,p,st[i],{style:'verb'});st[i].mx=w.x;st[i].my=w.y;});
       G.players.forEach((p,i)=>{g.pads[i].axes[0]=p.dead?0:st[i].mx;g.pads[i].axes[1]=p.dead?0:st[i].my;});
     }
-    g.step(DT);
+    g.step(DT);if(job.only==='road')g.ev('updateCamera')(DT); // the road opens his arena by what the camera has reached
     if(T.downs&&firstDown===null)firstDown=Math.round(G.time);
     const live=G.enemies.filter(e=>e.boss&&!e.dead);
     if(fight&&G.time-fight.t0>STALL){res='stall';break;}
@@ -242,6 +260,7 @@ function play(job){
     if(!fight&&live.length)fight={id:live[0].def?live[0].def.id:'boss',w:G.wave,t0:G.time,d0:T.downs,lv:G.level};
     else if(fight&&!live.length&&G.bossKills>bosses.length){
       bosses.push({id:fight.id,w:fight.w,lv:fight.lv,t:+(G.time-fight.t0).toFixed(1),downs:T.downs-fight.d0});fight=null;
+      if(job.only){res='win';break;}
       if(job.until&&G.wave>=job.until){res='win';break;}
     }
   }
@@ -258,7 +277,7 @@ function report(files){
   for(const f of files)for(const l of fs.readFileSync(f,'utf8').split('\n')){if(!l)continue;const r=JSON.parse(l);if(r.err){bad++;console.log('ERROR',r.key,r.err);continue;}seen.set(r.key,r);}
   const R=[...seen.values()];if(!R.length){console.log('no runs');return;}
   const pct=v=>(100*v).toFixed(0)+'%',P=(s,n)=>String(s).padStart(n),K=v=>v>=1e6?(v/1e6).toFixed(1)+'M':v>=1000?(v/1000).toFixed(0)+'k':v.toFixed(0);
-  for(const [cfg,rs] of Object.entries(R.reduce((m,r)=>{const c=r.mode+(r.until?' until '+r.until:'')+', '+r.n+'p '+r.kind+', '+r.pick+', guard '+r.guard+(r.bosshp!==1?', boss hp '+r.bosshp:'');(m[c]=m[c]||[]).push(r);return m;},{}))){
+  for(const [cfg,rs] of Object.entries(R.reduce((m,r)=>{const c=(r.only?r.only+' only':r.mode)+(r.until?' until '+r.until:'')+', '+r.n+'p '+r.kind+', '+r.pick+', guard '+r.guard+(r.bosshp!==1?', boss hp '+r.bosshp:'');(m[c]=m[c]||[]).push(r);return m;},{}))){
     console.log('\n== '+cfg+': '+rs.length+' runs, '+pct(mean(rs.map(r=>+(r.res==='win'))))+' won ==');
     const bossIds=[...new Set(rs.flatMap(r=>r.bosses.map(b=>b.id)))].slice(0,8);
     // in `mixed` only seat 1 was chosen; every other table counts whoever walked the path

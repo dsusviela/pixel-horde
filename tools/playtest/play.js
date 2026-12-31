@@ -76,9 +76,10 @@ const ptRender0=render;
 render=function(){
   if(PT.screen==='start'||PT.screen==='path'||PT.screen==='boss'){if(PT.still++%40)return;} // a still picture behind the menu
   if((PT.screen==='pause'||PT.screen==='end')&&PT.still++%15)return;
-  const c=G.cam,all=G.particles,thin=PT.q>1&&all.length>220;G.cam=PT.view;
+  const c=G.cam,all=G.particles,thin=PT.q>0&&all.length>220;G.cam=PT.view;
   if(thin)G.particles=all.filter((p,i)=>i&1);
   const n=G.particles.length;
+  for(const t of G.texts)if(t.big&&!t.pt){t.pt=1;t.size=(t.size||7)*0.72;} // the closer camera blows the numbers up too
   try{ptRender0();}finally{G.cam=c;if(thin){for(let i=n;i<G.particles.length;i++)all.push(G.particles[i]);G.particles=all;}}
 };
 // foes walk in from outside BOTH cameras, or a tall phone would see them appear
@@ -106,10 +107,10 @@ resize=function(){
   screenC.width=Math.max(1,Math.floor(innerWidth*PT.res));screenC.height=Math.max(1,Math.floor(innerHeight*PT.res));PT.still=0;
 };
 addEventListener('resize',()=>resize());addEventListener('orientationchange',()=>setTimeout(()=>resize(),250));resize();
-// If the picture cannot keep up, drop quality in steps, the dearest thing first (measured: the
-// light layer is up to half the drawing). A phone that caps ALL pages at 30 (low power mode)
+// If the picture cannot keep up, drop quality in steps: first the halos of the smallest sparks
+// (they are stamped last), then the light layer, a quarter to a third of the drawing (cost.mjs). A phone that caps ALL pages at 30 (low power mode)
 // shows the same gap on the idle menu, and then there is nothing to win.
-const PT_STEPS=[()=>{LIGHT_ON=false;},()=>{PT.res=Math.min(PT.res,1.5);resize();},()=>{PT.res=1;DEN=1;autoDropped=true;chunkCanvases.clear();resize();}];
+const PT_STEPS=[()=>{LIGHT_MAX=160;},()=>{LIGHT_ON=false;},()=>{PT.res=Math.min(PT.res,1.5);resize();},()=>{PT.res=1;DEN=1;autoDropped=true;chunkCanvases.clear();resize();}];
 let ptHot=0,ptPrev=0;
 function ptGovern(){
   const now=performance.now(),gap=now-ptPrev;ptPrev=now;

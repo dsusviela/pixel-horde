@@ -4,7 +4,7 @@
 //   --size 390x844   --scene second|path|power|boss|full|duet   --seconds 60   --same (allow-same-origin)
 //   --once (stop at the first end screen and print each place of The Road as it begins: one whole walk is --scene road --once --seconds 1500)
 //   --cpu 4          --boss 5   --path frost   --mates 2   --tag name   --fast N (N game steps per frame)
-//   --at 0..4 (which button of "Or start at": 0-3 places, 4 Slagmaw all done, 5 nothing done, 6 and on Act 2: Cold Crossing, Quiet Vale, Twin Gates, Burning Climb)   --quality 1..4 (force the picture down that many steps)   --lang es
+//   --at 0..4 (which button of "Or start at": 0-3 places, 4 Slagmaw all done, 5 nothing done, 6 and on Act 2: Cold Crossing, Quiet Vale, Twin Gates, Burning Climb, 10 Pyraxis all done, 11 nothing done)   --quality 1..4 (force the picture down that many steps)   --lang es
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,7 +50,7 @@ let down=false,drafts=0,moved=0,last=null,ang=0,shots=0,res='ran';const ox=W*0.7
 const touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y,id:1,force:1}]});
 if(+A.fast>1)await ev(n=>{const u=update;update=dt=>{for(let i=0;i<n&&!PT.frozen&&G.state!=='levelup';i++)u(1/60);if(G.state==='levelup'||PT.frozen)u(1/60);};},+A.fast);
 const t0=Date.now();let nextShot=2500,perf=[];
-let was='';while(Date.now()-t0<+A.seconds*1000){
+let was='',still=false;while(Date.now()-t0<+A.seconds*1000){
   if(A.once){const w=await ev(()=>G.road?G.road.place:'');if(w!==was){was=w;console.log(((Date.now()-t0)/1000|0)+' s',w,await ev(()=>JSON.stringify({game:Math.round(G.time),lv:G.level,down:G.players.filter(p=>p.dead).length,deaths:G.players.map(p=>p.deaths||0),wide:PT.q,paths:G.players.map(p=>p.schools||p.school||0),st:G.road.stats})));}}
   const s=await ev(()=>({st:G.state,scr:PT.screen,wave:G.wave,ws:G.waveState,t:G.time,lv:G.level,gap:PT.gapMs,busy:PT.busyMs,draw:drawEma,q:PT.q,foes:G.enemies.length,
     P:G.players.map(p=>({x:p.x,y:p.y,hp:p.hp/p.maxhp,dead:p.dead,k:p.kills,r:p.revives,s:p.school,s2:p.school2})),near:(()=>{const m=G.players[0];if(!m)return null;const e=nearestEnemy(m.x,m.y,70);const d=G.players.find(q=>q.dead&&q!==m);return d?{x:m.x-d.x,y:m.y-d.y,b:1}:e?{x:e.x-m.x,y:e.y-m.y}:null;})(),err:PT.errors.length}));
@@ -70,13 +70,15 @@ let was='';while(Date.now()-t0<+A.seconds*1000){
     const q=await ev(A_q=>{const R=G.road,p=G.players[0],s=p.dead?{x:0,y:0}:ROADBOTS.play(G,p,window.__m||(window.__m={}),{style:'verb'});
       const g=R.graves.reduce((m,g)=>Math.max(m,g.done?0:g.covN),0),f=R.flashes.map(f=>f.kind).join();
       if(PT.last&&A_q>=0&&PT.q<A_q){while(PT.q<A_q)PT_STEPS[PT.q++]();}
-      const E=R.ember,cr=R.place==='crystal',C=R.push[0];window.__st=window.__st||{};if(R.place==='frost'||R.place==='vale'||R.place==='gates'||R.place==='climb')return {s,k:R.place+(PT.roadTip&&__st.tip!==PT.roadTip?'-tip-'+(__st.tip=PT.roadTip).toLowerCase().replace(/[^a-z]+/g,'-').slice(0,18):R.chill.some((c,i)=>i&&c.q>0&&!__st.sh)?(__st.sh=1,'-share'):R.locks.some(l=>l.gates.every(q=>q.up)&&Math.abs(l.x-G.players[0].x)<60)?'-both':G.fx.concat(R.flashes).some(f=>f.kind==='gate')?'-crush':R.tide&&R.tide.held?'-held':R.tide&&G.players[0].x-R.tide.x<60?'-close':R.stats.lake&&G.time-Math.max(...R.lakes.map(l=>l.ice))<0.5?'-lake':f.includes('soul')?'-spirit':R.stats.free&&f.includes('ringing')?'-freed':G.enemies.filter(e=>e.statue).length>6?'-statues':ptCirc.turn>2?'-ring':'')};if(E&&R.stats.lamp)__st.lamp=1;
+      const E=R.ember,cr=R.place==='crystal',C=R.push[0];window.__st=window.__st||{};if(R.boss&&R.boss.pyr&&G.boss&&!G.boss.dead){const a=G.boss.ai,m=ptBrand(),v=PT.view,cold=ptNear(G.fx.filter(f=>f.kind==='safe'),p.x,p.y),out=cold&&Math.abs(cold.x-v.x)>v.w/2;
+        return {s,k:'pyr-'+(p.dead?'down':m&&m.p===p?'brand'+(out?'-cold-outside':'-cold-in-view'):m?'friend-brand':a.tide?'tide'+(a.tide.dir>0)+((a.tide.dir>0?a.tide.x<v.x-v.w/2:a.tide.x>v.x+v.w/2)?'-far':'-near'):a.cast==='meltdown'?'meltdown':f.includes('fall')?'pillar':R.whirl.length?'undertow':R.tells.some(t=>t.kind==='clap')?'bars':R.tells.length?'scald':R.stalk.length?'stalk':PT.roadTip?'tip'+PT.roadTip.slice(0,3):'phase'+G.boss.phase)};}
+      if(R.place==='frost'||R.place==='vale'||R.place==='gates'||R.place==='climb')return {s,k:R.place+(PT.roadTip&&__st.tip!==PT.roadTip?'-tip-'+(__st.tip=PT.roadTip).toLowerCase().replace(/[^a-z]+/g,'-').slice(0,18):R.chill.some((c,i)=>i&&c.q>0&&!__st.sh)?(__st.sh=1,'-share'):R.locks.some(l=>l.gates.every(q=>q.up)&&Math.abs(l.x-G.players[0].x)<60)?'-both':G.fx.concat(R.flashes).some(f=>f.kind==='gate')?'-crush':R.tide&&R.tide.held?'-held':R.tide&&G.players[0].x-R.tide.x<60?'-close':R.stats.lake&&G.time-Math.max(...R.lakes.map(l=>l.ice))<0.5?'-lake':f.includes('soul')?'-spirit':R.stats.free&&f.includes('ringing')?'-freed':G.enemies.filter(e=>e.statue).length>6?'-statues':ptCirc.turn>2?'-ring':'')};if(E&&R.stats.lamp)__st.lamp=1;
       return {s,k:E?(f.includes('flare')?(R.lamps.some(l=>l.big&&l.done&&G.time-l.t<0.4)?'beacon':PT.did.pass&&!__st.pass?(__st.pass=1,'pass'):'lamp'):E.on>0?'friend-holds':PT.roadTip?'tip-lantern'+(PT.did.lamp?'2':E.on<0?'0':'1'):G.time>12?'dark':''):cr?(f.includes('ringing')?(R.hearts.some(h=>h.done)?'heart':'meet'):C.n>3?'cutting':PT.roadTip?'tip-crystal'+(PT.did.cut?'2':''):''):G.waveState==='boss'?(R.flood&&G.time-R.flood>5?'flood':G.waveT>6?'boss':''):f.includes('seal')?'sealed':f.includes('pier')?'island':g>=7?'circle':R.lava&&roadMolten(p.x,p.y)&&R.sink.length?'drown':R.lava&&roadMolten(p.x,p.y)?'lava':PT.roadTip?'tip-'+R.place:''};},A.quality!=null?+A.quality:-1);
-    if(Math.hypot(q.s.x,q.s.y)>0.1)ang=Math.atan2(q.s.y,q.s.x);
+    still=Math.hypot(q.s.x,q.s.y)<=0.1;if(!still)ang=Math.atan2(q.s.y,q.s.x);
     if(q.k&&!log['r'+q.k]){log['r'+q.k]=1;await shot('road-'+q.k);}
   }
   if(!down){await touch('touchStart',ox,oy);down=true;}
-  await touch('touchMove',ox+Math.cos(ang)*40,oy+Math.sin(ang)*40);
+  const lean=A.scene==='road'&&still?0:40;await touch('touchMove',ox+Math.cos(ang)*lean,oy+Math.sin(ang)*lean);
   if(last&&s.P[0]&&!s.P[0].dead&&Math.hypot(s.P[0].x-last.x,s.P[0].y-last.y)>1)moved++;last=s.P[0];
   if(Date.now()-t0>nextShot&&shots<8){await shot('play'+shots++);nextShot=nextShot*1.7+1500;}
   await pg.waitForTimeout(A.scene==='road'?40:110);

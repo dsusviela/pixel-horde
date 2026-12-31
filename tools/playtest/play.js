@@ -217,6 +217,7 @@ renderHUD=function(){
     g.fillStyle=PCOLORS[me0.col];g.strokeStyle='#0b0910';g.lineWidth=3;g.beginPath();g.moveTo(mx-7,my-8);g.lineTo(mx+7,my-8);g.lineTo(mx,my);g.closePath();g.stroke();g.fill();}
   G.players.forEach((p,i)=>{if(i)edge(p.x,p.y,PCOLORS[p.col],p.dead?11+2*Math.sin(G.time*8):8,p.dead?tr('DOWN'):null);});
   if(b)edge(b.x,b.y,b.barCol||'#e33',14);
+  ptPyrHud(g,W,H,edge,cx);
   if(G.slotChest)edge(G.slotChest.x,G.slotChest.y,'#ffd23e',11);
   // banners
   const fy=Math.max(H*0.27,y+8,tall?py+6:0);
@@ -228,8 +229,8 @@ renderHUD=function(){
       if(wk)ptLine(g,wk,cx,by+34,16,boss?'#ff5a5a':'#39d5ff',W-30);
     }else ptLine(g,G.mode==='rush'?'BOSS '+G.wave+' DOWN':'WAVE '+G.wave+' CLEAR',cx,by,26,'#ffd23e',W-30);
   }else if(G.flashT>0&&G.flashMsg){g.globalAlpha=Math.min(1,G.flashT);ptWrap(g,G.flashMsg,cx,fy,18,'#ffe94a',Math.min(520,W-30),2);g.globalAlpha=1;}
-  if(G.subFlashT>0&&G.subFlash){g.globalAlpha=Math.min(1,G.subFlashT);ptWrap(g,G.subFlash,cx,fy+(G.flashT>0||G.waveState==='pre'?58:0),14,'#57e86b',Math.min(520,W-40),3);g.globalAlpha=1;}
-  if(PT.roadTip&&G.state==='play'&&!(me0&&me0.dead))ptWrap(g,PT.roadTip,cx,fy+(G.flashT>0?52:0),15,'#ffffff',Math.min(420,W-40),3,1);
+  const branded=G.road&&G.road.boss&&G.road.boss.pyr&&(ptBrand()||{}).p===me0;if(G.subFlashT>0&&G.subFlash&&!branded){g.globalAlpha=Math.min(1,G.subFlashT);ptWrap(g,G.subFlash,cx,fy+(G.flashT>0||G.waveState==='pre'?58:0),14,'#57e86b',Math.min(520,W-40),3);g.globalAlpha=1;}
+  if(PT.roadTip&&G.state==='play'&&!(me0&&me0.dead))ptWrap(g,PT.roadTip,cx,fy+(G.flashT>0?52:0)+(G.subFlashT>0&&G.subFlash&&!branded?40:0),15,'#ffffff',Math.min(420,W-40),3,1);
   if(me0&&me0.dead&&G.state==='play')ptWrap(g,me0.reviveP>0?ptL('GETTING YOU UP...','TE ESTÁN LEVANTANDO...'):ptL('YOU ARE DOWN. A FRIEND IS COMING.','HAS CAÍDO. UN AMIGO VA HACIA TI.'),cx,H*0.62,16,'#ffffff',Math.min(420,W-40),2,1);
   if(PT.hint>0&&G.state==='play'){g.globalAlpha=Math.min(1,PT.hint);ptWrap(g,PT.hintMsg,cx,H-I.b-120,15,'#ffffff',Math.min(420,W-50),3);g.globalAlpha=1;}
   g.restore();
@@ -496,8 +497,71 @@ const PT_ROAD={
       if(ptNear(G.players.filter(q=>q!==me&&!q.dead),d.x,y(i))!==p)return null;
       ai.stone=d;return ptTo(p,d.x,y(i),0.2);
     },
-    leave(p,ai,me,R,off){for(const d of R.dams)if(!d.done&&!d.lost&&d!==ai.stone)for(const s of [-1,1])off(d.x,d.y+s*DAM_DY,34,1);}}
+    leave(p,ai,me,R,off){for(const d of R.dams)if(!d.done&&!d.lost&&d!==ai.stone)for(const s of [-1,1])off(d.x,d.y+s*DAM_DY,34,1);}},
+  // his fight: `fight` keeps the hint, the friends and their manners on while he stands
+  pyraxis:{fight:1,
+    tip(R,me,T){
+      if(!R.pw||!R.boss||R.boss.end)return null;
+      const P=T.pyr||(T.pyr={c0:R.stats.crush,mine:{},theirs:{},was:new Map(),left:R.pw.concat(R.graves,R.pg,R.pd).filter(q=>!q.done).length});
+      // who finished what, and who set a pillar falling: a friend may do one of a kind for each one you did
+      for(const [k,L,rad] of [['w',R.pw,44],['g',R.graves,110],['p',R.pg,60],['d',R.pd,60]])for(const q of L){
+        const v=q.done?q.cd>10?2:1:0,o=P.was.get(q);P.was.set(q,v);if(o==null||v<=o)continue;
+        const key=o?'u':k,who=dist2(q.sx||q.x,q.sy||q.y,me.x,me.y)<rad*rad?P.mine:P.theirs;who[key]=(who[key]||0)+1;if(!o)P.fixed=1;}
+      const mk=ptBrand(),b=G.boss;
+      if(mk&&mk.p===me){T.brand=1;T.hot=1;return ptL('YOU BURN: RUN TO THE COLD','ARDES: CORRE AL FRÍO');}
+      if(P.left>8&&!P.fixed)return ptL('WHAT YOU LEFT UNDONE ATTACKS YOU HERE. FINISH IT AND IT STOPS','LO QUE DEJASTE SIN HACER TE ATACA AQUÍ. TERMÍNALO Y PARARÁ');
+      return P.left<=8&&!P.mine.u&&b&&R.pg.some((q,i)=>ptOnLine(R,b,i)&&dist2(q.sx,q.sy,me.x,me.y)<150*150)?ptL('STEP ON THE PLATE: THE PILLAR FALLS ON HIM','PISA LA LOSA: EL PILAR CAE SOBRE ÉL'):null;
+    },
+    // the shared bot reads his fight; it is shown only the jobs you have opened, so it never does yours
+    join(p,ai,me,R){
+      const P=PT.did.pyr,b=G.boss;if(!P||!b||!R.pw)return null;
+      const v=ai.pyr&&ai.pyr.of===R?ai.pyr:(ai.pyr={of:R,road:Object.create(R),g:Object.create(G)}),mk=ptBrand(),busy=ptPyrBusy(p),up=!me.dead&&!busy;
+      if(up&&!(mk&&mk.p!==p)){const s=ptRound(p,ai,me,'circle');if(s){ai.mem.job=null;return s;}} // the other half of your ring
+      const mates=Math.max(1,ptMates.length),n=k=>up&&(P.mine[k]||0)>(P.theirs[k]||0)&&((P.theirs[k]||0)%mates)===ai.slot,away=q=>dist2(q.x,q.y,me.x,me.y)>70*70;
+      let pg=R.pg;
+      if(b.ai&&b.ai.cast!=='meltdown'&&!(b.phase===3&&b.ai.meltT<2.6)){
+        pg=R.pg.map(q=>q.done?n('u')?q:Object.assign({},q,{cd:9}):n('p')&&away(q)?q:Object.assign({},q,{done:1,cd:9}));
+        const d=up&&R.pd.find(d=>!d.done&&dist2(me.x,me.y,d.x,d.y)<64*64); // you are at one stone: the other one is theirs
+        if(d&&ptNear(G.players.filter(q=>q!==me&&!q.dead),d.x,d.y)===p)pg.push({x:d.x,y:d.y,sx:d.x,sy:d.y+(me.y<d.y?30:-30),done:0,cd:0,job:d});
+      }
+      Object.assign(v.road,{pg,pw:n('w')?R.pw.filter(q=>q.done||away(q)):R.pw.filter(q=>q.done),pd:n('d')?R.pd.filter(q=>q.done||away(q)):R.pd.filter(q=>q.done),graves:n('g')?R.graves.filter(q=>q.done||away(q)):R.graves.filter(q=>q.done)});
+      v.g.road=v.road;return ROADBOTS.play(v.g,p,ai.mem,{style:'verb'});
+    },
+    leave(p,ai,me,R,off){
+      if(!R.pw||ptPyrBusy(p))return;const j=ai.mem&&ai.mem.job,at=(x,y)=>j&&dist2(x,y,j.sx||j.x,j.sy||j.y)<40*40;
+      for(const q of R.pg)if(!(q.cd>0)&&!at(q.sx,q.sy))off(q.sx,q.sy,24);
+      for(const d of R.pd)if(!d.done)for(const s of [-30,30])if(!at(d.x,d.y+s))off(d.x,d.y+s,28);
+      if(R.chill[p.idx].q>0)for(const w of R.pw)if(!w.done&&!at(w.x,w.y))off(w.x,w.y,34);
+    }}
 };
+const ptBrand=()=>G.fx.find(f=>f.kind==='mark'&&f.mode==='stack'&&f.t>0&&!f.fizzled&&f.p&&!f.p.dead);
+const ptPyrBusy=p=>{const a=G.boss&&G.boss.ai,m=ptBrand();return !a||a.cast==='meltdown'||G.boss.phase===3&&a.meltT<2.6||!!a.tide||!!m;};
+const ptOnLine=(R,b,i)=>{const q=R.pg[i],t=R.pg[3-i];return q.done&&!(q.cd>0)&&segDist(b.x,b.y,q.x,q.y,t.x,t.y)<b.r+8;};
+// while the tide runs the lanes below are drawn whole, so the game's own marks for some of them step aside
+if(typeof roadDrawPyr!=='undefined'){const pyr0=roadDrawPyr;roadDrawPyr=function(g,W2V){const a=G.boss&&G.boss.ai;if(!a||!a.tide)return pyr0(g,W2V);const t=a.tide,n=a.tideT;a.tide=null;a.tideT=9;try{pyr0(g,W2V);}finally{a.tide=t;a.tideT=n;}};}
+// His arena is wider than an upright phone: what the TV shows at a glance is pointed at here. The rows
+// the magma leaves open, the cold when you burn (or have wells to light), a pillar when the heart melts.
+function ptPyrHud(g,W,H,edge,cx){
+  const R=G.road,b=G.boss,a=b&&b.ai,A=G.arena,v=PT.view,me=G.players[0];if(!R||!R.boss||!R.boss.pyr||!a||b.dead||!A||!me||me.dead)return;
+  const X=x=>(x-v.x)*v.s+W/2,Y=y=>(y-v.y)*v.s+H/2,cold=ptNear(G.fx.filter(f=>f.kind==='safe'&&f.t>0.4),me.x,me.y),mk=ptBrand(),td=a.tide,blue='#bfe4ff';
+  if(td&&(td.dir>0?me.x>td.x-20:me.x<td.x+20)){
+    const x0=Math.max(0,X(A.x-A.w/2)),x1=Math.min(W,X(A.x+A.w/2)),rows=td.gaps.map(q=>({x:me.x,y:q*TILE+8})),best=ptNear(rows,me.x,me.y);
+    const lanes=[];for(const q of rows.slice().sort((m,n)=>m.y-n.y)){const l=lanes[lanes.length-1],t=q.y-TILE*1.5,e=q.y+TILE*1.5;if(l&&t<=l.e+1){l.e=Math.max(l.e,e);l.b=l.b||q===best;}else lanes.push({t,e,b:q===best});} // rows that touch are one lane
+    for(const l of lanes){const y=Y(l.t),h=(l.e-l.t)*v.s;if(y>H||y+h<0)continue;
+      g.globalAlpha=l.b?0.2+0.05*Math.sin(G.time*8):0.1;g.fillStyle=blue;g.fillRect(x0,y,x1-x0,h);
+      g.globalAlpha=l.b?1:0.6;g.fillRect(x0,y,x1-x0,2);g.fillRect(x0,y+h-2,x1-x0,2);}
+    g.globalAlpha=1;
+    const by=Y(best.y);if(Math.abs(best.y-me.y)>TILE)edgeTo(X(me.x),by<Y(me.y)?-1:1);
+    function edgeTo(x,d){const y=clamp(Y(me.y)+d*44,H*0.2,H-40)+3*d*Math.sin(G.time*9);g.fillStyle=blue;g.strokeStyle='#0b0910';g.lineWidth=3;g.beginPath();g.moveTo(x-11,y);g.lineTo(x+11,y);g.lineTo(x,y+d*14);g.closePath();g.stroke();g.fill();}
+    const fx=X(td.x),off=td.dir>0?-fx:fx-W,k=clamp(1-off/v.s/260,0,1); // the front, before it reaches the picture
+    if(off>-6&&k>0){const w=24+30*k,l=td.dir>0?0:W,q=g.createLinearGradient(l,0,l+td.dir*w,0);q.addColorStop(0,'rgba(255,110,30,'+(0.3+0.45*k).toFixed(2)+')');q.addColorStop(1,'rgba(255,60,20,0)');g.fillStyle=q;g.fillRect(td.dir>0?0:W-w,0,w,H);}
+  }
+  const point=(q,col,lab)=>{const x=X(q.x),y=Y(q.y);if(x>14&&x<W-14&&y>H*0.16&&y<H-14){const rr=26+4*Math.sin(G.time*8);g.strokeStyle=col;g.lineWidth=3;g.beginPath();g.arc(x,y,rr,0,TAU);g.stroke();}else edge(q.x,q.y,col,15,lab);};
+  if(mk&&mk.p===me&&cold)point(cold,blue,ptL('COLD','FRÍO'));
+  else if(a.cast==='meltdown'||b.phase===3&&a.meltT<1.6)point(ptNear(R.pg,me.x,me.y),'#cfc6cf',ptL('PILLAR','PILAR'));
+  else if(R.chill[0].q>0){const w=ptNear(R.pw.filter(q=>!q.done),me.x,me.y);if(w)point(w,blue,ptL('WELL','POZO'));}
+  else if(R.pw.some(q=>!q.done)&&a.fontRef&&a.fontRef.t>0)edge(a.fontRef.x,a.fontRef.y,blue,10);
+}
 // through a wall with gates in it, to whoever is on the other side: into the lane, then shoulder first
 function ptGate(p,to){
   const L=G.road.locks.find(l=>(p.x<l.x-8)!==(to.x<l.x-8)&&Math.abs(p.x-l.x)<200);if(!L)return null;
@@ -510,11 +574,12 @@ function ptRoadWatch(){
   if(!g||d>g.r+60){c.g=null;c.turn=0;}
   else{const a=Math.atan2(me.y-g.y,me.x-g.x);if(c.g!==g){c.g=g;c.turn=0;}else{const q=a-c.a;c.turn=c.turn*(R.place==='vale'?0.9995:0.997)+Math.atan2(Math.sin(q),Math.cos(q));}c.a=a;} // cutting your way round is slower than walking it
   if(R.push[0].n>0)PT.cutT=G.time;
-  const P=ptPlace();if(P.tip&&G.waveState==='fight')PT.roadTip=P.tip(R,me,PT.did);
+  const P=ptPlace();if(P.tip&&(G.waveState==='fight'||P.fight&&G.waveState==='boss'))PT.roadTip=P.tip(R,me,PT.did);
 }
 function ptRoad(p,ai){
   const R=G.road,me=G.players[0],down=G.players.find(q=>q.dead),to=down||me;if(!R)return null;
   ai.mem=ai.mem||{};
+  if(G.waveState==='boss'&&!down){const P=ptPlace(),s=P.fight&&P.join(p,ai,me,R);if(s)return s;}
   if(G.waveState==='boss'&&!down)return ROADBOTS.play(G,p,ai.mem,{style:R.flood||ai.slot===0?'verb':'kite'});
   if(G.waveState!=='fight')return null;
   const P=ptPlace(),s=!down&&P.join?P.join(p,ai,me,R):null;if(s)return s;
@@ -534,7 +599,7 @@ function ptCutTo(p,x,y){
 }
 function ptWalled(p,q){const n=Math.ceil(Math.hypot(q.x-p.x,q.y-p.y)/10);for(let i=1;i<n;i++)if(solidAt(p.x+(q.x-p.x)*i/n,p.y+(q.y-p.y)*i/n))return true;return false;}
 function ptLeave(p,ai){
-  const P=ptPlace();if(!P.leave||G.waveState!=='fight'||G.players.some(q=>q.dead))return;
+  const P=ptPlace();if(!P.leave||!(G.waveState==='fight'||P.fight&&G.waveState==='boss')||G.players.some(q=>q.dead))return;
   P.leave(p,ai,G.players[0],G.road,(x,y,r,out)=>{
     const dx=x-p.x,dy=y-p.y,d=Math.hypot(dx,dy)||1;if(d>=r)return;
     const k=ai.mx*dx/d+ai.my*dy/d,c=out?k+0.5:k;if(c>0){ai.mx-=dx/d*c;ai.my-=dy/d*c;}

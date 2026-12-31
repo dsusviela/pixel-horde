@@ -678,6 +678,7 @@ const PT_UI={
       box.appendChild(ptTap(ptEl('button','btn',ptL('Give everyone 3 level-ups now','Dar 3 mejoras a todos ahora')),()=>{grantLevels(3);ptShow(null);}));
       box.appendChild(ptEl('p','small',ptL('Test shortcut, not in the real game.','Atajo de prueba, no existe en el juego.')));
     }
+    box.appendChild(ptEl('p','small',ptL('Speed on this device: ','Velocidad en este aparato: ')+Math.round(1000/PT.gapMs)+ptL(' pictures a second',' imágenes por segundo')+' · '+(PT.q?ptL('picture simplified, step ','imagen simplificada, paso ')+PT.q+'/'+PT_STEPS.length:ptL('full picture','imagen completa'))));
     if(PT.err)box.appendChild(ptEl('p','small',ptL('Something broke: ','Algo falló: ')+PT.err));
   },
   end(box){

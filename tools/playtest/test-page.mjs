@@ -59,6 +59,7 @@ while(Date.now()-t0<+A.seconds*1000){
   }
   if(s.scr==='end'){res=s.st;await shot('end');break;}
   if(s.st==='slot'){if(down){await touch('touchEnd');down=false;}if(!log.slot){await shot('slot');log.slot=1;}await pg.touchscreen.tap(W/2,H/2);await pg.waitForTimeout(300);continue;}
+  if(A.scene==='duet'&&shots<8){const du=await ev(()=>{const f=G.fx.find(f=>/^du_/.test(f.kind)&&!/ready|flash/.test(f.kind)&&f.dur-f.t>(f.kind==='du_thread'?-1:0.5));return f?f.kind:'';});if(du&&!log[du+shots]&&!log[du]){log[du]=1;await shot('sing-'+du);}}
   // a plain human: run from the closest foe, otherwise wander; go to a fallen friend
   ang=s.near?Math.atan2(-s.near.y,-s.near.x)+(s.near.b?0:0.6):ang+0.12;
   if(!down){await touch('touchStart',ox,oy);down=true;}
@@ -68,7 +69,7 @@ while(Date.now()-t0<+A.seconds*1000){
   await pg.waitForTimeout(110);
 }
 if(down)await touch('touchEnd');
-const f=await ev(()=>({wave:G.wave,ws:G.waveState,t:+G.time.toFixed(0),lv:G.level,kills:G.kills,deaths:G.deaths,gap:+PT.gapMs.toFixed(1),idle:+PT.idleMs.toFixed(1),upd:+PT.busyMs.toFixed(2),draw:+drawEma.toFixed(2),q:PT.q,DEN,errs:PT.errors,P:G.players.map(p=>[p.school,p.school2,'k'+p.kills,'r'+p.revives,p.dead?'dead':Math.round(p.hp)+'/'+Math.round(p.maxhp),'rng'+Math.round(Math.hypot(p.x-G.players[0].x,p.y-G.players[0].y))].join(' '))}));
+const f=await ev(()=>({wave:G.wave,ws:G.waveState,t:+G.time.toFixed(0),lv:G.level,kills:G.kills,deaths:G.deaths,gap:+PT.gapMs.toFixed(1),idle:+PT.idleMs.toFixed(1),upd:+PT.busyMs.toFixed(2),draw:+drawEma.toFixed(2),q:PT.q,DEN,duets:G.duetLog||0,errs:PT.errors,P:G.players.map(p=>[p.school,p.school2,'k'+p.kills,'r'+p.revives,p.dead?'dead':Math.round(p.hp)+'/'+Math.round(p.maxhp),'rng'+Math.round(Math.hypot(p.x-G.players[0].x,p.y-G.players[0].y))].join(' '))}));
 // and back to the start screen
 let home=false,seen=false;
 for(let i=0;i<24&&!home;i++){

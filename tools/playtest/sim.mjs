@@ -24,7 +24,7 @@ for(const j of jobs){
       update(1/60);if(rend&&i%12===0){PT.screen=null;draw();rn++;}if(G.state==='play'){k++;foes+=G.enemies.length;const v=PT.view;near+=G.enemies.filter(e=>Math.abs(e.x-v.x)<v.w/2&&Math.abs(e.y-v.y)<v.h/2).length;down+=G.players.filter(p=>p.dead).length;}
     }
     const B=G.enemies.find(e=>e.boss);
-    return {state:G.state,mode:G.mode,wave:G.wave,ws:G.waveState,t:Math.round(G.time),bossT:Math.round(bossT),hpLeft:B?+(B.hp/B.maxhp).toFixed(2):null,drafts,lv:lv0+'>'+G.level,foes:+(foes/k).toFixed(1),onScreen:+(near/k).toFixed(1),downShare:+(down/k/G.players.length).toFixed(2),deaths:G.players.map(p=>p.revives).join('/')+' rev, '+G.deaths+' falls',kills:G.players.map(p=>p.kills).join('/'),paths:G.players.map(p=>p.school+(p.school2?'+'+p.school2:'')).join(' '),frames:rn,err:PT.errors.slice(0,3)};
+    return {state:G.state,mode:G.mode,wave:G.wave,ws:G.waveState,t:Math.round(G.time),bossT:Math.round(bossT),hpLeft:B?+(B.hp/B.maxhp).toFixed(2):null,drafts,lv:lv0+'>'+G.level,foes:+(foes/k).toFixed(1),onScreen:+(near/k).toFixed(1),downShare:+(down/k/G.players.length).toFixed(2),deaths:G.players.map(p=>p.revives).join('/')+' rev, '+G.deaths+' falls',kills:G.players.map(p=>p.kills).join('/'),paths:G.players.map(p=>p.school+(p.school2?'+'+p.school2:'')).join(' '),duets:G.duetLog||0,frames:rn,err:PT.errors.slice(0,3)};
   },[id,arg,n,secs,!!process.env.RENDER]);
   console.log(j,JSON.stringify(r));await pg.close();
 }

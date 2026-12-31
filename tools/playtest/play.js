@@ -247,6 +247,24 @@ function ptDanger(f,x,y,pr,p){
   }return 0;
 }
 const ptNear=(list,x,y)=>{let b=null,bd=1e18;for(const o of list){const d=dist2(o.x,o.y,x,y);if(d<bd){bd=d;b=o;}}return b;};
+// Two-player spells: a couple whose spark is lit meets, holds till the spell goes off, then parts.
+// One friend at a time comes to you; the ones left over meet each other. After it they step
+// away past the split distance (up and down first: a phone held upright is narrow).
+const ptDuo=(p,q)=>{const a=p.idx<q.idx?p:q,b=a===p?q:p;return a.duo&&a.duo[b.idx];};
+const ptLit=(p,q)=>{const s=!p.dead&&!q.dead&&p!==q&&ptDuo(p,q);return s&&s.next&&s.split&&s.rest<=0.4&&!(p.duBreath>0.4)&&!(q.duBreath>0.4)?s:null;};
+function ptMeet(p,ai,me){
+  if(typeof DUETS==='undefined'||!p.school)return null;
+  const al=G.players.filter(q=>!q.dead);
+  // who is first in line for you: a thread already winding, then whoever sang longest ago
+  let first=null,fs=1e18;for(const q of al){const s=q!==me&&ptLit(q,me);if(s){const v=s.k>0?-1:(s.at||0)+q.idx*0.01;if(v<fs){fs=v;first=q;}}}
+  if(first===p){const a=Math.atan2(p.y-me.y,p.x-me.x);return [me.x+Math.cos(a)*24,me.y+Math.sin(a)*24,8,1.5];}
+  if(p!==me)for(const q of al)if(q!==me&&q!==first&&ptLit(p,q)&&dist2(p.x,p.y,q.x,q.y)<300*300)return [(p.x+q.x)/2,(p.y+q.y)/2,10,1.2];
+  // part from whoever we have just sung with
+  for(const q of al){const s=q!==p&&ptDuo(p,q);if(s&&s.next&&!s.split&&(q===me||p.idx>q.idx)){
+    const tall=PT.view.h>PT.view.w,n=Math.max(1,ptMates.length),a=(tall?Math.PI/2:0)+ai.slot*TAU/n+Math.sin(G.time*0.3+ai.slot)*0.35;
+    return [me.x+Math.cos(a)*138,me.y+Math.sin(a)*138,6,1.3];}}
+  return null;
+}
 // [x, y, how close is close enough, how badly] for one friend, or null
 function ptGoal(p,ai){
   const me=G.players[0],al=G.players.filter(q=>!q.dead),B=G.enemies.find(e=>e.boss&&!e.dead),mine=al.indexOf(p);
@@ -279,19 +297,20 @@ function ptGoal(p,ai){
     if(dist2(p.x,p.y,ai.lx,ai.ly)<0.3){if(++ai.stuck>4){ai.dir=-ai.dir;ai.stuck=0;}}else ai.stuck=0;ai.lx=p.x;ai.ly=p.y;
     const need=me.dead?false:me.hp<me.maxhp*0.35&&far>90;
     if(need)return [me.x,me.y,40,1.2];
+    const duo=ptMeet(p,ai,me);if(duo)return [duo[0],duo[1],duo[2],1.05];
     const R=({hulk:138,star:165,blade:155}[B.def&&B.def.id]||90)+ai.slot*8,rad=(R-d)/40,ux=-dy/d*ai.dir+dx/d*rad,uy=dx/d*ai.dir+dy/d*rad,l=Math.hypot(ux,uy)||1;
     return [p.x+ux/l*60,p.y+uy/l*60,1,1];
   }
+  const duo=me.dead||far>190?null:ptMeet(p,ai,me);if(duo)return duo;
   if(!me.dead&&far>(me.hp<me.maxhp*0.4?50:100))return [me.x,me.y,44,1.6];
   const prize=ptNear(G.pickups.filter(k=>k.type!=='heart'&&!k.dead&&dist2(k.x,k.y,me.x,me.y)<170*170),p.x,p.y);
   if(prize&&ptNear(al,prize.x,prize.y)===p)return [prize.x,prize.y,3,1.2];
   const job=G.enemies.filter(e=>!e.dead&&(e.forgeTarget&&e.vulnMul!==0||e.augurTarget||e.shed));
   if(job.length){const e=ptNear(job,p.x,p.y);if(dist2(e.x,e.y,me.x,me.y)<260*260)return [e.x,e.y,e.r+44,1.1];}
   // a loose escort: a slot round you, pulled toward gems nobody is standing on.
-  // Two-player spells need company, so once the game has them the escort walks closer.
-  const pack=typeof DUETS!=='undefined'?34:50,a=ai.slot*TAU/Math.max(1,ptMates.length)+G.time*0.12+0.8;
+  const pack=50,a=ai.slot*TAU/Math.max(1,ptMates.length)+G.time*0.12+0.8;
   const gem=ptNear(G.gems.filter((q,i)=>(i&3)===(ai.slot&3)&&dist2(q.x,q.y,me.x,me.y)<120*120),p.x,p.y);
-  if(gem&&typeof DUETS==='undefined')return [gem.x,gem.y,p.magnet*0.7,1];
+  if(gem)return [gem.x,gem.y,p.magnet*0.7,1];
   return [me.x+Math.cos(a)*pack,me.y+Math.sin(a)*pack,14,1];
 }
 const ptBox=[];
@@ -353,7 +372,9 @@ function ptWish(p){
   const pl=PT.plan[p.idx]||(PT.plan[p.idx]=[]),i=p.school?1:0;
   if(pl[i]&&pl[i]!==p.school&&SCHOOL_IDS.indexOf(pl[i])>=0)return pl[i];
   const n=id=>G.players.reduce((s,q)=>s+(q.school===id?2:0)+(q.school2===id?1:0),0)+Object.keys(PT.plan).reduce((s,k)=>s+(+k!==p.idx&&PT.plan[k][0]===id&&!(G.players[k]&&G.players[k].school)?2:0),0);
-  const open=shuffle(SCHOOL_IDS.filter(id=>id!==p.school));let b=open[0];for(const id of open)if(n(id)<n(b))b=id;
+  let ids=SCHOOL_IDS.filter(id=>id!==p.school);
+  if(PT.last&&PT.last.sc.id==='duet'){const f=ids.filter(id=>id!==PT.myPath&&DUETS[duetKey(id,PT.myPath)]);if(f.length)ids=f;}
+  const open=shuffle(ids);let b=open[0];for(const id of open)if(n(id)<n(b))b=id;
   return pl[i]=b;
 }
 const ptName=o=>{
@@ -412,12 +433,13 @@ startLevelup=function(free){
 };
 function ptQuiet(){G.texts.length=0;G.particles.length=0;G.flashMsg=null;G.flashT=0;G.subFlash=null;G.subFlashT=0;G.subQueue=[];}
 const PT_SCENES=[
-  // Two-player spells: shows itself the day the game has a DUETS table. The start is the
-  // boss-tested one (two grown paths each, friends staying close); change `go` freely.
+  // Two-player spells: shows itself when the game has a DUETS table. Everyone walks one path, all
+  // different, so each couple has one spell of its own and it is plain whose it is.
   {id:'duet',need:()=>typeof DUETS!=='undefined',name:['Two-player spells','Hechizos a dúo'],
-    d:['Spells that only fire when two of you stand together. Your friends stay close.','Hechizos que solo saltan cuando dos estáis juntos. Tus amigos se quedan cerca.'],soon:['Coming next','Próximamente'],
-    ask:'path',askT:['Pick your path','Elige tu camino'],
-    go(){ptHorde(330,18,{bossKills:1,path2:1,charms:3});}},
+    d:['Meet a friend and the two of you cast something bigger together. Then split up and do it again.','Júntate con un amigo y lanzáis algo más grande entre los dos. Luego separaos y repetid.'],soon:['Coming next','Próximamente'],
+    ask:'path',askT:['Pick your path','Elige tu camino'],only:id=>DUET_LIST.some(d=>d.of.indexOf(id)>=0),
+    tip:['ARROW BESIDE YOU: A FRIEND IS READY. STAND TOGETHER FOR A SECOND, THEN SPLIT UP.','FLECHA A TU LADO: UN AMIGO ESTÁ LISTO. JUNTAOS UN SEGUNDO Y LUEGO SEPARAOS.'],
+    go(){ptHorde(300,14,{bossKills:1,charms:3});}},
   {id:'second',first:1,name:['Second path','Segundo camino'],d:['The first boss just fell. You have a grown build. Choose a second path and see what the pair does.','El primer jefe acaba de caer. Ya tienes un buen equipo. Elige un segundo camino y mira qué hace la pareja.'],
     ask:'path',askT:['Which path did you walk first?','¿Qué camino llevabas?'],
     go(){
@@ -450,6 +472,7 @@ function ptStart(sc){
   resize();ptJoin(PT.mates);sc.go();
   PT.snap=true;PT.zoomK=1;G.cam.x=G.cam.y=0;ptViewTick(0.016);
   PT.hint=7;PT.hintMsg=ptL('PUT YOUR THUMB ANYWHERE AND SLIDE. SPELLS CAST THEMSELVES.','PON EL PULGAR DONDE QUIERAS Y DESLIZA. LOS HECHIZOS SALTAN SOLOS.');
+  PT.tip=sc.tip?ptL(sc.tip[0],sc.tip[1]):null;PT.hold=false;
   ptStickEnd();ptShow(null);
 }
 
@@ -466,7 +489,8 @@ update=function(dt){
   }catch(e){ // one bad frame must not end the session: note it, show it in the menu, go on
     PT.err=String(e&&e.message||e);if(PT.errors.length<50)PT.errors.push(String(e&&e.stack||e).slice(0,400));
   }
-  if(PT.hint>0){PT.hint-=dt;if(PT.stick.id!==null)PT.hint=Math.min(PT.hint,1.2);}
+  if(PT.hint>0){PT.hint-=dt;if(PT.stick.id!==null&&!PT.hold)PT.hint=Math.min(PT.hint,1.2);}
+  else if(PT.tip){PT.hintMsg=PT.tip;PT.tip=null;PT.hold=true;PT.hint=9;}
   for(const f of PT.feed)f.t-=G.state==='play'?dt:0;PT.feed=PT.feed.filter(f=>f.t>0);
   ptViewTick(dt);ptSync();
   PT.busyMs+=(performance.now()-t0-PT.busyMs)*0.05;
@@ -558,7 +582,7 @@ const PT_UI={
       const s=ptEl('div','seg');s.style.alignSelf='flex-start';
       [ptL('First spells','Primeros hechizos'),ptL('Full power','Todo el poder')].forEach((t,i)=>s.appendChild(ptTap(ptEl('button',PT.power===i?'on':'',t),()=>{PT.power=i;ptShow('path');})));box.appendChild(s);
     }
-    const cs=ptEl('div','cards'+(SCHOOL_IDS.length>4?' paths9':''));for(const id of SCHOOL_IDS)cs.appendChild(ptPathCard(id,0,()=>{PT.myPath=id;ptStart(sc);}));
+    const cs=ptEl('div','cards'+(SCHOOL_IDS.length>4?' paths9':''));for(const id of SCHOOL_IDS)if(!sc.only||sc.only(id))cs.appendChild(ptPathCard(id,0,()=>{PT.myPath=id;ptStart(sc);}));
     box.appendChild(cs);
   },
   boss(box){

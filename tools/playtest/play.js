@@ -539,7 +539,7 @@ const PT_SCENES=[
     d:['Five places, one walk. Carry a light through the dark, circle graves, cool lava, cut through crystal. What you do is still standing when you reach the boss.','Cinco lugares, un solo camino. Lleva una luz por la oscuridad, rodea tumbas, enfría lava, corta cristal. Lo que hagas seguirá en pie al llegar al jefe.'],at:1,soon:['Coming next','Próximamente'],
     // from the first place it opens on your path choice; a later one arrives dressed, and the boss finds
     // about half of what the road before him leaves (nobody who jumped there has done any of it)
-    go(){PT.did={on:-1};PT.cutT=-9;startRoad(ROAD_PLACES[PT.at].id,PT.at?{school:['destro','frost','necro','illusion'],keep:{beacons:2,graves:3,piers:2,crystals:2}}:{});}},
+    go(){PT.did={on:-1};PT.cutT=-9;startRoad(ROAD_PLACES[PT.at].id,PT.at?{school:['destro','frost','necro','illusion'],keep:PT.keep===0?{}:PT.keep===1?{beacons:3,graves:5,piers:4,crystals:4}:{beacons:2,graves:3,piers:2,crystals:2}}:{});}},
   // Two-player spells: shows itself when the game has a DUETS table. Everyone walks one path, all
   // different, so each couple has one spell of its own and it is plain whose it is.
   {id:'duet',need:()=>typeof DUETS!=='undefined',name:['Two-player spells','Hechizos a dúo'],
@@ -574,7 +574,7 @@ const PT_SCENES=[
   {id:'full',name:['Full run','Partida completa'],d:['The whole game from the first wave: 20 waves, 3 bosses.','El juego entero desde la primera oleada: 20 oleadas, 3 jefes.'],go(){startRun('classic');}}
 ];
 function ptStart(sc){
-  PT.last={sc,at:PT.at,path:PT.myPath,boss:PT.boss,power:PT.power};
+  PT.last={sc,at:PT.at,keep:PT.keep,path:PT.myPath,boss:PT.boss,power:PT.power};
   PT.plan={0:sc.ask?[PT.myPath]:[]};PT.feed.length=0;PT.err=null;
   resize();ptJoin(PT.mates);sc.go();
   PT.snap=true;PT.zoomK=1;if(!G.road)G.cam.x=G.cam.y=0;ptViewTick(0.016); // a place far down THE ROAD set its own camera, and players are held inside it
@@ -682,7 +682,9 @@ const PT_UI={
       ready?cs.appendChild(b):PT.late=b;
       if(ready&&sc.at){ // or straight to one of its places
         const l=ptEl('div','at');l.appendChild(ptEl('span','small',ptL('Or start at','O empieza en')));
-        ROAD_PLACES.forEach((q,i)=>l.appendChild(ptTap(ptEl('button',null,ptTitle(tr(q.name))),()=>{PT.scene=sc;PT.myPath=null;PT.at=i;ptStart(sc);})));cs.appendChild(l);
+        const go=(t,i,k)=>l.appendChild(ptTap(ptEl('button',null,t),()=>{PT.scene=sc;PT.myPath=null;PT.at=i;PT.keep=k;ptStart(sc);})),end=ROAD_PLACES.length-1;
+        ROAD_PLACES.forEach((q,i)=>{if(i<end)go(ptTitle(tr(q.name)),i,null);}); // the boss twice: what the road was for
+        const bn=ptTitle(tr(ROAD_PLACES[end].name));go(ptL(bn+', all done',bn+', todo hecho'),end,1);go(ptL(bn+', nothing done',bn+', nada hecho'),end,0);cs.appendChild(l);
       }
     }
     if(PT.late){cs.appendChild(PT.late);PT.late=null;}
@@ -749,7 +751,7 @@ const PT_UI={
 };
 function ptMark(pk){if(PT.sel===pk.sel&&PT.selHand===pk.offers)return;PT.sel=pk.sel;PT.selHand=pk.offers;[...ptPanel.querySelectorAll('.cards .card')].forEach((c,i)=>c.classList.toggle('sel',ptKeys&&i===pk.sel));}
 let ptKeys=false;addEventListener('keydown',()=>{ptKeys=true;PT.sel=-1;});
-function ptAgain(){const L=PT.last;if(!L)return ptHome();PT.myPath=L.path;PT.boss=L.boss;PT.power=L.power;PT.at=L.at;ptStart(L.sc);}
+function ptAgain(){const L=PT.last;if(!L)return ptHome();PT.myPath=L.path;PT.boss=L.boss;PT.power=L.power;PT.at=L.at;PT.keep=L.keep;ptStart(L.sc);}
 function ptHome(){G.state='title';G.players=[];G.enemies=[];G.fx=[];G.bullets=[];G.ebullets=[];G.particles=[];G.texts=[];G.boss=null;G.arena=null;G.road=null;PT.roadTip=null;ptMates=[];setBiome('surface');ptShow('start');}
 // numbers a level buys, from the spell's own formula
 function ptGain(p,id){

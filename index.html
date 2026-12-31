@@ -5834,7 +5834,7 @@ const SLAGMAW={
      e.sp=0;G.shake=9;sfx('crack');
      addParticles(e.x,e.y,'#ffd85a',40,170);
      for(const f of G.fx)if(f.kind==='pool')f.t=Math.min(f.t,0.4);
-     a.step=0;a.walk=0;a.addT=5;a.offT=11;
+     a.step=0;a.walk=0;a.addT=5;a.offT=G.road?6:11; // the road's graves answer as soon as the forge opens
    }else if(ph===3){
      a.body=slagmawCrackedSprites[0];e.scale=2;e.hopY=0;e.barCol=VOLC.lava;G.bossTint=VOLC.lava;
      e.sp=38;a.walk=1.5;a.riverT=18;a.step=0;a.pos=null;
@@ -10818,8 +10818,8 @@ function updateClassicWaves(dt){
 //   boss arena should find standing, e.g. {graves:5,piers:4}
 // Plain data for bots and test pages: G.road={place,goal:{x,y},hint,targets:[..],lava}
 const ROAD_PLACES=[
-  {id:'barrow',name:'BARROW RINGS',wave:2,len:1420,hint:'circle',alive:12,rate:0.8,mix:{chaser:1,swarm:0.5}},
-  {id:'ford',name:'LAVA FORD',wave:4,len:1500,hint:'cool',biome:'volcano',alive:30,rate:2.4,pack:9,mix:{chaser:1,swarm:0.7,smasher:0.05}},
+  {id:'barrow',name:'BARROW RINGS',wave:2,len:2300,hint:'circle',alive:12,rate:0.8,pack:5,packFrom:0.35,mix:{chaser:1,swarm:0.5}},
+  {id:'ford',name:'LAVA FORD',wave:4,len:2560,hint:'cool',biome:'volcano',alive:30,rate:2.4,pack:9,mix:{chaser:1,swarm:0.7,smasher:0.05}},
   {id:'slagmaw',name:'SLAGMAW',wave:10,len:900,hint:null,biome:'volcano',alive:0,rate:0,mix:{chaser:1}}];
 const ROAD_WALK=230;                 // px of open road between two places
 const ROCK=8,ROCK_LIFE=3.8,ROCK_HOT=0.8,ROCK_R=12; // cooled rock: cell size, seconds afloat, seconds too hot to cool again, reach of one walker
@@ -10839,14 +10839,14 @@ function roadNew(){
   for(const P of ROAD_PLACES){
     const q={id:P.id,x0:x,x1:x+P.len};R.places.push(q);
     if(P.biome==='volcano'&&R.biomeX>1e8)R.biomeX=Math.round((x-ROAD_WALK*0.5)/CHPX)*CHPX;
-    if(P.id==='barrow')for(let i=0;i<5;i++){const gx=x+150+i*255;
-      R.graves.push({x:gx,y:roadY(gx)+(i&1?-1:1)*34,r:GRAVE_R,done:0,awake:0,emitT:0,cov:new Array(RUNES).fill(0),covN:0});}
+    if(P.id==='barrow')for(const [dx,dy,r] of [[150,34],[420,-34],[700,-52],[740,52],[1080,0,58],[1400,-34],[1660,58],[1720,-46],[2090,0,58]]){ // singles, twins to split up for, two great mounds
+      const gx=x+dx;R.graves.push({x:gx,y:roadY(gx)+dy,r:r||GRAVE_R,big:r?1:0,done:0,awake:0,emitT:0,cov:new Array(RUNES).fill(0),covN:0});}
     if(P.id==='ford'){
-      // three channels, a bank between each: gather them on the bank, drown them in the channel
+      // five channels, a bank between each: gather them on the bank, drown them in the channel
       let cx=x+140;
-      [210,250,330].forEach((w,i)=>{R.channels.push({a:cx,b:cx+w});
+      [210,250,330,280,470].forEach((w,i)=>{R.channels.push({a:cx,b:cx+w});
         const add=(dx,dy)=>R.piers.push({x:cx+dx,y:roadY(cx+dx)+dy,r:34,done:0,frac:0,cells:null});
-        if(i<2)add(w/2,i?-22:20);else{add(w*0.3,30);add(w*0.72,-30);}
+        if(i<2||i===3)add(w/2,i?-22:20);else{add(w*0.27,34);add(w*0.73,-34);}
         cx+=w+150;});
     }
     if(P.id==='slagmaw')R.arenaX=x+430;
@@ -10878,8 +10878,8 @@ function roadStart(){
   G.cam.x=sx;G.cam.y=roadY(sx);G.cam.w=G.cam.tw=640/ZOOM;
   // places skipped by a late start count as `keep` says (nothing done by default)
   const K=O.keep||{};
-  for(let i=0;i<Math.min(K.graves||0,R.graves.length);i++)R.graves[i].done=1;
-  for(let i=0;i<Math.min(K.piers||0,R.piers.length);i++)R.piers[i].done=1;
+  const keep=(L,k,of)=>{for(let i=0;i<Math.min(L.length,Math.round(L.length*(k||0)/of));i++)L[i].done=1;};
+  if(pi>0)keep(R.graves,K.graves,ROAD_BOSS.grave.length);if(pi>1)keep(R.piers,K.piers,ROAD_BOSS.pier.length); // counted as his arena counts them: 5 graves, 4 piers
   R.pi=pi;
   if(pi===0&&!O.level)grantLevels(1); // the run opens on the PATH draft
   else roadGear(O.level||2+pi*3,O.school);
@@ -10904,9 +10904,9 @@ function roadEnter(pi){
   const R=G.road,P=ROAD_PLACES[pi];
   R.pi=pi;R.place=P.id;R.t=0;
   G.wave=P.wave;G.waveState='fight';G.wavePat=null;
-  // the place's level budget: 1.2 levels ride on the bodies, 1.4 on using your feet
-  R.mob=lvGems(1);R.mob+=0.2*R.mob;R.mobPer=R.mob/(46*roadN());R.mobAcc=0;
-  R.pay=lvGems(1)*1.4;R.unit=lvGems(1);
+  // the place's level budget: 1.3 levels ride on the bodies, 1.9 on using your feet
+  R.mob=lvGems(1)*1.3;R.mobPer=R.mob/(90*roadN());R.mobAcc=0;
+  R.pay=lvGems(1)*1.9;R.unit=lvGems(1);
 }
 // the last place's light was reached: what is behind stays, everyone breathes, the drafts are dealt on the walk
 function roadPass(){
@@ -10940,7 +10940,9 @@ function roadSlay(e,how,idx){
   e.dead=true;G.kills++;G.killsWave++;if(p)p.kills++;
   if(e.sm){if(e.sm.tel){e.sm.tel.t=0;e.sm.tel=null;}if(e.sm.st==='cast')G.smCasting=Math.max(0,G.smCasting-1);}
   R.stats[how]++;R.combo++;R.comboT=1.2;
-  roadPay(e.x,e.y,R.unit*0.022+(e.xp||0));
+  // a body alone is worth little; the pack you led in climbs with every one that follows it down
+  const pay=R.unit*0.0014*Math.min(R.combo,14)*Math.min(R.combo,14);R.stats.led=(R.stats.led||0)+pay/R.unit;R.best=Math.max(R.best||0,R.combo);
+  roadPay(e.x,e.y,Math.min(pay,R.unit*0.12)+(e.xp||0));
 }
 
 // ---- COOL: rock under the feet ----
@@ -11012,7 +11014,8 @@ function roadRockTick(dt){
       R.flashes.push({kind:'pier',x:q.x,y:q.y,r:q.r,t:0.7,dur:0.7});
       G.shake=Math.max(G.shake,5);noiseHit(0.8,0.2,2600);beep(65,0.6,'triangle',-20,0.24);seq([392,523,784],90,0.24,'triangle',0.12);
       for(let i=0;i<26;i++){const a=Math.random()*TAU,r=q.r*Math.random();G.particles.push({x:q.x+Math.cos(a)*r,y:q.y+Math.sin(a)*r,vx:Math.cos(a)*14,vy:-26-Math.random()*30,t:0.8+Math.random()*0.5,col:'#d8d0d8',size:2,drag:1});}
-      if(!R.flood){roadPay(q.x,q.y,R.unit*0.8/R.piers.length);G.pickups.push({x:q.x,y:q.y+10,type:'heart',t:0});}
+      if(!R.flood)roadPay(q.x,q.y,R.unit*1.1/R.piers.length);
+      G.pickups.push({x:q.x,y:q.y+10,type:'heart',t:0});
     }
   }
 }
@@ -11106,7 +11109,8 @@ function roadSeal(g,by){
   for(const T of R.trail)for(let i=T.length-1;i>=0;i--)if(dist2(T[i].x,T[i].y,g.x,g.y)<105*105)T.splice(i,1);
   G.shake=Math.max(G.shake,7);sfx('slam');beep(65,0.8,'sine',-10,0.24);seq([523,659,784,1047],70,0.3,'triangle',0.13);
   addSparkles(g.x,g.y,'#fff2c0',20,90);
-  if(!R.flood&&!R.boss){roadPay(g.x,g.y,R.unit*0.9/R.graves.length);if(R.stats.seal%2===1)G.pickups.push({x:g.x,y:g.y+12,type:'heart',t:0});}
+  if(!R.flood&&!R.boss){roadPay(g.x,g.y,R.unit*1.2/R.graves.length);if(R.stats.seal%2===1)G.pickups.push({x:g.x,y:g.y+12,type:'heart',t:0});}
+  else if(R.boss)G.pickups.push({x:g.x,y:g.y+12,type:'heart',t:0}); // shut under his eyes: late, but paid
 }
 function roadBanish(e,by){
   roadSlay(e,'ring',by);
@@ -11174,13 +11178,13 @@ function roadSpawnPt(){
   }
   return null;
 }
-// the bank you are leaving, just inside the edge of the screen
-function roadBankPt(q){const c=G.cam,s=Math.random()<0.5?-1:1,x=clamp(c.x-c.w*0.44,q.a-150,q.a-50);return {x,y:c.y+s*c.h*0.2};}
+// the bank you are leaving, from beyond the top or the bottom of the screen
+function roadBankPt(q){const c=G.cam;return {x:q.a-80,y:c.y+(Math.random()<0.5?-1:1)*(c.h*0.5+14)};}
 function roadPick(mix){let s=0;for(const k in mix)s+=mix[k];let r=Math.random()*s;for(const k in mix){r-=mix[k];if(r<=0)return k;}return 'chaser';}
 function roadSpawn(dt,alive,cx){
   const R=G.road,P=ROAD_PLACES[R.pi],q=R.places[R.pi],n=roadN();
   if(!P.alive)return;
-  const live=G.enemies.length,ramp=1+Math.min(0.8,R.t/80),arrive=clamp((cx-q.x0+140)/200,0.35,1);
+  const live=G.enemies.length,prog=clamp((cx-q.x0)/(q.x1-q.x0),0,1),ramp=0.85+0.85*prog+Math.min(0.4,R.t/200),arrive=clamp((cx-q.x0+140)/200,0.35,1);
   R.spawnT-=dt*P.rate*n*ramp*arrive;
   while(R.spawnT<=0){
     R.spawnT+=1;
@@ -11188,11 +11192,11 @@ function roadSpawn(dt,alive,cx){
     const pt=roadSpawnPt();if(!pt)break;
     const e=spawnEnemy(roadPick(P.mix),pt.x,pt.y);e.xp=roadXp();
   }
-  // a pack at your back every few seconds: something worth leading
+  // a pack at your back every few seconds. At a channel it is a big, hard one: the lava kills it, your spells only scratch it
   const surge=R.channels.find(q=>!q.surge&&cx>q.a-110&&cx<q.b);
   if(surge){surge.surge=1;R.packT=0;}
-  if(P.pack){R.packT=(R.packT==null?2:R.packT)-dt;if(R.packT<=0&&live<P.alive*n*1.5){R.packT=6.5;const pt=surge?roadBankPt(surge):roadSpawnPt();
-    if(pt)for(let i=0;i<Math.round(P.pack*n*(surge?1.5:1));i++){const x=pt.x+Math.random()*60-30,y=pt.y+Math.random()*60-30;if(roadMolten(x,y))continue;const e=spawnEnemy(Math.random()<0.75?'chaser':'swarm',x,y);e.xp=roadXp();if(surge)e.rush=1;}}}
+  if(P.pack&&prog>=(P.packFrom||0)){R.packT=(R.packT==null?2:R.packT)-dt;if(R.packT<=0&&live<P.alive*n*1.5){R.packT=6.5-1.5*prog;const pt=surge?roadBankPt(surge):roadSpawnPt();
+    if(pt)for(let i=0;i<Math.round(P.pack*n*(surge?1.7+prog:0.8+0.5*prog));i++){const x=pt.x+Math.random()*60-30,y=pt.y+Math.random()*60-30;if(roadMolten(x,y))continue;const e=spawnEnemy(surge||Math.random()<0.75?'chaser':'swarm',x,y);e.xp=roadXp();if(surge){e.rush=1;e.hp=e.maxhp=e.maxhp*4;e.scale=(e.scale||1)*1.2;}}}}
   // left behind for good: it comes back round the flank instead of trailing the camera forever
   for(const e of G.enemies){
     if(e.dead||e.boss||e.swim)continue;
@@ -11203,7 +11207,7 @@ function roadSpawn(dt,alive,cx){
     if(g.done)continue;
     let near=false;for(const p of alive)if(dist2(p.x,p.y,g.x,g.y)<150*150){near=true;break;}
     if(!near)continue;
-    if(!g.awake){g.awake=1;g.emitT=0;sfx('crack');for(let i=0;i<Math.round(9*n);i++)roadRise(g);}
+    if(!g.awake){g.awake=1;g.emitT=0;sfx('crack');for(let i=0;i<Math.round((g.big?17:9)*n);i++)roadRise(g);if(g.big){const e=spawnEnemy('smasher',g.x,g.y);e.xp=roadXp();e.slowT=2;e.slow=0.3;}}
     g.emitT+=dt*n;if(g.emitT>0.55){g.emitT=0;if(G.enemies.length<46*n)roadRise(g);}
   }
   // the lava has its own: pups that swim, so a road of rock is never a safe place to stand
@@ -11235,7 +11239,8 @@ function tickRoad(dt){
   const c=roadCentre(alive),q=R.places[R.pi];
   const vol=G.cam.x>=R.biomeX?'volcano':'surface';if(G.biome!==vol){G.biome=vol;hordeSkin(vol);}
   for(const f of R.posts)if(!f.lit&&alive.some(p=>dist2(p.x,p.y,f.x,f.y)<70*70)){f.lit=G.time;beep(660,0.1,'sine',120,0.05);addSparkles(f.x,f.y-10,'#fff2c0',6,40);}
-  R.lines=R.place==='barrow'||(R.boss&&R.graves.some(g=>!g.done))?1:0;
+  // in his arena the open graves lie still until the forge opens: then they feed him, and can be shut
+  R.lines=R.place==='barrow'||(R.boss&&G.boss&&G.boss.phase>1&&R.graves.some(g=>!g.done))?1:0;
   R.lava=R.place==='ford'||R.flood?1:0;
   if(R.lava||R.rock.size){roadPairs(alive);roadRockTick(dt);}
   R.ringT-=dt;if(R.ringT<=0){R.ringT=0.1;if(R.lines)roadRings(alive);else for(const T of R.trail)T.length=0;}
@@ -11269,24 +11274,26 @@ function roadAim(dt,c){
 
 // ---- SLAGMAW with what you did still standing ----
 // spots are fractions of the arena (x of w, y of h) from its middle
-const ROAD_BOSS={grave:[[-0.45,-0.30],[0.45,-0.30],[-0.45,0.34],[0.45,0.34],[0,-0.43]],pier:[[-0.33,0.02],[0.33,0.02],[-0.17,0.34],[0.17,0.34]]};
+const ROAD_BOSS={grave:[[-0.40,-0.29],[0.40,-0.29],[-0.40,0.30],[0.40,0.30],[0,-0.34]],pier:[[-0.33,0.02],[0.33,0.02],[-0.17,0.34],[0.17,0.34]]};
 function roadBossOpen(){
-  const R=G.road,n=Math.max(1,G.players.length),aspect=screenC.width/screenC.height||1.7,w=clamp(700+40*n,640,900),h=w/aspect;
+  const R=G.road,n=Math.max(1,G.players.length),aspect=G.cam.w/G.cam.h||1.7,w=clamp(700+40*n,640,900),h=w/aspect;
   const A=G.arena={x:R.arenaX,y:roadY(R.arenaX),w,h,pillars:[]};
   const at=s=>({x:A.x+s[0]*w,y:A.y+s[1]*h});
-  R.kept={graves:R.graves.filter(g=>g.done).length,open:R.graves.filter(g=>!g.done).length,piers:R.piers.filter(q=>q.done).length};
+  const S=ROAD_BOSS,part=(L,n)=>Math.min(n,Math.round(L.filter(q=>q.done).length/L.length*n+0.01)); // his floor holds fewer than the road did: the same share stands
+  const kg=part(R.graves,S.grave.length),kp=part(R.piers,S.pier.length);
+  R.kept={graves:kg,open:S.grave.length-kg,piers:kp};
   R.boss={t:0};
   // the open graves first take the far corners; a sealed one stands there shut
-  R.graves=R.graves.map((g,i)=>Object.assign(at(ROAD_BOSS.grave[i]),{r:GRAVE_R,done:g.done,awake:0,emitT:0,cov:new Array(RUNES).fill(0),covN:0}));
+  R.graves=S.grave.map((s,i)=>Object.assign(at(s),{r:GRAVE_R,done:i<kg?1:0,awake:0,emitT:0,cov:new Array(RUNES).fill(0),covN:0}));
   R.rock.clear();R.hot.clear();
-  R.piers=R.piers.map((q,i)=>Object.assign(at(ROAD_BOSS.pier[i]),{r:38,done:q.done,frac:0,cells:null}));
+  R.piers=S.pier.map((s,i)=>Object.assign(at(s),{r:38,done:i<kp?1:0,frac:0,cells:null}));
   for(const e of G.enemies)if(!e.dead){e.dead=true;addParticles(e.x,e.y,'#d84343',6,60);}
   for(const T of R.trail)T.length=0;
   G.ebullets.length=0;G.waveState='boss';G.waveT=0;
   const b=spawnClassicBoss(1);
   b.hp=b.maxhp=roadBossHp(n);
 }
-const roadBossHp=n=>Math.round(9000*(1+0.55*(n-1))*(1+0.13*(G.level-8)));
+const roadBossHp=n=>Math.round(15000*(1+0.95*(n-1))*(1+0.13*(G.level-8)));
 function roadBossTick(dt,alive){
   const R=G.road,B=R.boss;
   if(G.waveState==='clear'){
@@ -13091,6 +13098,7 @@ function render(){
   if(G.voidTiles)drawOverlay(G.voidTiles,voidFrames,G.time);
   // lava rivers (ground) — VOLCANIC PRESSURE and Slagmaw's cracked cauldron
   if(G.lava)drawOverlay(G.lava,lavaFrames,G.time*1.5,true);
+  if(G.road&&G.road.flood&&G.road.boss.tiles){ctx.fillStyle='rgba(26,3,6,'+(0.5*G.road.boss.fi/G.road.boss.tiles.length).toFixed(3)+')';ctx.fillRect(0,0,vw,vh);} // the flood as dark as the ford, so his orange still reads
   if(G.road)roadDrawGround(ctx,W2V,vw,vh);
   // arena floor + border
   if(G.arena){
@@ -14003,7 +14011,7 @@ function renderVictory(vw,vh){
   text(ctx,'DEATHS  '+G.deaths,vw/2-150*k,y0+33*k,F(8),G.deaths?'#ff4d6d':'#57e86b');
   // classic lists four kills in one column; the rush lists two dozen, so it
   // wraps into columns and drops to the small font
-  const roster=bossRoster();
+  const roster=G.mode==='road'?[SLAGMAW]:bossRoster();
   const perCol=G.mode==='rush'?8:G.bossTimes.length,colW=G.mode==='rush'?112*k:150*k;
   G.bossTimes.forEach((bt,i)=>{
     const col=Math.floor(i/Math.max(1,perCol)),row=i%Math.max(1,perCol);

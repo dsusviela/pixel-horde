@@ -2283,16 +2283,16 @@ function evoMod(id,w){
 }
 // second forms of the three old paths and the Missile
 const EVO_ALTS={
-  blaster:{name:'ARCANE SIEGE',desc:'fewer bolts, each a battering ram',hits:-2,dmg:2.1},
+  blaster:{name:'ARCANE SIEGE',desc:'fewer bolts, each a battering ram',hits:-2,dmg:1.45},
   lavaray:{name:'TWIN RAYS',desc:'a second ray follows every ray',again:0.55,dmg:0.75},
-  meteor:{name:'WORLD HAMMER',desc:'few stones, each one enormous',hits:-4,dmg:1.6,size:1.7},
+  meteor:{name:'WORLD HAMMER',desc:'few stones, each one enormous',hits:-4,dmg:1.35,size:1.7},
   cflame:{name:'DRAGON THROAT',desc:'the fan narrows into a long, fierce jet',size:1.45,dmg:1.1},
   arcmissile:{name:'LONE COMET',desc:'one huge seeking star instead of a swarm',hits:-3,dmg:4},
   eblast:{name:'SUPERNOVA',desc:'a single vast bloom swallows the knot',hits:-3,dmg:2.2,size:1.8},
   shocking:{name:'THUNDERHEAD',desc:'fewer leaps, far heavier ones',hits:-4,dmg:2},
   mirage:{name:'WAKING NIGHTMARE',desc:'a small, cruel dream that bites twice as deep',size:0.75,dmg:2},
   shadowb:{name:'GRAVE LANCE',desc:'the volley closes into two heavy bolts',hits:-2,dmg:2},
-  decay:{name:'HEART OF ROT',desc:'the rot draws in close and doubles its hunger',size:0.72,dmg:1.6},
+  decay:{name:'HEART OF ROT',desc:'the rot draws in close and doubles its hunger',size:0.72,dmg:1.3},
   plague:{name:'TWIN FEVER',desc:'every infection is thrown twice',again:0.7,dmg:0.85},
   inflict:{name:'TORMENT',desc:'the agony strikes a second time',again:0.55,dmg:0.75}
 };
@@ -3942,21 +3942,21 @@ definePath('frost',{
     icicle:{name:'ICICLE VOLLEY',col:'#a8f0ff',max:6,desc:'a fan of ice that pierces one foe and chills all it touches',
       evoName:'HAILSTORM',evoDesc:'a wall of ice, shard after shard',
       alt:{name:'WINTER\u2019S TEETH',desc:'few shards, but they run through everything',hits:-3,dmg:1.45},
-      sp:{a:13,b:3.2,c:1.0,r:0.92,h:2,hp:0.6,fx:'icicle'}},
+      sp:{a:15,b:4,c:1.0,r:0.92,h:2,hp:0.6,fx:'icicle'}},
     fnova:{name:'FROST NOVA',col:'#5fb8d8',max:6,desc:'cold bursts out of you and freezes foes already chilled',
       evoName:'FLASH FREEZE',evoDesc:'wider, and it freezes at first touch',
       alt:{name:'AFTERSHOCK',desc:'every nova rings out twice',again:0.7,dmg:0.85},
-      sp:{a:16,b:9,c:2.4,r:0.93,h:1,hp:0,fx:'fnova'}},
+      sp:{a:20,b:10.5,c:2.3,r:0.93,h:1,hp:0,fx:'fnova'}},
     blizzard:{name:'BLIZZARD',col:'#d8f6ff',max:6,desc:'a snowstorm settles on the thickest knot',
       evoName:'WHITEOUT',evoDesc:'a storm as wide as the street',
       alt:{name:'EYE OF THE STORM',desc:'the storm leaves its place and walks with you',dmg:1.15,size:0.8},
-      sp:{a:20,b:9,c:4.6,r:0.94,h:1,hp:0,fx:'blizzard'}},
+      sp:{a:30,b:12,c:4.4,r:0.94,h:1,hp:0,fx:'blizzard'}},
     glacier:{name:'GLACIAL SPIKE',col:'#2f9fd8',max:6,desc:'a spike of ice under the biggest foe — half again on the chilled',
       evoName:'MOUNTAIN\u2019S FANG',evoDesc:'a spike that splits the sky',
       alt:{name:'AVALANCHE',desc:'three smaller spikes, three victims',hits:2,dmg:0.6},
-      sp:{a:30,b:15,c:2.6,r:0.91,h:1,hp:0,fx:'glacier'}},
+      sp:{a:64,b:34,c:2.6,r:0.91,h:1,hp:0,fx:'glacier'}},
     abszero:{name:'ABSOLUTE ZERO',col:'#f2fdff',max:4,ult:1,desc:'the whole field stops, then shatters',
-      evoName:'',evoDesc:'',sp:{a:95,b:32,c:10,r:0.92,h:1,hp:0,fx:'abszero'}}
+      evoName:'',evoDesc:'',sp:{a:150,b:60,c:10,r:0.92,h:1,hp:0,fx:'abszero'}}
   },
   pas:{
     shatter:{name:'SHATTER',col:'#f2fdff',ranks:3,vals:[1,1.5,2],
@@ -3971,19 +3971,19 @@ definePath('frost',{
       const t=nearestEnemy(c.ox,c.oy,320);if(!t)return false;
       const a0=Math.atan2(t.y-c.oy,t.x-c.ox),n=c.hits;
       for(let i=0;i<n;i++){
-        const a=a0+(i-(n-1)/2)*0.13;
+        const a=a0+(i-(n-1)/2)*0.075;
         G.bullets.push({x:c.ox,y:c.oy,vx:Math.cos(a)*270,vy:Math.sin(a)*270,r:3,dmg:c.dmg,life:1.15,owner:p,col:c.col,
           path:'frost',pierce:c.alt?99:1,glow:true,trail:true,trailCol:FROST.mid});
       }
       sfx('icebolt');c.crText(c.ox,c.oy);
     },
     fnova(p,c){
-      const R=(46+c.lv*5)*c.mod.size,flash=c.mod!==EVO_NONE&&!c.alt;let n=0;
+      const R=(52+c.lv*5)*c.mod.size,flash=c.mod!==EVO_NONE&&!c.alt;let n=0;
       foesIn(c.ox,c.oy,R,()=>{n++;});
       if(!n)return false;
       foesIn(c.ox,c.oy,R,e=>{
         const cold=flash||isCold(e);
-        damageEnemy(e,c.dmg,p);
+        damageEnemy(e,c.dmg*(e.boss&&isCold(e)?1.5:1),p); // what cannot freeze cracks instead
         if(!e.dead){if(cold)freezeFoe(e,0.8+c.lv*0.1);else chillFoe(e,0.6,1.8);}
       });
       if(fxRoom())G.fx.push({kind:'frnova',x:c.ox,y:c.oy,r:R,seed:(G.time*10)|0,t:0.45,dur:0.45});
@@ -4353,6 +4353,13 @@ function pushSpellOffer(pool,p,id){
 // hard lock: your own two paths plus Magic Missile, nothing else. With two
 // paths the board always shows one card of each while both have any left, so
 // every draft asks "deeper or wider" — the third card is anyone's.
+// cards bought from one path so far
+function pathCards(p,sid){
+  let n=0;
+  for(const id in p.weapons)if(WEAPONS[id].school===sid)n+=p.weapons[id].lv+(p.weapons[id].evo?1:0);
+  for(const id in p.pas)if(PASSIVES[id].school===sid)n+=p.pas[id];
+  return n;
+}
 function buildPathOffers(p){
   const decks=pathsOf(p).map(sid=>shuffle(pathPool(p,sid))),rest=[],offers=[];
   pushSpellOffer(rest,p,'blaster');
@@ -4367,6 +4374,8 @@ function buildPathOffers(p){
     return goldFill(p,offers);
   }
   if(decks.length>1)for(const d of decks)if(d.length)offers.push(d.pop());
+  // ...and it leans to the second path until that has caught up with the first
+  if(decks.length>1&&decks[1].length&&pathCards(p,p.school2)<pathCards(p,p.school))offers.push(decks[1].pop());
   const pool=shuffle([...decks.flat(),...rest]);
   while(offers.length<3&&pool.length)offers.push(pool.pop());
   return goldFill(p,shuffle(offers));
@@ -4387,7 +4396,7 @@ function startLevelup(free){
   G.levelupPicks=pickers.map(p=>({p,offers:buildOffers(p),sel:1,done:false,openT:0}));
   // PATH rows start each player on a different path, so four people mashing A
   // (or four dead pads) do not end up as four of the same mage
-  for(const pk of G.levelupPicks)if(pk.offers[0].kind==='school')pk.sel=(pk.p.idx*2)%pk.offers.length;
+  for(const pk of G.levelupPicks)if(pk.offers[0].kind==='school')pk.sel=pk.p.idx*Math.max(1,pk.offers.length>>2)%pk.offers.length;
   sfx('levelup');
 }
 function applyOffer(p,o){
@@ -4435,7 +4444,7 @@ function takeOffer(pick,forced){
     pick.offers=first.slice(0,3).map(id=>({kind:'new',id}));
     pick.sel=1;pick.chain=1; // the render titles this row "PICK YOUR FIRST SPELL"
     pick.openT=0; // new cards: re-arm the confirm grace
-    G.levelupT=0; // ...and the hostage clock: the chained row is a NEW choice
+    if(!forced)G.levelupT=0; // ...and the hostage clock: the chained row is a NEW choice (four dead pads resolve together)
     if(forced){
       pick.done=true;
       applyOffer(pick.p,pick.offers[(Math.random()*pick.offers.length)|0]);

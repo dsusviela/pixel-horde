@@ -2112,7 +2112,7 @@ const KA_RADIUS=80;
 
 // ---------- path kit ----------
 // Everything a spell path needs from the engine, so that a path is ONE block of
-// code: one definePath() call further down (docs/PATHS.md is the how-to, PATH
+// code: one definePath() call further down (PATH
 // OF WINTER the worked example). House rules the kit enforces:
 //  - bosses are never frozen, slowed or shoved: their scripts must not desync.
 //    They only wear the mark (chillT), which bonuses may key off.
@@ -3053,10 +3053,11 @@ function damageEnemy(e,dmg,owner){
   // CINDER RUSH / LEECHED GIFT / the soul wisp all pay out to THEM — the
   // aura is a gift to the party, not a second weapon for the necromancer.
   // Per-player timer (KNOWLEDGE AURA shortens it); elites only when already
-  // below 35% so a full-health elite never just vanishes.
-  if(e.hp>0&&!e.boss&&!e.shed&&e.vulnMul!==0&&owner&&owner.pas&&!owner.dead&&G.time>=owner.dtReady){
+  // below 35% so a full-health elite never just vanishes. Never a wave's event
+  // target: it used to delete the Augur before its first rite.
+  if(e.hp>0&&!e.boss&&!e.shed&&!e.forge&&!e.volcano&&!e.augurTarget&&e.vulnMul!==0&&owner&&owner.pas&&!owner.dead&&G.time>=owner.dtReady){
     const rank=dtRank(owner);
-    if(rank&&Math.random()<DT_CHANCE&&(!e.elite||e.hp<e.maxhp*0.35)){
+    if(rank&&Math.random()<DT_CHANCE&&(!(e.elite||e.behemoth)||e.hp<e.maxhp*0.35)){
       owner.dtReady=G.time+PASSIVES.dtouch.vals[rank-1]*(1-kaHaste(owner));
       e.hp=0;
       addText(e.x,e.y-16,'DEATH TOUCH','#c04aff');
@@ -3927,7 +3928,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
 
 // ============================================================
 // THE PATH BLOCKS — one definePath() per path, nothing of a path anywhere else
-// (docs/PATHS.md). The first three paths predate the kit and stay in the tables
+// The first three paths predate the kit and stay in the tables
 // and the castSpell switch above.
 // ============================================================
 
@@ -9643,7 +9644,7 @@ function augurStart(P,alive){
   // steeper party scale than the forge's (0.7+0.3n): a mini-boss must
   // survive its rites against combined focus fire — at the shallow scale a
   // 3p party broke it after ONE cast and the rehearsal never happened
-  e.hp=e.maxhp=Math.round(AUGUR_HP*hpScale()*(0.2+0.8*n));
+  e.hp=e.maxhp=Math.round(AUGUR_HP*hpScale()*(1+(n-1)*0.95)); // 0.8 a head until parties walked different paths
   e.vulnMul=1;e.noTouch=1;e.xp=0;e.dmg=0;e.aimBias=0.36;e.life=-1;
   e.augurTarget=1;e.aug=P.aug;
   e.name='THE SLAG AUGUR';

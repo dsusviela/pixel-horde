@@ -13,7 +13,7 @@
 //                                                kits and cards work before `ready` is set
 //
 // Everything is read from the game's own tables: a new path is covered as soon
-// as its definePath() block exists. Target bands are in docs/PATHS.md.
+// as its definePath() block exists.
 //
 // This is a comparison instrument, not a pass/fail test: read school cards
 // against the OG six in the same column. v0.1 shipped with every school kit at

@@ -383,13 +383,13 @@ function ptRoadWatch(){
   else{const a=Math.atan2(me.y-g.y,me.x-g.x);if(c.g!==g){c.g=g;c.turn=0;}else{const q=a-c.a;c.turn=c.turn*0.997+Math.atan2(Math.sin(q),Math.cos(q));}c.a=a;}
   // one line of help the first time each verb is needed, gone once it has been done
   const E=R.ember,T=PT.did;
-  if(R.push[0].n>0)PT.cutT=G.time;if(R.push[0].n>2)T.cut=1;
+  if(R.push[0].n>0)PT.cutT=G.time;if(R.push[0].n>2||R.stats.heart)T.cut=1;
   if(E){
     if(E.on>=0&&T.on>=0&&E.on!==T.on)T.pass=1;T.on=E.on;
     if(!T.lamp&&R.stats.lamp)T.lamp=1;
     if(E.on<0){if(!T.lamp)PT.roadTip=ptL('PICK UP THE LIGHT','RECOGE LA LUZ');}
     else if(!T.lamp)PT.roadTip=ptL('TAKE IT TO A DARK LAMP. IT GROWS AS YOU GO, THEN BURNS THEM ALL','LLÉVALA A UN FAROL APAGADO. CRECE Y LUEGO LOS QUEMA A TODOS');
-    else if(!T.pass&&E.on===0&&E.q>0.45)PT.roadTip=ptL('TOUCH A FRIEND: THE LIGHT BURSTS AND THEY HOLD IT','TOCA A UN AMIGO: LA LUZ ESTALLA Y LA LLEVA ÉL');
+    else if(!T.pass&&E.on===0&&E.q>0.45)PT.roadTip=ptL('TOUCH A FRIEND: THE LIGHT BURSTS AND THEY HOLD IT','TOCA A UN AMIGO: LA LUZ ESTALLA Y PASA A SUS MANOS');
   }else if(R.place==='crystal'){
     if(!T.cut&&R.fields.some(f=>me.x>f.a-110&&me.x<f.b))PT.roadTip=ptL('PUSH INTO THE CRYSTAL TO CUT A WAY THROUGH','EMPUJA CONTRA EL CRISTAL PARA ABRIRTE CAMINO');
     else if(!R.stats.heart&&R.hearts.some(q=>!q.done&&dist2(q.x,q.y,me.x,me.y)<130*130))PT.roadTip=ptL('REACH THE HEART OF THE CRYSTAL AND IT ALL SHATTERS, WITH THEM','LLEGA AL CORAZÓN DEL CRISTAL Y TODO ESTALLA, ELLOS TAMBIÉN');

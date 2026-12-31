@@ -13851,7 +13851,7 @@ function roadDrawLamps(g,W2V,on){
 // night: one sheet over the world with the lights cut out of it, then eyes where the dark still looks back
 let roadNight=null;
 function roadDrawDark(g,W2V,sx,sy,w,h){
-  const R=G.road,E=R.ember,W=Math.ceil(w)+2,Hh=Math.ceil(h)+2;
+  const R=G.road,E=R.ember,W=Math.ceil(w)+6,Hh=Math.ceil(h)+6;sx-=3;sy-=3; // a little over every edge: the picture is shifted by part of a unit
   if(!roadNight||roadNight.width<W||roadNight.height<Hh){roadNight=document.createElement('canvas');roadNight.width=W;roadNight.height=Hh;}
   const c=roadNight.getContext('2d');
   c.globalCompositeOperation='source-over';c.globalAlpha=1;c.clearRect(0,0,W,Hh);c.fillStyle='rgba(7,5,18,'+(0.90*R.dim).toFixed(3)+')';c.fillRect(0,0,W,Hh);
@@ -13870,7 +13870,7 @@ function roadDrawDark(g,W2V,sx,sy,w,h){
   for(const e of G.enemies)if(!e.dead&&!roadLit(e.x,e.y)){const v=W2V(e.x,e.y-(e.r||5)*0.6);if((Math.floor(G.time*2+e.x*0.01)+(e.hunt||0))%9===0)continue;g.fillStyle='#ffd9e8';g.fillRect(v[0]-3,v[1]-1,2,2);g.fillRect(v[0]+1,v[1]-1,2,2);}
   g.globalAlpha=1;
   // lamps still dark: a cold glint, so there is always somewhere to take it
-  for(const q of R.lamps)if(!q.done){const v=W2V(q.x,q.y),pl=0.5+0.5*Math.sin(G.time*2+q.x);if(v[0]<sx-10||v[0]>sx+w+10)continue;g.globalAlpha=(0.35+0.35*pl)*R.dim;g.fillStyle='#bcd0ff';if(q.big){g.fillRect(v[0]-11,v[1]-15,22,2);g.fillRect(v[0]-1,v[1]-15,2,8);}else g.fillRect(v[0]-3,v[1]-20,6,5);g.globalAlpha=1;}
+  for(const q of R.lamps)if(!q.done){const v=W2V(q.x,q.y),pl=0.5+0.5*Math.sin(G.time*2+q.x);if(v[0]<sx-10||v[0]>sx+W+10)continue;g.globalAlpha=(0.35+0.35*pl)*R.dim;g.fillStyle='#bcd0ff';if(q.big){g.fillRect(v[0]-11,v[1]-15,22,2);g.fillRect(v[0]-1,v[1]-15,2,8);}else g.fillRect(v[0]-3,v[1]-20,6,5);g.globalAlpha=1;}
   if(E){const v=W2V(E.x,E.y),held=E.on>=0,y=v[1]-(held?19:4)+Math.sin(G.time*4)*1.5,s=2+E.q*2;
     // the edge of the light is the reach of the burst
     g.strokeStyle='rgba(255,217,160,'+(0.25+0.45*E.q).toFixed(2)+')';g.lineWidth=E.q>=1?2:1;g.beginPath();g.arc(v[0],v[1],emberR(E)*fl,0,TAU);g.stroke();

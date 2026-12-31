@@ -19,6 +19,47 @@ button so the browser detects the pad, then (A) to join. Drop-in mid-run is
 supported. Hold BACK+START (keyboard: Backspace+Escape) for one second to
 reload the page with a cache-busting query and pick up a fresh deploy.
 
+## Play on the TV with phones as controllers
+
+Every phone in the room can be a controller: nothing to install on it, no
+account, and nothing leaves your home network.
+
+1. Use the computer that is connected to the TV. It needs
+   [Node.js](https://nodejs.org) (free; take the version marked LTS). The phones
+   and this computer must be on the same Wi-Fi.
+2. Start the program: double-click `play-tv.bat` on Windows or
+   `play-tv.command` on a Mac (on Linux, run `node play-tv.mjs` in this folder).
+   Leave its window open while you play.
+3. Windows may ask whether Node.js may use the network. Tick **Private
+   networks** and choose **Allow access**.
+4. The game opens in the browser. Press any key once so it may play sound, and
+   F11 to fill the TV.
+5. Point each phone's camera at the square on the TV, open the link, tap
+   **TAP TO PLAY**. Or type the short address under the square.
+
+To play, put a thumb anywhere on the phone and slide it. That is the only
+control; watch the TV, not the phone. The phone is lit in your hero's colour,
+goes dark red when you are down, and shows your cards when you level up: tap a
+card, tap it again to take it.
+
+- Up to four players in all, phones, gamepads and the keyboard mixed.
+- Late friends: pause (START, ESC, or the three bars on any phone) and the
+  square is back on the TV.
+- Locked your phone, or somebody called? Your hero stands still, after a moment
+  a grey ward protects it, and it is yours again when you come back. If nobody
+  else is left playing, the game pauses. If your phone is away for more than ten
+  seconds in a full party, another phone may take your hero over.
+
+If a phone cannot open the page:
+
+- Is it on the same Wi-Fi, not on mobile data or a "guest" Wi-Fi?
+- Windows: Settings > Network & internet > your Wi-Fi must be a **Private
+  network**. In Windows Security > Firewall > "Allow an app through firewall",
+  Node.js must be ticked under Private.
+- Turn off any VPN while you play.
+- The program's window lists this computer's other addresses. If the first one
+  is wrong, start it with the right one: `node play-tv.mjs --host 192.168.1.20`.
+
 ## Repo layout
 
 - `index.html` — the whole game. Since 2026-09-12 it carries the same renderer
@@ -39,6 +80,13 @@ reload the page with a cache-busting query and pick up a fresh deploy.
   Sprite work lands here first (`tools/art/land.mjs`), then is ported to
   `index.html` as a hunk-filtered diff of the two files.
 - `net.js` — online multiplayer client layer (inert unless activated by URL).
+- `play-tv.mjs`, `play-tv.bat`, `play-tv.command`, `phones/` — phones as
+  controllers (Node built-ins only). `phones/server.mjs` serves the game to this
+  computer and the phone page to the home network; `phones/tv.js` is added to
+  the game page only when that program serves it and turns every phone into one
+  more virtual gamepad; `phones/phone.*` is the phone page. Tests:
+  `node tools/test-phones.mjs`, and `tools/play-phones.mjs` (Playwright: a real
+  game page and four emulated phones).
 - `tools/` — local dev relay + headless protocol/net/game tests.
 
 ## Rendering (visual revamp)

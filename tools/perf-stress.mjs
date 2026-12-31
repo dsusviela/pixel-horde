@@ -6,6 +6,7 @@
 //   node tools/perf-stress.mjs [file]        file: basename or path (default playground.html)
 //   CAP=15000 node tools/perf-stress.mjs     exit 1 when p95 calls/frame > CAP (the standing gate)
 //   KITS=storm,storm,frost,stone             four full kits from the game's own path list instead
+//   DUETS=destro+grove,grand:tree           keep these going the whole time (index.html)
 //   NOLAVA=1                                 skip the two carved lava rivers
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -61,11 +62,17 @@ const cx=G.cam.x,cy=G.cam.y;
 if(!process.env.NOLAVA){G.lava=new Set();carveRiver(cx-200,cy-120,0,{x:cx,y:cy,w:900,h:520},{width:3,jitter:0.4});carveRiver(cx+150,cy+80,2,{x:cx,y:cy,w:900,h:520},{width:3,jitter:0.4});}
 const types=['chaser','swarm','spitter','tank','bomber','smasher','burster','fireslug'];
 for(let i=0;i<300;i++){const a=i*2.399,r=110+((i*37)%220);const e=spawnEnemy(types[i%8],cx+Math.cos(a)*r*1.4,cy+Math.sin(a)*r,i%9===0?2:0);e.hp=e.maxhp=1e7;}
+const keep=(process.env.DUETS||'').split(',').filter(Boolean).map((key,i)=>({key,i,t:0}));
+// two couples (or the whole party) cast again the moment the last of it is gone
+function keepDuets(){for(const k of keep){k.t-=1/60;if(k.t>0)continue;k.t=5;const P=G.players,x=cx+(k.i?70:-70),y=cy;
+  if(k.key.slice(0,5)==='grand')ev('fireGrand')(P,['destro','illusion','necro','frost'],ev('GRANDS').find(d=>d.key===k.key),cx,cy);
+  else ev('fireDuet')(P[k.i*2],P[k.i*2+1],ev('DUETS')[k.key],x,y,0.4);}}
 const dt=1/60;const samples=[];
 for(let f=0;f<420;f++){
   for(const p of G.players){p.hp=p.maxhp;p.invuln=0;p.dead=false;const pad=pads[p.padIndex];const a=G.time*0.9+p.idx*Math.PI/2;const tx=cx+Math.cos(a)*90,ty=cy+Math.sin(a)*60;const d=Math.hypot(tx-p.x,ty-p.y)||1;pad.axes[0]=(tx-p.x)/d;pad.axes[1]=(ty-p.y)/d;}
   for(const e of G.enemies){if(!e.dead){e.hp=e.maxhp=1e7;const d=Math.hypot(e.x-cx,e.y-cy);if(d>420){e.x=cx+(e.x-cx)*0.3;e.y=cy+(e.y-cy)*0.3;}}}
   G.state='play';
+  if(keep.length)keepDuets();
   update(dt);
   if(f>=300){
     for(const k in counts)delete counts[k];areaFill=areaImg=arcArea=0;counting=true;

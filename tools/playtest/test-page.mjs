@@ -3,6 +3,7 @@
 //   NODE_PATH=/opt/node-tools/node_modules node tools/playtest/test-page.mjs page.html outdir [options]
 //   --size 390x844   --scene second|path|power|boss|full|duet   --seconds 60   --same (allow-same-origin)
 //   --cpu 4          --boss 5   --path frost   --mates 2   --tag name   --fast N (N game steps per frame)
+//   --at 0..4 (which place of The Road)   --quality 1..4 (force the picture down that many steps)   --lang es
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,10 +33,11 @@ const cdp=await cx.newCDPSession(pg);if(+A.cpu>1)await cdp.send('Emulation.setCP
 const shot=n=>pg.screenshot({path:path.join(OUT,tag+'-'+n+'.png')});
 const tapEl=async l=>{const b=await l.boundingBox();if(!b)throw new Error('nothing to tap');await pg.touchscreen.tap(b.x+b.width/2,b.y+Math.min(b.height/2,40));};
 await pg.waitForTimeout(400);await shot('0-menu');
-await tapEl(fr.locator('.row .seg button').nth(+A.mates-1));
-const NAMES={second:'Second path',path:'Try a path',power:'Try a path',boss:'Boss fight',full:'Full run',duet:'Two-player',road:'The Road'};
-await tapEl(fr.locator('.card',{hasText:NAMES[A.scene]}));
-if(A.scene==='power')await tapEl(fr.locator('.seg button').nth(1));
+const mb=fr.locator('.row .seg button').nth(+A.mates-1);await mb.scrollIntoViewIfNeeded();await tapEl(mb);await ev(()=>{ptPanel.scrollTop=0;});
+if(A.lang){await tapEl(fr.locator('.seg button',{hasText:A.lang.toUpperCase()}).first());await pg.waitForTimeout(200);await shot('0-menu');}
+const HOME=/Try something else|Probar otra cosa/;let again=0;
+{const c=fr.locator('.cards.menu .card').nth(await ev(id=>PT_SCENES.findIndex(s=>s.id===id),A.scene==='power'?'path':A.scene));if(A.at){await tapEl(fr.locator('.at button').nth(+A.at));}else{await c.scrollIntoViewIfNeeded();await tapEl(c);}}
+if(A.scene==='power'){await pg.waitForTimeout(150);await tapEl(fr.locator('.seg button').nth(1));}
 if(A.scene!=='full'&&A.scene!=='road'){
   await pg.waitForTimeout(200);await shot('1-pick');
   const ids=await ev(()=>SCHOOL_IDS.slice()),pi=A.path?ids.indexOf(A.path):+A.seed%ids.length;
@@ -57,15 +59,17 @@ while(Date.now()-t0<+A.seconds*1000){
     const c=fr.locator('.cards .card'),n=await c.count();if(n){await tapEl(c.nth((drafts*7+ +A.seed)%Math.min(n,3))).catch(()=>{});drafts++;}
     await pg.waitForTimeout(200);continue;
   }
-  if(s.scr==='end'){res=s.st;await shot('end');break;}
+  if(s.scr==='end'){res=s.st;if(!again)await shot('end');again++;if(Date.now()-t0>+A.seconds*900)break;if(down){await touch('touchEnd');down=false;}await tapEl(fr.locator('.btn.go'));await pg.waitForTimeout(400);continue;}
   if(s.st==='slot'){if(down){await touch('touchEnd');down=false;}if(!log.slot){await shot('slot');log.slot=1;}await pg.touchscreen.tap(W/2,H/2);await pg.waitForTimeout(300);continue;}
   if(A.scene==='duet'&&shots<8){const du=await ev(()=>{const f=G.fx.find(f=>/^du_/.test(f.kind)&&!/ready|flash/.test(f.kind)&&f.dur-f.t>(f.kind==='du_thread'?-1:0.5));return f?f.kind:'';});if(du&&!log[du+shots]&&!log[du]){log[du]=1;await shot('sing-'+du);}}
   // a plain human: run from the closest foe, otherwise wander; go to a fallen friend
   ang=s.near?Math.atan2(-s.near.y,-s.near.x)+(s.near.b?0:0.6):ang+0.12;
   if(A.scene==='road'){ // walk the road the way its bots do, and photograph each of its moments once
-    const q=await ev(()=>{const R=G.road,p=G.players[0],s=p.dead?{x:0,y:0}:ROADBOTS.play(G,p,window.__m||(window.__m={}),{style:'verb'});
+    const q=await ev(A_q=>{const R=G.road,p=G.players[0],s=p.dead?{x:0,y:0}:ROADBOTS.play(G,p,window.__m||(window.__m={}),{style:'verb'});
       const g=R.graves.reduce((m,g)=>Math.max(m,g.done?0:g.covN),0),f=R.flashes.map(f=>f.kind).join();
-      return {s,k:G.waveState==='boss'?(R.flood&&G.time-R.flood>5?'flood':G.waveT>6?'boss':''):f.includes('seal')?'sealed':f.includes('pier')?'island':g>=7?'circle':R.lava&&roadMolten(p.x,p.y)&&R.sink.length?'drown':R.lava&&roadMolten(p.x,p.y)?'lava':PT.roadTip?'tip-'+R.place:''};});
+      if(PT.last&&A_q>=0&&PT.q<A_q){while(PT.q<A_q)PT_STEPS[PT.q++]();}
+      const E=R.ember,cr=R.place==='crystal',C=R.push[0];window.__st=window.__st||{};if(E&&R.stats.lamp)__st.lamp=1;
+      return {s,k:E?(f.includes('flare')?(R.lamps.some(l=>l.big&&l.done&&G.time-l.t<0.4)?'beacon':PT.did.pass&&!__st.pass?(__st.pass=1,'pass'):'lamp'):E.on>0?'friend-holds':PT.roadTip?'tip-lantern'+(PT.did.lamp?'2':E.on<0?'0':'1'):G.time>12?'dark':''):cr?(f.includes('ringing')?(R.hearts.some(h=>h.done)?'heart':'meet'):C.n>3?'cutting':PT.roadTip?'tip-crystal'+(PT.did.cut?'2':''):''):G.waveState==='boss'?(R.flood&&G.time-R.flood>5?'flood':G.waveT>6?'boss':''):f.includes('seal')?'sealed':f.includes('pier')?'island':g>=7?'circle':R.lava&&roadMolten(p.x,p.y)&&R.sink.length?'drown':R.lava&&roadMolten(p.x,p.y)?'lava':PT.roadTip?'tip-'+R.place:''};},A.quality!=null?+A.quality:-1);
     if(Math.hypot(q.s.x,q.s.y)>0.1)ang=Math.atan2(q.s.y,q.s.x);
     if(q.k&&!log['r'+q.k]){log['r'+q.k]=1;await shot('road-'+q.k);}
   }
@@ -83,8 +87,8 @@ for(let i=0;i<24&&!home;i++){
   const w=await ev(()=>PT.screen);
   if(w==='draft')await tapEl(fr.locator('.cards .card').first()).catch(()=>{});
   else if(w===null)await tapEl(fr.locator('#ptMenu')).catch(()=>{});
-  else{if(w==='pause'&&!seen){seen=true;await shot('pause');}await tapEl(fr.locator('.btn',{hasText:'Try something else'})).catch(()=>{});}
+  else{if(w==='pause'&&!seen){seen=true;await shot('pause');}await tapEl(fr.locator('.btn',{hasText:HOME})).catch(()=>{});}
   await pg.waitForTimeout(500);home=await ev(()=>PT.screen==='start'&&G.players.length===0);
 }
-console.log(JSON.stringify({tag,res,same:!!A.same,cpu:+A.cpu,drafts,moved,home,...f,pageErrors:errs,outside:reqs}));
+console.log(JSON.stringify({tag,res,ends:again,same:!!A.same,cpu:+A.cpu,drafts,moved,home,...f,pageErrors:errs,outside:reqs}));
 await br.close();srv.close();

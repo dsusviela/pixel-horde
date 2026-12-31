@@ -197,6 +197,9 @@ function playRun(n,seed,mode,firsts,seconds,file){
         const ax=tx-me.x,ay=ty-me.y,l=Math.hypot(ax,ay)||1;
         if(l>hold){dx=ax/l;dy=ay/l;}
         else settled=true;
+        // a path that is powered by walking (gait:'run') does not stand there: it circles
+        const PT=g.ev('PATHS'),runs=[me.school,me.school2].some(id=>id&&PT[id]&&PT[id].gait==='run');
+        if(runs&&l<hold+30){const k=(hold*0.85-l)/20,sd=pl.side||1;dx=-ay/l*sd-ax/l*k;dy=ax/l*sd-ay/l*k;const q=Math.hypot(dx,dy);dx/=q;dy/=q;settled=false;}
       }
       if(!settled&&Math.hypot(me.x-pl.last.x,me.y-pl.last.y)<0.35)pl.stuck++;else pl.stuck=Math.max(0,pl.stuck-2);
       pl.last={x:me.x,y:me.y};

@@ -1248,7 +1248,7 @@ const ES={
   'infect one foe; its death spreads twice':'infecta a un enemigo; su muerte se propaga dos veces',
   'a stronger, wider death chain':'una cadena de muerte más fuerte y amplia',
   'THE ROAD':'EL CAMINO','ACT 1: THE ROAD DOWN':'ACTO 1: EL DESCENSO','- walk toward the light':'- camina hacia la luz','- your feet are the weapon':'- tus pies son el arma',
-  '- what you do stays done':'- lo que haces permanece','THE COLD CROSSING':'EL PASO HELADO','THE QUIET VALE':'EL VALLE CALLADO','THE TWIN GATES':'LAS PUERTAS GEMELAS','THE BURNING CLIMB':'LA CUESTA ARDIENTE','- Slagmaw at the end':'- Slagmaw al final','THE FIRST ROAD IS WALKED':'EL PRIMER CAMINO, ANDADO','THE ROAD GOES ON':'EL CAMINO SIGUE',
+  '- what you do stays done':'- lo que haces permanece','THE COLD CROSSING':'EL PASO HELADO','THE QUIET VALE':'EL VALLE CALLADO','THE TWIN GATES':'LAS PUERTAS GEMELAS','THE BURNING CLIMB':'LA CUESTA ARDIENTE','- Slagmaw at the end':'- Slagmaw al final','THE ROAD SO FAR IS WALKED':'EL CAMINO HASTA AQUÍ, ANDADO','THE ROAD GOES ON':'EL CAMINO SIGUE',
   'LANTERN FIELD':'CAMPO DE FAROLES','BARROW RINGS':'ANILLOS DE TÚMULOS','LAVA FORD':'VADO DE LAVA','CRYSTAL PASS':'PASO DE CRISTAL','SLAGMAW':'SLAGMAW',
   'CLASSIC':'CLÁSICO','ENDLESS':'SIN FIN','BOSS RUSH':'ASALTO DE JEFES',
   'NOTHING BUT BOSSES':'SOLO JEFES',
@@ -8622,6 +8622,7 @@ const PYRAXIS={
          const gy=ty0+2+((Math.random()*(ty1-ty0-4))|0);
          if(gaps.every(g=>Math.abs(g-gy)>4))gaps.push(gy);
        }
+       if(G.road)roadTideGaps(gaps);
        a.tide={dir,x:dir>0?A.x-A.w/2:A.x+A.w/2,stepT:0.9,gaps};
        flash('MAGMA TIDE!');
        subFlash('RUN TO A GAP — OR STAND IN THE FONT',3);
@@ -8719,7 +8720,7 @@ const PYRAXIS={
              G.fx.push({kind:'boom',x:f.x,y:f.y,r:f.r,t:0.3,dur:0.3});
              sfx('stackpop');G.shake=Math.max(G.shake,5);
              const total=alive.length<=1?0.45:0.80;
-             if(inR.length)for(const p of inR)bossHit(p,total/inR.length);
+             if(inR.length)for(const p of inR)bossHit(p,total/(inR.length+(G.road?roadSharers()*0.5:0)));
              else if(!f.p.dead)bossHit(f.p,total);
              pushPool(e,f.x,f.y,26,8,0.05,'#ff7a1a','circle');
            }});
@@ -13030,7 +13031,8 @@ const ROAD_PLACES=[
   {id:'frost',name:'THE COLD CROSSING',wave:11,len:2130,hint:'chill',biome:'volcano',alive:30,rate:2.4,pack:9,mix:{chaser:1,swarm:0.7,smasher:0.05}},
   {id:'vale',name:'THE QUIET VALE',wave:12,len:1880,hint:'free',biome:'surface',alive:7,rate:0.6,mix:{chaser:1,swarm:0.5}},
   {id:'gates',name:'THE TWIN GATES',wave:13,len:2130,hint:'gate',biome:'volcano',alive:30,rate:2.5,pack:9,mix:{chaser:1,swarm:0.7,smasher:0.05}},
-  {id:'climb',name:'THE BURNING CLIMB',wave:14,len:2200,hint:'run',biome:'volcano',alive:24,rate:2.6,pack:7,mix:{chaser:1,swarm:0.8}}];
+  {id:'climb',name:'THE BURNING CLIMB',wave:14,len:2200,hint:'run',biome:'volcano',alive:24,rate:2.6,pack:7,mix:{chaser:1,swarm:0.8}},
+  {id:'pyraxis',name:'PYRAXIS',wave:15,len:900,hint:null,biome:'volcano',alive:0,rate:0,mix:{chaser:1}}];
 const ROAD_WALK=230;                 // px of open road between two places
 const ROCK=8,ROCK_LIFE=3.8,ROCK_HOT=0.8,ROCK_R=12; // cooled rock: cell size, seconds afloat, seconds too hot to cool again, reach of one walker
 const LINE_LIFE=7,RUNES=12,GRAVE_R=40;             // the glowing line behind each walker; the stones round a grave
@@ -13077,6 +13079,7 @@ function roadNew(){
     if(P.id==='climb'){for(const [a,b] of [[250,330],[700,790],[1160,1260],[1650,1770]])R.fields.push({a:x+a,b:x+b});for(const [a,b] of [[500,580],[960,1060],[1430,1530],[1960,2030]])R.channels.push({a:x+a,b:x+b});
       for(const d of [430,890,1360,1850])R.dams.push({x:x+d,y:roadY(x+d),s:[0,0],done:0,lost:0,hold:0});}
     if(P.id==='slagmaw')R.arenaX=x+430;
+    if(P.id==='pyraxis')R.arenaX2=x+430;
     x+=P.len+ROAD_WALK;
   }
   for(let px=40;px<x;px+=170)if(px<R.lampX[0]-20||px>R.lampX[1]+20)if(!R.fields.some(f=>px>f.a-20&&px<f.b+20)&&!R.tombs.some(q=>Math.abs(px-q.x)<90)&&!R.locks.some(q=>px>q.x-260&&px<q.x+40))R.posts.push({x:px,y:roadY(px)+(R.posts.length&1?26:-26),lit:0});
@@ -13140,7 +13143,7 @@ function roadGear(levels,school){
 }
 function roadEnter(pi){
   const R=G.road,P=ROAD_PLACES[pi];
-  R.pi=pi;R.place=P.id;R.t=0;R.mouths.length=0;
+  R.pi=pi;R.place=P.id;R.t=0;R.mouths.length=0;if(P.id==='pyraxis')R.arenaX=R.arenaX2;
   R.ember=P.id==='lantern'?{x:R.places[pi].x0+70,y:roadY(R.places[pi].x0+70),on:-1,q:0,cd:0}:null;
   G.wave=P.wave;G.waveState='fight';G.wavePat=null;
   // the place's level budget: 1.3 levels ride on the bodies, 1.9 on using your feet
@@ -13383,7 +13386,7 @@ function roadSeal(g,by){
   G.shake=Math.max(G.shake,7);sfx('slam');beep(65,0.8,'sine',-10,0.24);seq([523,659,784,1047],70,0.3,'triangle',0.13);
   addSparkles(g.x,g.y,'#fff2c0',20,90);
   if(!R.flood&&!R.boss){roadPay(g.x,g.y,R.unit*1.2/R.graves.length);if(R.stats.seal%2===1)G.pickups.push({x:g.x,y:g.y+12,type:'heart',t:0});}
-  else if(R.boss)G.pickups.push({x:g.x,y:g.y+12,type:'heart',t:0}); // shut under his eyes: late, but paid
+  else if(R.boss)G.pickups.push({x:g.x,y:g.y+12,type:'heart',t:0});if(R.boss&&R.boss.pyr)roadSpirit(g.x,g.y); // shut under his eyes: late, but paid
 }
 function roadBanish(e,by){
   roadSlay(e,'ring',by);
@@ -13662,7 +13665,7 @@ function tickRoad(dt){
   const vol=roadBiomeAt(G.cam.x);if(G.biome!==vol){G.biome=vol;hordeSkin(vol);}
   for(const f of R.posts)if(!f.lit&&alive.some(p=>dist2(p.x,p.y,f.x,f.y)<70*70)){f.lit=G.time;beep(660,0.1,'sine',120,0.05);addSparkles(f.x,f.y-10,'#fff2c0',6,40);}
   // in his arena the open graves lie still until the forge opens: then they feed him, and can be shut
-  R.lines=R.place==='barrow'||R.place==='vale'||(R.boss&&G.boss&&G.boss.phase>1&&R.graves.some(g=>!g.done))?1:0;
+  R.lines=R.place==='barrow'||R.place==='vale'||(R.boss&&G.boss&&(R.boss.pyr||G.boss.phase>1)&&R.graves.some(g=>!g.done))?1:0;
   R.lava=R.place==='ford'||R.place==='frost'||R.place==='climb'||R.flood?1:0;
   if(R.lava||R.rock.size){if(R.place!=='frost')roadPairs(alive);roadRockTick(dt);}
   if(R.place==='frost'){roadChill(dt,alive);roadLakes();}
@@ -13679,7 +13682,7 @@ function tickRoad(dt){
   for(const L of [R.sink,R.flashes])for(let i=L.length-1;i>=0;i--)if((L[i].t-=dt)<=0)L.splice(i,1);
   if(G.waveState==='fight'){
     roadSpawn(dt,alive,c.x);
-    if(R.place==='slagmaw'){if(c.x>=R.arenaX-70)roadBossOpen();}
+    if(R.place==='slagmaw'||R.place==='pyraxis'){if(c.x>=R.arenaX-70)R.place==='slagmaw'?roadBossOpen():roadPyrOpen();}
     else if(c.x>=q.x1-20)roadPass();
   }else roadBossTick(dt,alive);
   roadAim(dt,c);
@@ -13693,7 +13696,7 @@ function roadAim(dt,c){
   let g=null,bd=1e12;
   for(const t of list)if(!t.done&&t.x>c.x-70&&(t.big||R.place!=='lantern')&&!(t.x>c.x+520)){const d=(t.x-c.x)*(t.x-c.x)+(t.y-c.y)*(t.y-c.y);if(d<bd){bd=d;g=t;}}
   if(G.waveState!=='fight'){R.goal={x:G.arena?G.arena.x:c.x,y:G.arena?G.arena.y:c.y};return;}
-  if(!g)g=R.place==='slagmaw'?{x:R.arenaX,y:roadY(R.arenaX)}:{x:q.x1,y:roadY(q.x1)};
+  if(!g)g=R.place==='slagmaw'||R.place==='pyraxis'?{x:R.arenaX,y:roadY(R.arenaX)}:{x:q.x1,y:roadY(q.x1)};
   R.goal={x:g.x,y:g.y};
   // motes run ahead of you toward it
   R.moteT=(R.moteT||0)-dt;
@@ -13747,7 +13750,7 @@ function roadBossTick(dt,alive){
     if(B.endT>5){G.state='victory';G.overSince=G.time;recordRun('victory');}
     return;
   }
-  holdArena(dt);B.t+=dt;roadThreats(dt,alive);
+  holdArena(dt);B.t+=dt;if(B.pyr){roadPyrTick(dt,alive);return;}roadThreats(dt,alive);
   if(R.flood&&B.tiles&&B.fi<B.tiles.length){
     B.fa=(B.fa||0)+dt*B.tiles.length/6;
     while(B.fi<B.fa&&B.fi<B.tiles.length){G.lava.add(B.tiles[B.fi++]);}
@@ -13983,6 +13986,7 @@ function roadDrawGround(g,W2V,vw,vh){
       for(let i=0;i<=RUNES;i++){const a=(i+0.5)*TAU/RUNES,r=(f.cov[i%RUNES]||GRAVE_R)*(1-0.5*k);if(i)g.lineTo(v[0]+Math.cos(a)*r,v[1]+Math.sin(a)*r);else g.moveTo(v[0]+Math.cos(a)*r,v[1]+Math.sin(a)*r);}
       g.fill();g.globalAlpha=1-k;g.strokeStyle='#fff6d8';g.lineWidth=3;g.beginPath();g.arc(v[0],v[1],GRAVE_R+k*70,0,TAU);g.stroke();g.globalAlpha=1;}
     else if(f.kind==='flare'||f.kind==='ringing'){const v=W2V(f.x,f.y),c=f.kind==='flare'?'#ffd9a0':'#c9a4ff',r=f.r*(0.4+0.6*Math.min(1,k*3));g.globalAlpha=0.55*(1-k);g.fillStyle=c;g.beginPath();g.arc(v[0],v[1],r,0,TAU);g.fill();g.globalAlpha=1-k;g.strokeStyle='#fff6d8';g.lineWidth=3*(1-k)+1;g.beginPath();g.arc(v[0],v[1],r,0,TAU);g.stroke();g.globalAlpha=1;}
+    else if(f.kind==='fall'){const v=W2V(f.x,f.y),u=W2V(f.x2,f.y2),hit=f.t<0.35;g.lineCap='butt';for(const [c,w] of hit?[['#0d0b10',22],['#8f8692',14],['#fff2c0',3]]:[['rgba(255,242,192,0.25)',18]]){g.globalAlpha=hit?Math.min(1,f.t*4):1;g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(v[0],v[1]);g.lineTo(u[0],u[1]);g.stroke();}g.globalAlpha=1;}
     else if(f.kind==='gate'){const v=W2V(f.x,f.y);g.globalAlpha=0.8*(1-k);g.fillStyle='#cfc6cf';for(const s of [-1,1])g.fillRect(v[0]+s*(16+k*34)-5,v[1]-28,10*(1-k)+2,56);g.globalAlpha=1;}
     else if(f.kind==='cold'||f.kind==='soul'){const v=W2V(f.x,f.y),r=f.r*(0.3+0.7*Math.min(1,k*2.5)),c=f.kind==='cold'?'#a9d2ee':'#cfe9d8';g.globalAlpha=0.45*(1-k);g.fillStyle=c;g.beginPath();g.arc(v[0],v[1],r,0,TAU);g.fill();g.globalAlpha=1-k;g.strokeStyle='#f4fbff';g.lineWidth=3*(1-k)+1;g.beginPath();g.arc(v[0],v[1],r,0,TAU);g.stroke();g.globalAlpha=1;}
     else if(f.kind==='shade'){const h=Math.min(1,k*1.8),x=f.x+(f.x2-f.x)*h,y=f.y+(f.y2-f.y)*h,a=W2V(f.x+(f.x2-f.x)*Math.max(0,h-0.45),f.y+(f.y2-f.y)*Math.max(0,h-0.45)),v=W2V(x,y);
@@ -14035,7 +14039,7 @@ function roadDrawLamps(g,W2V,on){
   if(R.boss&&!R.boss.end)for(const q of R.braz){const v=W2V(q.x,q.y);
     if(q.done){g.fillStyle='rgba(255,242,192,0.07)';g.beginPath();g.arc(v[0],v[1],92,0,TAU);g.fill();g.strokeStyle='rgba(255,242,192,0.30)';g.lineWidth=1;g.beginPath();g.arc(v[0],v[1],92,0,TAU);g.stroke();}
     big(v,q.done,q);}
-  if(R.boss&&!R.boss.end)roadDrawThreats(g,W2V);
+  if(R.boss&&!R.boss.end)R.boss.pyr?roadDrawPyr(g,W2V):roadDrawThreats(g,W2V);
 }
 // night: one sheet over the world with the lights cut out of it, then eyes where the dark still looks back
 let roadNight=null;
@@ -14074,6 +14078,7 @@ function roadDrawOver(g,W2V,sx,sy,w,h){
   const R=G.road,now=G.time;
   if(R.dim>0.01)roadDrawDark(g,W2V,sx,sy,w,h);
   if(R.spirits.length||R.place==='frost'||R.boss)roadDrawCompany(g,W2V);
+  if(R.boss&&R.boss.pyr&&!R.boss.end)roadDrawStalk(g,W2V);
   for(const f of R.fly){const k=f.t/f.d,u=1-k,mx=f.sx,my=f.sy-30,x=u*u*f.x+2*u*k*mx+k*k*f.p.x,y=u*u*f.y+2*u*k*my+k*k*f.p.y,v=W2V(x,y);
     drawSpriteC(g,f.v>=4?bigGemSprite:gemSprite,v[0],v[1]);glow(v[0],v[1],10,GEM_COL,0.4);}
   if(G.waveState!=='fight')return;
@@ -14081,7 +14086,7 @@ function roadDrawOver(g,W2V,sx,sy,w,h){
     const v=W2V(x,y),pl=0.85+0.15*Math.sin(now*2.3);if(v[0]<sx-30||v[0]>sx+w+30)return;
     g.fillStyle='#fff2c0';for(let i=0;i<4;i++){g.globalAlpha=a*0.13*pl;const hw=11-i*3;g.beginPath();g.moveTo(v[0]-hw*0.6,v[1]+3);g.lineTo(v[0]+hw*0.6,v[1]+3);g.lineTo(v[0]+hw*1.5,v[1]-150);g.lineTo(v[0]-hw*1.5,v[1]-150);g.fill();}
     g.globalAlpha=1;for(let i=0;i<5;i++)glow(v[0],v[1]-i*26,24,'#fff2c0',a*(0.4-0.06*i));};
-  if(R.place!=='slagmaw'){beam(gate.x,gate.y,1);
+  if(R.place!=='slagmaw'&&R.place!=='pyraxis'){beam(gate.x,gate.y,1);
     const v=W2V(gate.x,gate.y);if(v[0]>sx-30&&v[0]<sx+w+30){roadStone(g,v[0],v[1]-34,1);roadStone(g,v[0],v[1]+34,1);}}
   if(Math.abs(R.goal.x-gate.x)>4)beam(R.goal.x,R.goal.y,0.55);
   const v=W2V(R.goal.x,R.goal.y);
@@ -14194,8 +14199,8 @@ function roadSpirits(dt,alive){
     if(s.e){
       const e=s.e,d=Math.hypot(e.x-s.x,e.y-s.y)||1;
       if(e.dead||(s.dash-=dt)<0){s.e=null;s.cd=1;}
-      else if(d<10){s.e=null;s.cd=rest;
-        if(e.boss)return;R.flashes.push({kind:'soul',x:e.x,y:e.y,r:22,t:0.35,dur:0.35});beep(784+Math.random()*200,0.14,'sine',120,0.07);
+      else if(d<(e.boss?e.r+4:10)){s.e=null;s.cd=rest;
+        if(e.boss){damageEnemy(e,e.maxhp*0.0012,p);addSparkles(s.x,s.y,'#cfe9d8',6,60);return;}R.flashes.push({kind:'soul',x:e.x,y:e.y,r:22,t:0.35,dur:0.35});beep(784+Math.random()*200,0.14,'sine',120,0.07);
         roadSlay(e,'spirit',p.idx);addSparkles(e.x,e.y,'#cfe9d8',8,60);}
       else{const v=Math.min(d,290*dt);s.x+=(e.x-s.x)/d*v;s.y+=(e.y-s.y)/d*v;}
       return;
@@ -14203,7 +14208,8 @@ function roadSpirits(dt,alive){
     // a procession: each a step further behind, in the footsteps of its walker
     const n=1+Math.floor(i/alive.length),a=Math.atan2(p.faceY||0,p.faceX||1)+Math.PI,side=(n&1?1:-1)*0.35,r=14+n*13;
     const tx=p.x+Math.cos(a+side)*r,ty=p.y+Math.sin(a+side)*r*0.8-2,k=Math.min(1,dt*3.2);s.x+=(tx-s.x)*k;s.y+=(ty-s.y)*k;
-    if(s.cd<=0){let b=null,bd=62*62;for(const e of G.enemies)if(!e.dead&&!e.boss&&!e.statue&&!e.stalk&&e.vulnMul!==0&&!R.spirits.some(o=>o.e===e)){const d=dist2(e.x,e.y,p.x,p.y);if(d<bd){bd=d;b=e;}}
+    if(s.cd<=0&&R.boss&&G.boss&&!G.boss.dead&&dist2(G.boss.x,G.boss.y,p.x,p.y)<170*170&&R.boss.t>3){s.e=G.boss;s.dash=1.4;} // here they have waited for one thing
+    else if(s.cd<=0){let b=null,bd=62*62;for(const e of G.enemies)if(!e.dead&&!e.boss&&!e.statue&&!e.stalk&&e.vulnMul!==0&&!R.spirits.some(o=>o.e===e)){const d=dist2(e.x,e.y,p.x,p.y);if(d<bd){bd=d;b=e;}}
       if(b){s.e=b;s.dash=1.2;}else s.cd=0.15;}
   });
 }
@@ -14350,6 +14356,131 @@ function roadDrawAct2b(g,W2V,vw,vh,on){
       g.fillStyle='#ff7a1f';for(let i=0;i<16;i++){const y=(((i*67+now*14*(1+i%3)+o[1])%vh)+vh)%vh,x=edge(y)-14-(i*37%70);if(x>-10)g.fillRect(x,y,8+i%5,2);}
       for(let y=10;y<vh;y+=34)glow(edge(y),y,30,'#ff7a1f',0.35);}}
   }
+}
+
+// ---- PYRAXIS with what the second act left ----
+// Same rule as for Slagmaw: done, it stands here and helps; skipped, it stands in the same spot and
+// hurts, and finishing it under his eyes ends it.
+//   well    lit: a cold spot of your own, it douses the brand, keeps the creep off, breaks the tide
+//           dark: it boils over, a scalding stream runs at you. Take cold from his font and bring it
+//   grave   freed: that one walks with you, takes a share of the brand and goes for him
+//           shut in: a thing without peace climbs out and comes for one of you. Walk the line round it
+//   gate    his four pillars. Mended: step on the plate and it falls on the line to its twin, him included
+//           jammed: two burning bars close on where you stand. Stand on the plate until it catches
+//   dam     set: one more row of the magma tide stays open, marked on the floor
+//           unset: an undertow opens beside you and pulls. Touch both stones
+const ROAD_PYR={well:[[0,-0.35],[-0.42,0],[0.42,0],[0,0.33]],grave:[[-0.40,-0.33],[0.40,-0.33],[-0.40,0.33],[0.40,0.33]],
+  dam:[[-0.10,0.27],[0.10,-0.27],[-0.30,0.10],[0.30,-0.10]]},PYR_WELL=30,PYR_CLAP=[42,54];
+function roadPyrOpen(){
+  const R=G.road,n=Math.max(1,G.players.length),aspect=G.cam.w/G.cam.h||1.7,w=clamp(700+40*n,640,900),h=w/aspect;
+  const A=G.arena={x:R.arenaX,y:roadY(R.arenaX),w,h,pillars:[]},at=s=>({x:A.x+s[0]*w,y:A.y+s[1]*h}),part=L=>Math.min(4,Math.round(L.filter(q=>q.done).length/L.length*4+0.01));
+  const K=R.kept={wells:part(R.wells),spirits:part(R.tombs),gates:part(R.locks),dams:part(R.dams)};
+  R.tells=[];R.stalk=[];R.whirl=[];R.spires.length=0;R.braz=[];R.piers.length=0;R.rock.clear();R.hot.clear();R.lakes=[];R.springs=[];R.tide=null;
+  for(const c of R.chill)c.q=0;
+  R.pw=ROAD_PYR.well.map((s,i)=>Object.assign(at(s),{r:22,done:i<K.wells?1:0}));
+  R.graves=ROAD_PYR.grave.map((s,i)=>Object.assign(at(s),{r:GRAVE_R,done:i<K.spirits?1:0,awake:0,emitT:0,cov:new Array(RUNES).fill(0),covN:0}));
+  R.pd=ROAD_PYR.dam.map((s,i)=>Object.assign(at(s),{s:[0,0],done:i<K.dams?1:0}));
+  // four pillars whatever was done: when the heart melts there has to be something to stand behind
+  const cx=Math.floor(A.x/TILE),cy=Math.floor(A.y/TILE),ox=Math.round(w/TILE/5),oy=Math.max(3,Math.round(h/TILE/5));R.stone.clear();
+  R.pg=[[-1,-1],[1,-1],[-1,1],[1,1]].map((s,i)=>{const px=cx+s[0]*ox,py=cy+s[1]*oy;for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++)R.stone.add((px+dx)+','+(py+dy));
+    const q={x:(px+1)*TILE,y:(py+1)*TILE,hw:TILE,hh:TILE};A.pillars.push(q);return {x:q.x,y:q.y,sx:q.x+s[0]*36,sy:q.y,done:i<K.gates?1:0,frac:0,cd:0};});
+  tileCache.clear();
+  for(const q of R.pw)if(q.done)roadPyrWell(q);
+  for(const e of G.enemies)if(!e.dead){e.dead=true;addParticles(e.x,e.y,'#d84343',6,60);}
+  for(const T of R.trail)T.length=0;
+  for(const p of G.players)if(solidAt(p.x,p.y))unstick(p);
+  R.boss={t:0,pyr:1,next:{},busy:[]};G.ebullets.length=0;G.waveState='boss';G.waveT=0;
+  const b=spawnClassicBoss(2);b.hp=b.maxhp=roadPyrHp(n);
+}
+const roadPyrHp=n=>Math.round(26000*(1+1.4*(n-1)+0.3*(n-1)*(n-2))*(1+0.13*(G.level-8)));
+const roadPyrWell=q=>pushSafe(null,q.x,q.y,PYR_WELL,999,'#a9d2ee',3);
+function roadPyrPaid(q,x,y){q.done=1;G.pickups.push({x,y,type:'heart',t:0});G.shake=Math.max(G.shake,4);seq([523,784,1047],70,0.3,'triangle',0.13);addSparkles(x,y,'#fff2c0',14,70);}
+const roadTideGaps=L=>{if(G.road.pd)for(const d of G.road.pd)if(d.done)L.push(Math.floor(d.y/TILE));}; // his tide, with the rows your dams keep open
+const roadSharers=()=>G.road.graves.filter(q=>q.done).length; // the freed stand in the brand with you
+function roadPyrTick(dt,alive){
+  const R=G.road,B=R.boss,b=G.boss,a=b&&b.ai;if(!b||b.dead)return;
+  // cold: from his own font to the dark wells
+  const font=a.fontRef&&a.fontRef.t>0?a.fontRef:null,need=R.pw.some(q=>!q.done);
+  for(const p of alive){const c=R.chill[p.idx];if(c.cd>0)c.cd-=dt;
+    if(!need){c.q=0;continue;}
+    if(c.q>0){c.q=Math.min(1,c.q+dt/6);for(const w of R.pw)if(!w.done&&dist2(p.x,p.y,w.x,w.y)<26*26){c.q=0;c.cd=2;roadPyrPaid(w,w.x,w.y+16);roadPyrWell(w);R.stats.well++;R.flashes.push({kind:'cold',x:w.x,y:w.y,r:70,t:0.5,dur:0.5});break;}}
+    else if(!(c.cd>0)&&(font&&dist2(p.x,p.y,font.x,font.y)<font.r*font.r||alive.some(o=>o!==p&&R.chill[o.idx].q>0.3&&dist2(p.x,p.y,o.x,o.y)<18*18)))roadTakeCold(p,0.25);}
+  // plates: mended, it falls on the line to its twin; jammed, it has to be stood on
+  R.pg.forEach((q,i)=>{if(q.cd>0)q.cd-=dt;const on=alive.find(p=>dist2(p.x,p.y,q.sx,q.sy)<16*16);q.on=on?1:0;
+    if(!on)return;
+    if(!q.done){q.frac+=dt/(2.6+0.4*(G.players.length-1));if(Math.random()<dt*16)addSparkles(q.sx,q.sy,'#ffd9a0',1,30);if(q.frac>=1){roadPyrPaid(q,q.sx,q.sy+16);q.cd=1;R.stats.gate++;}return;}
+    if(q.cd>0)return;q.cd=11;const t=R.pg[3-i];R.flashes.push({kind:'fall',x:q.x,y:q.y,x2:t.x,y2:t.y,t:0.75,dur:0.75});beep(90,0.35,'sawtooth',40,0.10);noiseHit(0.3,0.10,900);
+    after(0.4,()=>{G.shake=Math.max(G.shake,7);noiseHit(0.5,0.22,1100);beep(48,0.5,'sine',-10,0.28);
+      for(const e of G.enemies)if(!e.dead&&!e.boss&&e.vulnMul!==0&&segDist(e.x,e.y,q.x,q.y,t.x,t.y)<18+e.r)roadSlay(e,'crush',on.idx);
+      if(!b.dead&&segDist(b.x,b.y,q.x,q.y,t.x,t.y)<b.r+12){damageEnemy(b,b.maxhp*0.016,on);b.stunT=Math.max(b.stunT||0,0.4);addText(b.x,b.y-34,'CRUSHED','#ffd9a0');R.stats.crush++;}});});
+  for(const d of R.pd){if(d.done)continue;
+    for(const i of [0,1]){if(d.s[i]>0)d.s[i]-=dt;if(alive.some(p=>dist2(p.x,p.y,d.x,d.y+(i?30:-30))<20*20)){if(!(d.s[i]>0))beep(i?523:392,0.2,'triangle',0,0.13);d.s[i]=2.4;}}
+    if(d.s[0]>0&&d.s[1]>0){roadPyrPaid(d,d.x+18,d.y);R.stats.dam++;}}
+  roadPyrThreats(dt,alive,b,a);
+}
+function roadPyrThreats(dt,alive,b,a){
+  const R=G.road,B=R.boss,N=Math.max(1,G.players.length),M=N>1?Math.ceil((N+1)/2):1,busy=B.busy,now=G.time,hit=(p,k)=>bossHit(p,k*(1+0.12*(N-1))); // a party shares its attention, so each miss costs more
+  // what is already on its way
+  for(const L of R.tells){L.t-=dt;if(L.t>0||L.hit)continue;L.hit=1;
+    if(L.kind==='clap'){for(const p of alive)if(Math.abs(p.x-L.x)<PYR_CLAP[0]+2&&Math.abs(p.y-L.y)<PYR_CLAP[1]+2)hit(p,0.18);
+      G.shake=Math.max(G.shake,4);noiseHit(0.3,0.16,1100);beep(80,0.25,'square',-20,0.1);R.flashes.push({kind:'gate',x:L.x,y:L.y,t:0.35,dur:0.35});}
+    else{const n=Math.floor(Math.hypot(L.x2-L.x1,L.y2-L.y1)/14);noiseHit(0.4,0.10,2400);for(let i=1;i<=n;i++)after(i*0.018,()=>{if(!b.dead&&G.arena)pushPool(b,L.x1+(L.x2-L.x1)*i/n,L.y1+(L.y2-L.y1)*i/n,10,4.2,0.06*(1+0.12*(N-1)),'#ff7a1a','circle');});}}
+  R.tells=R.tells.filter(L=>L.t>0);
+  for(const s of R.stalk){s.t-=dt;if(s.t<=0||s.q.done||s.p.dead){s.end=1;continue;}if((s.rise-=dt)>0)continue;
+    const d=Math.hypot(s.p.x-s.x,s.p.y-s.y)||1,v=(56+5*N)*dt;s.x+=(s.p.x-s.x)/d*v;s.y+=(s.p.y-s.y)/d*v;
+    for(const p of alive)if(dist2(p.x,p.y,s.x,s.y)<13*13){s.end=1;hit(p,0.18);R.flashes.push({kind:'soul',x:s.x,y:s.y,r:26,t:0.35,dur:0.35});break;}}
+  R.stalk=R.stalk.filter(s=>!s.end);
+  for(const w of R.whirl){w.t-=dt;if(w.q.done)w.t=Math.min(w.t,0);if(w.t<=0||w.t>w.dur-0.9)continue;
+    w.tick=(w.tick||0)-dt;const bite=w.tick<=0;if(bite)w.tick=0.4;
+    for(const p of alive){const dx=w.x-p.x,dy=w.y-p.y,d=Math.hypot(dx,dy)||1;if(d>120)continue;
+      const k=Math.min(d,54*dt),nx=p.x+dx/d*k,ny=p.y+dy/d*k;if(!solidAt(nx,p.y))p.x=nx;if(!solidAt(p.x,ny))p.y=ny;if(bite&&d<26)hit(p,0.10);}}
+  R.whirl=R.whirl.filter(w=>w.t>0);
+  // and what comes next. Nothing new while the heart melts; nobody twice within 2.2 s; not the one with the brand
+  if(a.mode==='intro'&&B.t<3||a.cast==='meltdown'||b.phase===3&&a.meltT<1.5)return;
+  if(a.cast==='shower')for(const p of alive)busy[p.idx]=Math.max(busy[p.idx]||0,now+1.6);
+  const pace=dt*(0.85+0.15*N),aim=(q,m)=>alive.filter(p=>!(busy[p.idx]>now)&&!G.fx.some(f=>f.kind==='mark'&&f.p===p&&f.t>0)).map(p=>[dist2(p.x,p.y,q.x,q.y)*(0.6+Math.random()*0.8),p]).sort((x,y)=>x[0]-y[0]).slice(0,m).map(o=>{busy[o[1].idx]=now+2.2;return o[1];});
+  const turn=(k,L,every,fn)=>{const U=L.filter(q=>!q.done);if(!U.length)return;
+    B.next[k]=(B.next[k]==null?1.5+Math.random()*3:B.next[k])-pace*(0.7+0.075*U.length);if(B.next[k]>0)return;if(fn(U)!==0)B.next[k]=every;};
+  turn('well',R.pw,N>1?2.4:2.9,U=>{const q=U[(Math.random()*U.length)|0],T=aim(q,M);if(!T.length)return 0;
+    for(const p of T)for(const lead of [0,1]){if(lead&&!p.moving)continue;const X=p.x+(lead?(p.faceX||0)*58:0),Y=p.y+(lead?(p.faceY||0)*58:0),d=Math.hypot(X-q.x,Y-q.y)||1,l=Math.min(420,d+70),t=1+lead*0.3;
+      R.tells.push({kind:'run',x1:q.x,y1:q.y,x2:q.x+(X-q.x)/d*l,y2:q.y+(Y-q.y)/d*l,w:10,t,dur:t});}
+    sfx('telegraph');});
+  turn('gate',R.pg,N>1?2.4:3.0,U=>{const T=aim(U[0],M);if(!T.length)return 0;
+    for(const p of T)for(const lead of N>1?[0,1]:[0]){const u=p.moving?lead?96:24:0;if(lead&&!u)continue;const x=p.x+(p.faceX||0)*u,y=p.y+(p.faceY||0)*u,t=1.15+lead*0.3;R.tells.push({kind:'clap',x,y,x1:x,y1:y-20,x2:x,y2:y+20,w:PYR_CLAP[0],t,dur:t});}
+    sfx('telegraph');beep(150,0.5,'sawtooth',-60,0.06);});
+  turn('grave',R.graves,N>1?2.8:3.6,U=>{if(R.stalk.length>=Math.max(1,N-1))return 0;const q=U[(Math.random()*U.length)|0],T=aim(q,Math.max(1,M-1));if(!T.length)return 0;
+    for(const p of T)R.stalk.push({x:q.x,y:q.y,p,q,t:6.5,rise:0.9});sfx('crack');});
+  if(!a.tide&&!(b.phase>1&&a.tideT<1.5))turn('dam',R.pd,N>1?2.8:3.6,U=>{const q=U[(Math.random()*U.length)|0],T=aim(q,1);if(!T.length)return 0;
+    const p=T[0],g=Math.random()*TAU,A=G.arena,x=clamp(p.x+Math.cos(g)*52,A.x-A.w/2+40,A.x+A.w/2-40),y=clamp(p.y+Math.sin(g)*52,A.y-A.h/2+40,A.y+A.h/2-40);
+    R.whirl.push({x,y,q,t:3.4,dur:3.4});noiseHit(1.0,0.10,500);});
+}
+function roadDrawPyr(g,W2V){
+  const R=G.road,now=G.time,b=G.boss,A=G.arena;if(!R.pw||!A)return;
+  if(b&&b.ai&&(b.ai.tide||b.ai.tideT<1.5&&b.phase>1))for(const d of R.pd)if(d.done){const y=W2V(0,(Math.floor(d.y/TILE)-1)*TILE)[1],x=W2V(A.x-A.w/2,0)[0];g.fillStyle='rgba(191,228,255,0.16)';g.fillRect(x,y,A.w,TILE*3);g.fillStyle='rgba(191,228,255,0.5)';g.fillRect(x,y,A.w,1);g.fillRect(x,y+TILE*3-1,A.w,1);}
+  for(const q of R.pw){const v=W2V(q.x,q.y),pl=0.5+0.5*Math.sin(now*5+q.x);
+    if(!q.done){g.fillStyle='rgba(255,96,24,'+(0.22+0.18*pl).toFixed(2)+')';g.beginPath();g.ellipse(v[0],v[1]+1,24,15,0,0,TAU);g.fill();}
+    roadWell(g,v,q.done,q.x);if(!q.done){g.fillStyle=pl>0.5?'#ffb62e':'#ff7a1f';g.fillRect(v[0]-8,v[1]-4,16,3);if(Math.random()<0.2&&G.particles.length<800)G.particles.push({x:q.x+Math.random()*14-7,y:q.y-4,vx:0,vy:-30,t:0.5,col:'#ffd9a0',size:1});}}
+  R.pg.forEach((q,i)=>{const v=W2V(q.sx,q.sy),p=W2V(q.x,q.y),t=R.pg[3-i],tv=W2V(t.x,t.y),rdy=q.done&&!(q.cd>0);
+    if(rdy&&q.on||rdy){g.strokeStyle='rgba(255,242,192,0.16)';g.lineWidth=1.5;g.setLineDash([4,6]);g.lineDashOffset=-now*10;g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(tv[0],tv[1]);g.stroke();g.setLineDash([]);}
+    if(!q.done){g.fillStyle='rgba(255,96,24,0.35)';g.fillRect(p[0]-16,p[1]-16,32,32);glow(p[0],p[1],24,VOLC.slam,0.25);}else glow(p[0],p[1]-6,26,'#fff2c0',0.3);
+    g.fillStyle='#0d0b10';g.fillRect(v[0]-14,v[1]-10,28,20);g.fillStyle=rdy?'#ffd9a0':'#5b5362';g.fillRect(v[0]-12,v[1]-8,24,16);g.fillStyle=rdy?'#fff2c0':'#3a3340';g.fillRect(v[0]-8,v[1]-4,16,8);
+    const f=q.done?q.cd>0?1-q.cd/11:0:q.frac;if(f>0){g.fillStyle='#fff2c0';g.fillRect(v[0]-12,v[1]+6,24*Math.min(1,f),2);}});
+  for(const d of R.pd){const v=W2V(d.x,d.y);for(const i of [0,1]){const y=v[1]+(i?30:-30),t=d.done?1:d.s[i]/2.4;roadStone(g,v[0],y,t>0?1:0);
+    if(!d.done&&t>0){g.strokeStyle='#fff6d8';g.lineWidth=2;g.beginPath();g.arc(v[0],y,17,-Math.PI/2,-Math.PI/2+TAU*t);g.stroke();}}
+    if(!d.done){g.strokeStyle='rgba(255,122,31,'+(0.25+0.2*Math.sin(now*3+d.x)).toFixed(2)+')';g.lineWidth=1.5;g.beginPath();g.moveTo(v[0],v[1]-16);g.lineTo(v[0],v[1]+14);g.stroke();}}
+  for(const w of R.whirl){const v=W2V(w.x,w.y),on=w.t<w.dur-0.9,k=on?1:(w.dur-w.t)/0.9;
+    g.lineWidth=2;for(let i=0;i<5;i++){const u=((i/5-now*0.7)%1+1)%1,r=8+112*u*k;g.strokeStyle='rgba(255,122,31,'+((on?0.55:0.3)*(1-u)+0.08).toFixed(2)+')';g.beginPath();g.arc(v[0],v[1],r,now*3+i,now*3+i+4.2);g.stroke();}
+    g.fillStyle=on?'#ff7a1f':'rgba(255,122,31,0.35)';g.beginPath();g.arc(v[0],v[1],on?20:20*k,0,TAU);g.fill();if(on){g.fillStyle='#ffd23e';g.beginPath();g.arc(v[0],v[1],9+2*Math.sin(now*12),0,TAU);g.fill();glow(v[0],v[1],40,'#ff7a1f',0.5);}}
+  for(const L of R.tells){const k=1-L.t/L.dur;
+    if(L.kind==='clap'){const v=W2V(L.x,L.y),W=PYR_CLAP[0],H=PYR_CLAP[1],x=6+(74-6)*(1-k*k);g.fillStyle='rgba(255,122,31,'+(0.16+0.22*k).toFixed(2)+')';g.fillRect(v[0]-W,v[1]-H,W*2,H*2);g.strokeStyle='rgba(255,180,90,0.8)';g.lineWidth=1;g.strokeRect(v[0]-W,v[1]-H,W*2,H*2);
+      for(const s of [-1,1]){g.fillStyle='#1a161c';g.fillRect(v[0]+s*x-6,v[1]-H-6,12,H*2+12);g.fillStyle='#8f8692';for(let y=-H;y<H;y+=12)g.fillRect(v[0]+s*x-4,v[1]+y,8,7);g.fillStyle='#ff7a1f';g.fillRect(v[0]+s*x-(s>0?6:-4),v[1]-H-6,2,H*2+12);}}
+    else{const p1=W2V(L.x1,L.y1),p2=W2V(L.x2,L.y2);g.lineCap='round';g.strokeStyle='rgba(255,122,31,0.22)';g.lineWidth=L.w*2;g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1]);g.stroke();g.strokeStyle='rgba(255,122,31,'+(0.35+0.4*k).toFixed(2)+')';g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p1[0]+(p2[0]-p1[0])*k,p1[1]+(p2[1]-p1[1])*k);g.stroke();g.lineCap='butt';}}
+}
+const roadHungry=(()=>{let c=null;return()=>{if(c)return c;const s=roadGhostSprite;c=document.createElement('canvas');c.width=s.width;c.height=s.height;const x=c.getContext('2d');x.drawImage(s,0,0);x.globalCompositeOperation='source-atop';x.fillStyle='rgba(255,90,24,0.55)';x.fillRect(0,0,c.width,c.height);c.uw=s.uw;c.uh=s.uh;return c;};})();
+function roadDrawStalk(g,W2V){ // over the floor and the foes: you have to see it to walk away from it
+  for(const s of G.road.stalk||[]){const v=W2V(s.x,s.y),k=s.rise>0?1-s.rise/0.9:1,p=W2V(s.p.x,s.p.y);
+    g.strokeStyle='rgba(255,122,31,0.25)';g.lineWidth=1;g.setLineDash([2,5]);g.beginPath();g.moveTo(v[0],v[1]);g.lineTo(p[0],p[1]);g.stroke();g.setLineDash([]);
+    g.globalAlpha=k*Math.min(1,s.t);drawSpriteC(g,roadHungry(),v[0],v[1]-8+2*Math.sin(G.time*5),1.6);g.globalAlpha=1;glow(v[0],v[1]-6,26,'#ff7a1f',0.45*k);g.fillStyle='rgba(255,122,31,0.35)';g.beginPath();g.ellipse(v[0],v[1]+4,12,6,0,0,TAU);g.fill();}
 }
 
 // ---- drawing, act 2 ----
@@ -17004,7 +17135,7 @@ function renderVictory(vw,vh){
   drawSpriteC(ctx,victoryCrownSprite,vw/2,vh*0.10+Math.sin(t*2)*2,3*k);
   text(ctx,'VICTORY',vw/2+2,vh*0.16+2,F(30),'#3a2a08','center');
   text(ctx,'VICTORY',vw/2,vh*0.16,F(30),'#ffd23e','center');
-  text(ctx,G.mode==='road'?'THE FIRST ROAD IS WALKED':G.mode==='rush'?'EVERY BOSS PUT DOWN':'ALL 20 WAVES CLEARED',vw/2,vh*0.16+34*k,F(10),'#fff','center');
+  text(ctx,G.mode==='road'?'THE ROAD SO FAR IS WALKED':G.mode==='rush'?'EVERY BOSS PUT DOWN':'ALL 20 WAVES CLEARED',vw/2,vh*0.16+34*k,F(10),'#fff','center');
   const g=runGrade();
   text(ctx,'RANK '+g.letter,vw/2,vh*0.16+48*k,F(14),g.col,'center');
   const y0=vh*0.44;
@@ -17014,7 +17145,7 @@ function renderVictory(vw,vh){
   text(ctx,'DEATHS  '+G.deaths,vw/2-150*k,y0+33*k,F(8),G.deaths?'#ff4d6d':'#57e86b');
   // classic lists four kills in one column; the rush lists two dozen, so it
   // wraps into columns and drops to the small font
-  const roster=G.mode==='road'?[SLAGMAW]:bossRoster();
+  const roster=G.mode==='road'?[SLAGMAW,PYRAXIS]:bossRoster();
   const perCol=G.mode==='rush'?8:G.bossTimes.length,colW=G.mode==='rush'?112*k:150*k;
   G.bossTimes.forEach((bt,i)=>{
     const col=Math.floor(i/Math.max(1,perCol)),row=i%Math.max(1,perCol);

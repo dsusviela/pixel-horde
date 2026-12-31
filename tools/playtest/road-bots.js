@@ -177,6 +177,7 @@ V.boss=function(G,p,m,o){
 };
 // where he wants to be; steer() finds the way there
 V.bossWant=function(G,p,m,o){
+  if(G.road.boss&&G.road.boss.pyr)return V.pyrWant(G,p,m,o);
   const b=G.boss,R=G.road,A=G.arena,verb=o.style!=='kite'&&o.style!=='walk',W=(x,y,k)=>({x,y,k:k||1}),a=b.ai||{};
   const safe=G.fx.find(f=>f.kind==='safe'&&f.t>0&&f.boss===b);
   if(safe)return W(safe.x+(p.x-safe.x)*0.3,safe.y+(p.y-safe.y)*0.3,2.5); // the pale disc: go in
@@ -198,10 +199,49 @@ V.bossWant=function(G,p,m,o){
   const t=Math.atan2(p.y-b.y,p.x-b.x)+0.4*(p.idx&1?-1:1),r=o.range||(b.phase===1?100:125);
   return W(Math.max(A.x-A.w/2+30,Math.min(A.x+A.w/2-30,b.x+Math.cos(t)*r)),Math.max(A.y-A.h/2+30,Math.min(A.y+A.h/2-30,b.y+Math.sin(t)*r)));
 };
+// PYRAXIS: behind a pillar when the heart melts, to a cold spot with the brand, into a gap of the tide;
+// the verb bot also finishes what was skipped and steps on the plates when he stands on their line
+V.pyrWant=function(G,p,m,o){
+  const b=G.boss,R=G.road,A=G.arena,verb=o.style!=='kite'&&o.style!=='walk',W=(x,y,k)=>({x,y,k:k||1}),a=b.ai||{},near=L=>L.slice().sort((q,c)=>hyp(q.x-p.x,q.y-p.y)-hyp(c.x-p.x,c.y-p.y))[0],r=rank(G,p);
+  if(a.cast==='meltdown'||b.phase===3&&a.meltT<2.6){
+    const q=near(R.pg),d=hyp(q.x-b.x,q.y-b.y)||1,ux=(q.x-b.x)/d,uy=(q.y-b.y)/d,al=(p.x-q.x)*ux+(p.y-q.y)*uy,ac=-(p.x-q.x)*uy+(p.y-q.y)*ux; // round its shoulder, then into the shadow
+    if(al<14&&Math.abs(ac)<34){const c=ac<0?-38:38;return W(q.x-uy*c,q.y+ux*c,4);}
+    return al<14?W(q.x+ux*26-uy*(ac<0?-32:32),q.y+uy*26+ux*(ac<0?-32:32),4):W(q.x+ux*34,q.y+uy*34,4);}
+  const cold=G.fx.filter(f=>f.kind==='safe'&&f.t>1),mk=G.fx.find(f=>f.kind==='mark'&&f.t>0&&!f.fizzled);
+  if(mk&&mk.p===p&&cold.length){const s=near(cold);return W(s.x,s.y,2.5);}
+  if(mk&&mk.p!==p&&!mk.p.dead&&mk.t<2.2&&!cold.some(f=>hyp(f.x-mk.p.x,f.y-mk.p.y)<f.r+60))return W(mk.p.x+(r&1?16:-16),mk.p.y+8,1.6);
+  if(a.tide&&(a.tide.dir>0?p.x>a.tide.x-20:p.x<a.tide.x+20)){const g=a.tide.gaps.map(y=>({x:p.x,y:y*16+8})).sort((q,c)=>Math.abs(q.y-p.y)-Math.abs(c.y-p.y))[0],s=near(cold);
+    if(s&&hyp(s.x-p.x,s.y-p.y)<Math.abs(g.y-p.y))return W(s.x,s.y,2.5);return W(p.x,g.y,2.5);}
+  const far=q=>hyp(q.x-b.x,q.y-b.y)>58;
+  if(verb){
+    const T=[];
+    for(const q of R.pw)if(!q.done)T.push({k:'w',q,x:q.x,y:q.y,c:40});
+    for(const q of R.graves)if(!q.done)T.push({k:'g',q,x:q.x,y:q.y,c:60});
+    for(const q of R.pg)if(!q.done)T.push({k:'p',q,x:q.sx,y:q.sy,c:0});
+    for(const q of R.pd)if(!q.done)T.push({k:"d",q,x:q.x,y:q.y,c:20});
+    let j=m.job&&T.find(t=>t.q===m.job);
+    if(!j&&T.length){const taken=(R._jobs||(R._jobs=[]));T.sort((u,v)=>hyp(u.x-p.x,u.y-p.y)+u.c-hyp(v.x-p.x,v.y-p.y)-v.c);j=T.find(t=>far(t)&&!taken.some((q,i)=>i!==p.idx&&q===t.q))||T[0];m.job=taken[p.idx]=j.q;}
+    if(!j&&R._jobs)R._jobs[p.idx]=null;
+    if(j){const q=j.q;
+      if(j.k==='p')return W(j.x,j.y,1.1);
+      if(j.k==='w'){if(R.chill[p.idx].q>0)return W(q.x,q.y,1.1);const s=a.fontRef&&a.fontRef.t>1?a.fontRef:null;if(s)return W(s.x,s.y,1.1);}
+      if(j.k==='d'){const i=q.s[0]>0?1:q.s[1]>0?0:p.y<q.y?0:1;return W(q.x,q.y+(i?30:-30),1.1);}
+      if(j.k==='g'){const g=Math.atan2(p.y-q.y,p.x-q.x),D=hyp(p.x-q.x,p.y-q.y),dir=r&1?-1:1;if(D>84)return W(q.x,q.y);return W(q.x+Math.cos(g+dir*0.6)*(q.r+5),q.y+Math.sin(g+dir*0.6)*(q.r+5),1.3);}
+    }
+    // plates: only when he stands on the line
+    const L=R.pg.filter((q,i)=>{if(!q.done||q.cd>0||q.on)return false;const t=R.pg[3-i],dx=t.x-q.x,dy=t.y-q.y,u=((b.x-q.x)*dx+(b.y-q.y)*dy)/(dx*dx+dy*dy);return u>0&&u<1&&hyp(b.x-q.x-dx*u,b.y-q.y-dy*u)<b.r+6;}).map(q=>({x:q.sx,y:q.sy}));
+    const s=near(L);if(s&&hyp(s.x-p.x,s.y-p.y)<240)return W(s.x,s.y,1);
+  }
+  const t=Math.atan2(p.y-b.y,p.x-b.x)+0.4*(p.idx&1?-1:1),R0=o.range||110;
+  return W(Math.max(A.x-A.w/2+30,Math.min(A.x+A.w/2-30,b.x+Math.cos(t)*R0)),Math.max(A.y-A.h/2+30,Math.min(A.y+A.h/2-30,b.y+Math.sin(t)*R0*0.8)));
+};
 // one step of looking ahead: try sixteen ways and standing still, price what each runs into over half a second
 function steer(G,p,tx,ty,k){
   const A=G.arena,R=G.road,cx=Math.floor,lava=G.lava,sp=80;let best=null,bs=1e9;
   const pools=G.fx.filter(f=>f.t>0&&f.ground&&f.own==null&&(f.kind==='pool'||f.kind==='tel'||f.kind==='met'||f.kind==='vent')),rings=G.fx.filter(f=>f.kind==='ring'&&f.t>0&&f.pct>0);
+  // his hammer remembers where people stood when he raised it: three blows, half a second apart
+  const bo=G.boss,bm=bo&&bo.ai&&bo.ai.smashMarks;if(bm&&bm!==R._sm){R._sm=bm;R._smT=G.time;}
+  const SM=R._sm&&G.time-R._smT<3.4?R._sm.map((q,i)=>({x:q.x,y:q.y,at:R._smT+1.5+i*0.5+0.35})).filter(q=>q.at>G.time):[];
   const E=G.enemies.filter(e=>!e.dead&&!e.noTouch&&hyp(e.x-p.x,e.y-p.y)<90),S=G.ebullets.filter(b=>hyp(b.x-p.x,b.y-p.y)<110);
   const d0=hyp(tx-p.x,ty-p.y);
   for(let i=0;i<=16;i++){
@@ -213,6 +253,11 @@ function steer(G,p,tx,ty,k){
       for(const e of E){const ex=e.x+(e.vx||0)*0,d=hyp(x-ex,y-e.y)-(e.r||5)-5;if(d<14)c+=w*(e.boss?4:1.6)*(1-Math.max(0,d)/14);}
       for(const b of S){const d=hyp(x-b.x-b.vx*t,y-b.y-b.vy*t);if(d<13)c+=w*1.8*(1-d/16);}
       for(const L of R.tells||[]){const dx=L.x2-L.x1,dy=L.y2-L.y1,q=Math.max(0,Math.min(1,((x-L.x1)*dx+(y-L.y1)*dy)/(dx*dx+dy*dy||1))),d=hyp(x-L.x1-dx*q,y-L.y1-dy*q);if(d<L.w+9)c+=w*2.6*(1.3-0.6*d/(L.w+9));}
+      for(const q of SM){const d=hyp(x-q.x,y-q.y);if(d<70)c+=w*2.2*(1.2-0.5*d/62);}
+      for(const s of R.stalk||[]){const d=hyp(x-s.x,y-s.y);if(d<44)c+=w*2.4*(1-d/50);}
+      for(const f of R.whirl||[]){const d=hyp(x-f.x,y-f.y);if(d<70)c+=w*1.6*(1-d/80);}
+      if(G.creep&&G.creep.has(cx(x/16)+','+cx(y/16)))c+=1.6*w;
+      if(R.stone&&R.stone.size&&[-6,6].some(a=>[-6,6].some(b=>R.stone.has(cx((x+a)/16)+','+cx((y+b)/16)))))c+=3.5*w;
       for(const f of rings){const r=f.dir<0?f.rmax-(f.dur-f.t+t)*f.spd:(f.dur-f.t+t)*f.spd,d=Math.abs(hyp(x-f.x,y-f.y)-r);if(r>0&&d<f.w+5)c+=w*2.5;}
       if(lava&&i===16&&lava.has(cx(x/16)+','+cx(y/16))&&!R.piers.some(q=>q.done&&hyp(q.x-x,q.y-y)<q.r-6))c+=1.5*w;
     }
@@ -230,7 +275,7 @@ function play(G,p,m,o){
   if(G.waveState==='boss')return V.boss(G,p,m,o);
   // somebody who has not seen what the plates are for: a gate in the way gets leaned on
   if(R.place==='gates'&&(o.style==='kite'||o.style==='walk')){const l=R.locks.find(l=>l.x>p.x-24&&l.x-p.x<100);if(l){const g=Math.abs(p.y-l.gates[0].y)<Math.abs(p.y-l.gates[1].y)?l.gates[0]:l.gates[1];return go(G,p,Math.abs(p.y-g.y)>12&&p.x<l.x-20?l.x-34:l.x+40,g.y,0.15);}}
-  if(o.style==='kite'&&R.place!=='slagmaw')return V.kite(G,p,m);
+  if(o.style==='kite'&&R.place!=='slagmaw'&&R.place!=='pyraxis')return V.kite(G,p,m);
   if(o.style==='walk'||!R.hint||!V[R.hint])return V.walk(G,p,m);
   return V[R.hint](G,p,m,o);
 }

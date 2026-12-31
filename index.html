@@ -2254,7 +2254,7 @@ function freezeFoe(e,dur){
 // shove a foe px pixels along ang: a short slide that stops at walls. Not
 // bosses, props or formations, nor a smasher whose disc is already down.
 function knockFoe(e,ang,px){
-  if(!canFreeze(e))return false;
+  if(!canFreeze(e)||e.fixed)return false;
   if(e.elite)px*=0.5;
   e._kx=Math.cos(ang)*px*6;e._ky=Math.sin(ang)*px*6;e._kT=0.4;return true;
 }
@@ -2502,7 +2502,7 @@ function makePlayer(idx,padIndex,x,y){
     weapons:{blaster:{lv:1,t:0.3,ang:Math.random()*TAU}},
     relics:{},
     school:null, school2:null, // first and second path (see G.path2)
-    shield:0, shieldT:0, armV:0, armT:0, walk:0, chg:0, pv:{}, // path kit: absorb, armour, px walked, 0..1 gauge, path scratch numbers
+    shield:0, shieldT:0, armV:0, armT:0, walk:0, chg:0, lure:1, pv:{}, // path kit: absorb, armour, px walked, 0..1 gauge, how near the horde thinks you are, path scratch numbers
     healWin:0, healAcc:0,
     pas:{}, crReady:0, dtReady:0, leechWin:0, leechAcc:0,
     kills:0, revives:0, flash:0, dpsLog:[], dpsAcc:0, dmgTotal:0, dps:0, dpsPeak:0,
@@ -3284,7 +3284,7 @@ function recordRun(outcome){
 }
 function killPlayer(p){
   if(p.dead)return;
-  p.hp=0;p.dead=true;p.reviveP=0;p.shield=0;p.chg=0;p.mark=null;p.arrow=null;p.brandT=0;p.stillT=0;p.pole=0;
+  p.hp=0;p.dead=true;p.reviveP=0;p.shield=0;p.chg=0;p.lure=1;p.mark=null;p.arrow=null;p.brandT=0;p.stillT=0;p.pole=0;
   if(p.prison){p.prison.dead=true;p.prison=null;}
   if(isCampaign())G.deaths++;
   sfx('die');
@@ -4165,11 +4165,702 @@ definePath('frost',{
 // ---- end frost ----
 
 
-// ---- storm ---- PATH OF STORMS goes here
+// ---- storm ---- PATH OF STORMS: run to charge, and where you run is the aim
+// The loop: walking fills p.chg, a straight line fills it twice as fast,
+// standing still empties it. Each spell reads a different piece of the run:
+// FORKED STRIDE strikes to your LEFT and RIGHT, THUNDERLINE erupts under the
+// line you just ran, THUNDERCLAP goes off when you carry a full charge INTO the
+// horde, LIVE WIRE hangs between you and a rod and is swept by walking.
+// Run past a friend and the charge jumps: their hits throw lightning too, and
+// you leave with more than you came with.
+// Light: hard royal blue with a white core, always a jagged line, never a disc
+// or a ring (rings are boss tells) and never the Illusion rainbow.
+const STORM={lit:'#eef4ff',body:'#9dbcff',mid:'#4f7bff',deep:'#2438b0'};
+// a jagged bolt; re-jitters 14 times a second from `seed`
+function stBolt(g,x1,y1,x2,y2,seed,w,amp){
+  const dx=x2-x1,dy=y2-y1,d=Math.hypot(dx,dy)||1,n=Math.max(2,Math.min(12,Math.round(d/13))),s=(seed||0)+Math.floor(G.time*14)*7,nx=-dy/d,ny=dx/d;
+  for(let pass=0;pass<2;pass++){
+    g.strokeStyle=pass?STORM.lit:STORM.mid;g.lineWidth=pass?Math.max(1,w*0.4):w+1;
+    g.beginPath();g.moveTo(x1,y1);
+    for(let i=1;i<n;i++){const t=i/n,o=(h2(i,s,3)*2-1)*(amp||5);g.lineTo(x1+dx*t+nx*o,y1+dy*t+ny*o);}
+    g.lineTo(x2,y2);g.stroke();
+  }
+}
+function stFx(x1,y1,x2,y2,w){if(fxRoom())G.fx.push({kind:'stbolt',x:x1,y:y1,x1,y1,x2,y2,w,seed:(x2|0)&63,t:0.2,dur:0.2});}
+// every living foe within w px of a segment, once each
+function foesOnLine(x1,y1,x2,y2,w,cb){
+  const dx=x2-x1,dy=y2-y1,l2=dx*dx+dy*dy||1;
+  queryEnemies((x1+x2)/2,(y1+y2)/2,Math.sqrt(l2)/2+w,e=>{
+    const t=clamp(((e.x-x1)*dx+(e.y-y1)*dy)/l2,0,1),r=w+e.r;
+    if(!e.dead&&e.vulnMul!==0&&dist2(x1+dx*t,y1+dy*t,e.x,e.y)<r*r)cb(e);
+  });
+}
+// lightning from (x,y) into `first`, then on to the nearest unhurt foe, n in all
+function stChain(p,x,y,first,n,dmg,w){
+  const hit=new Set();let cur=first;
+  for(let i=0;i<n&&cur;i++){
+    stFx(x,y,cur.x,cur.y,w);
+    x=cur.x;y=cur.y;hit.add(cur);
+    damageEnemy(cur,i?dmg:dmg*STRIDE_FIRST,p);
+    let next=null,bd=95*95;
+    if(i<n-1)queryEnemies(x,y,95,e=>{if(hit.has(e)||e.dead||e.vulnMul===0)return;const d=dist2(x,y,e.x,e.y);if(d<bd){bd=d;next=e;}});
+    cur=next;
+  }
+}
+const STRIDE_FIRST=1.7;                       // the body the fork leaves you for takes more: that is the boss, usually
+const LINE_MIN=46,lineMax=lv=>120+lv*11;      // shortest line that strikes; length at which a line strikes by itself
+const JOLT_T=3.2,JOLT_NEAR=36,JOLT_WAIT=2.2;  // seconds a friend stays jolted, how close you pass, how often per friend
+// lend the charge to q: for JOLT_T their hits throw a bolt. The stronger jolt stays, two never add up.
+function giveJolt(p,q){
+  const d=(8+1.6*G.level)*p.dmgMul*(p.pas.circuit?PASSIVES.circuit.vals[p.pas.circuit-1]:1),v=q.pv;
+  if(v.joltT>G.time&&v.joltBy!==p.idx&&v.jolt>d)return false;
+  v.jolt=d;v.joltT=G.time+JOLT_T;v.joltBy=p.idx;return true;
+}
+definePath('storm',{
+  name:'PATH OF STORMS',short:'STORMS',col:'#4f7bff',light:['#4f7bff',0.16],ready:1,
+  gait:'run', // the benches and tests walk this path; standing still it does nothing
+  desc:'lightning that lives in your legs',
+  how:'RUN TO CHARGE. LONG STRAIGHT LINES STRIKE HARDEST. RUN PAST FRIENDS TO CHARGE THEM TOO.',
+  actives:['stride','tline','clap','wire'],first:['stride','tline','clap'],ult:'ride',
+  spells:{
+    stride:{name:'FORKED STRIDE',col:'#9dbcff',max:6,desc:'as you run, lightning forks to your left and right',
+      evoName:'STORM GAIT',evoDesc:'the forks leap from foe to foe to foe',
+      alt:{name:'SKYSPLITTER',desc:'one foe on each side, struck by the whole sky',hits:-9,dmg:2},
+      sp:{a:14,b:8.8,c:0.92,r:0.92,h:2,hp:0.4,fx:'stride'}},
+    tline:{name:'THUNDERLINE',col:'#4f7bff',max:6,desc:'run a straight line and it erupts behind you',
+      evoName:'STORMFRONT',evoDesc:'longer lines, wider thunder',
+      alt:{name:'LIVE RAIL',desc:'the line stays on the ground and burns whoever crosses',dmg:0.62},
+      sp:{a:44,b:24,c:0.8,r:0.94,h:1,hp:0,fx:'tline'}},
+    clap:{name:'THUNDERCLAP',col:'#eef4ff',max:6,desc:'at full charge, run INTO the horde: it blows them apart',
+      evoName:'HAMMER OF THE SKY',evoDesc:'a clap that empties the street',
+      alt:{name:'ROLLING THUNDER',desc:'half a charge is enough: clap after clap',dmg:0.6},
+      sp:{a:42,b:19,c:1.3,r:0.95,h:1,hp:0,fx:'clap'}},
+    wire:{name:'LIVE WIRE',col:'#6f94ff',max:6,desc:'a rod in the ground, a burning wire to you and every friend near: sweep it',
+      evoName:'TWIN RODS',evoDesc:'two rods, and a wire between them',
+      alt:{name:'SNAPWIRE',desc:'run until the wire snaps: all of it explodes',dmg:0.8},
+      sp:{a:42,b:21,c:1.2,r:0.95,h:1,hp:0,fx:'wire'}},
+    ride:{name:'RIDE THE LIGHTNING',col:'#eef4ff',max:4,ult:1,desc:'you ARE the bolt: run through the horde',
+      evoName:'',evoDesc:'',sp:{a:46,b:15,c:10.5,r:0.93,h:1,hp:0,fx:'ride'}}
+  },
+  pas:{
+    tailwind:{name:'TAILWIND',col:'#9dbcff',ranks:3,vals:[0.08,0.13,0.18],
+      desc:['charge carries you: up to 8% faster on your feet','up to 13% faster','up to 18% faster']},
+    overch:{name:'OVERCHARGE',col:'#eef4ff',ranks:3,vals:[0.16,0.28,0.4],
+      desc:['the more charge you carry the harder you hit: up to +16%','up to +28% spell damage','up to +40% spell damage']},
+    circuit:{name:'CLOSED CIRCUIT',col:'#4f7bff',ranks:3,vals:[1.35,1.7,2.1],
+      desc:['the charge you lend friends bites 35% harder, and a full charge jolts you too','lent charge bites 70% harder','lent charge bites twice as hard']}
+  },
+  cast:{
+    // targets are whoever stands abeam of the run: strafe a crowd, circle a boss, cut between two groups
+    stride(p,c){
+      const v=p.pv,chg=c.echo?v.fc||0:p.chg;
+      if(chg<0.12)return false; // empty legs, no lightning
+      const fl=Math.hypot(p.faceX,p.faceY)||1,fx=p.faceX/fl,fy=p.faceY/fl,R=(150+c.lv*5)*(G.aimScale||1);
+      let L=null,Rr=null,ld=R*R,rd=R*R;
+      queryEnemies(c.ox,c.oy,R,e=>{
+        if(e.vulnMul===0)return;
+        const dx=e.x-c.ox,dy=e.y-c.oy,d=dx*dx+dy*dy,s=fx*dy-fy*dx;
+        if(s*s<d*0.2)return; // within ~27 degrees of dead ahead or dead behind
+        if(s<0){if(d<ld){ld=d;L=e;}}else if(d<rd){rd=d;Rr=e;}
+      });
+      if(!L&&!Rr)return false;
+      v.fc=chg;
+      const n=Math.max(1,Math.round(c.hits*(0.5+0.5*chg))),dmg=c.dmg*(0.55+0.45*chg),w=c.alt?3:2;
+      for(const t of [L,Rr])if(t&&!t.dead)stChain(p,c.ox,c.oy-4,t,n,dmg,w);
+      sfx('stfork');c.crText(c.ox,c.oy);
+    },
+    // the tick hook watches the run and leaves the finished line in pv.lnHit
+    tline(p,c){
+      const v=p.pv,h=c.echo?v.lnOld:v.lnHit;
+      if(!h||(!c.echo&&G.time>h[4]))return false;
+      let [x1,y1,x2,y2]=h;
+      if(c.echo){const dx=c.ox-p.x,dy=c.oy-p.y;x1+=dx;x2+=dx;y1+=dy;y2+=dy;}
+      else{v.lnOld=h;v.lnHit=null;}
+      const len=Math.hypot(x2-x1,y2-y1),dmg=c.dmg*(0.45+0.55*Math.min(1,len/lineMax(1))),w=(c.alt?12:16)+c.lv*1.4;
+      foesOnLine(x1,y1,x2,y2,w,e=>{damageEnemy(e,dmg,p);addSparkles(e.x,e.y-3,STORM.lit,2,60);});
+      G.fx.push({kind:'stline',x:x1,y:y1,x1,y1,x2,y2,w,seed:(x1|0)&63,t:0.42,dur:0.42});
+      if(c.alt&&!c.echo)plant(p,{kind:'strail',x:x1,y:y1,x1,y1,x2,y2,r:w,dps:dmg*0.85,tick:0.25,seed:(x1|0)&63,t:2.6},2);
+      G.shake=Math.max(G.shake,2);sfx('stline');c.crText(x2,y2);
+    },
+    clap(p,c){
+      const need=c.alt?0.5:0.98,R=(58+c.lv*6)*c.mod.size;let near=false;
+      if(!c.echo&&p.chg<need)return false;
+      foesIn(c.ox,c.oy,c.echo?R:R*0.62,()=>{near=true;});
+      if(!near)return false;
+      if(!c.echo)p.chg=Math.max(0,p.chg-(c.alt?0.5:1));
+      foesIn(c.ox,c.oy,R,e=>{damageEnemy(e,c.dmg*(e.boss?1.5:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),44);}); // a boss cannot be thrown: it takes the blow whole
+      if(fxRoom())G.fx.push({kind:'stclap',x:c.ox,y:c.oy,r:R,seed:(G.time*10)&63,t:0.34,dur:0.34});
+      if(!c.echo)G.shake=Math.max(G.shake,3.5);
+      sfx('stclap');c.crText(c.ox,c.oy);
+    },
+    wire(p,c){
+      const reach=135+c.lv*7,max=c.mod!==EVO_NONE&&!c.alt?2:1;
+      if(!nearestEnemy(p.x,p.y,300))return false;
+      let mine=null,n=0,far=0;
+      for(const f of G.fx)if(f.kind==='strod'&&f.own===p&&f.t>0.3){n++;mine=f;if(dist2(f.x,f.y,p.x,p.y)>reach*reach)far++;}
+      if(c.echo){ // a mirror has no rod of its own: it sends one pulse down yours
+        if(!mine)return false;
+        foesOnLine(mine.x,mine.y,c.ox,c.oy,8,e=>damageEnemy(e,c.dmg*0.5,p));stFx(mine.x,mine.y-12,c.ox,c.oy,1);return;
+      }
+      if(n>=max&&!far)return false; // it stands and it reaches you: nothing to do
+      if(n&&n<max&&dist2(mine.x,mine.y,p.x,p.y)<70*70)return false; // the second rod wants some room
+      plant(p,{kind:'strod',x:p.x,y:p.y+4,r:reach,dps:c.dmg,tick:0,snap:c.alt?1:0,seed:(p.x|0)&63,t:10},max);
+      sfx('strod');
+    },
+    ride(p,c){
+      if(!c.echo&&(p.chg<0.4||!p.moving))return false;
+      if(!nearestEnemy(c.ox,c.oy,260))return false;
+      if(c.echo){foesIn(c.ox,c.oy,60,e=>{damageEnemy(e,c.dmg,p);stFx(c.ox,c.oy,e.x,e.y,1);});return;}
+      G.fx.push({kind:'stride',ground:1,own:p,x:p.x,y:p.y,r:42,dmg:c.dmg,line:[p.x,p.y],tick:0,t:3.6,dur:3.6});
+      p.pv.ride=G.time+3.6;
+      pflash(0.4,STORM.mid);setSlow(0.1);addText(p.x,p.y-16,'RIDE THE LIGHTNING',STORM.lit);
+      sfx('stride');
+    }
+  },
+  fx:{
+    stbolt:{
+      draw(g,f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);g.globalAlpha=Math.min(1,k*2.2);stBolt(g,a[0],a[1],b[0],b[1],f.seed,f.w,6);g.globalAlpha=1;},
+      glow(f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],10,STORM.mid,0.34*k);}
+    },
+    stline:{ // the whole line goes up at once, forks standing out of the ground
+      draw(g,f,x,y,k,W){
+        const a=W(f.x1,f.y1),b=W(f.x2,f.y2),dx=b[0]-a[0],dy=b[1]-a[1],n=Math.max(3,Math.round(Math.hypot(dx,dy)/18));
+        g.globalAlpha=Math.min(1,k*2);
+        stBolt(g,a[0],a[1],b[0],b[1],f.seed,1+3*k,f.w*0.5);
+        if(k>0.3)for(let i=0;i<=n;i++){const t=i/n,h=(14+22*h2(i,f.seed,1))*k,X=a[0]+dx*t,Y=a[1]+dy*t;stBolt(g,X,Y,X+(h2(i,f.seed,2)*2-1)*f.w,Y-h,f.seed+i*5,1,4);}
+        g.globalAlpha=1;},
+      glow(f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],f.w*1.4,STORM.mid,0.4*k);}
+    },
+    strail:{ // LIVE RAIL: the line that stays
+      tick(f,dt){f.tick-=dt;if(f.tick<=0){f.tick+=0.25;foesOnLine(f.x1,f.y1,f.x2,f.y2,f.r*0.7,e=>damageEnemy(e,f.dps*0.25,f.own));}},
+      draw(g,f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);g.globalAlpha=Math.min(0.85,f.t*2);stBolt(g,a[0],a[1],b[0],b[1],f.seed,1,4);stBolt(g,a[0],a[1],b[0],b[1],f.seed+31,1,7);g.globalAlpha=1;},
+      glow(f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],12,STORM.mid,0.16);}
+    },
+    stclap:{ // forks bursting out of the runner; no ring
+      draw(g,f,x,y,k){const n=11,e=Math.min(1,(1-k)*3.2);g.globalAlpha=Math.min(1,k*2);
+        for(let i=0;i<n;i++){const a=i*TAU/n+f.seed+h2(i,f.seed,1)*0.4,r=f.r*e*(0.7+0.3*h2(i,f.seed,2)),r0=f.r*0.55*(1-k);
+          stBolt(g,x+Math.cos(a)*r0,y+Math.sin(a)*r0,x+Math.cos(a)*r,y+Math.sin(a)*r,f.seed+i*9,i&1?1:2,7);}
+        g.globalAlpha=1;},
+      glow(f,x,y,k){glow(x,y,f.r*0.9,STORM.mid,0.42*k);}
+    },
+    strod:{ // LIVE WIRE: the rod, and a wire to its owner and to every friend in reach
+      tick(f,dt){
+        const o=f.own,R2=f.r*f.r;
+        if(f.snap&&!o.dead&&f.t>0.3&&f.dur-f.t>0.4&&dist2(f.x,f.y,o.x,o.y)>R2){ // SNAPWIRE
+          foesOnLine(f.x,f.y,o.x,o.y,17,e=>damageEnemy(e,f.dps*2.6,o));
+          G.fx.push({kind:'stline',x:f.x,y:f.y,x1:f.x,y1:f.y,x2:o.x,y2:o.y,w:16,seed:f.seed,t:0.42,dur:0.42});
+          G.shake=Math.max(G.shake,3);sfx('stline');f.t=0;return;
+        }
+        if((f.tick-=dt)>0)return;
+        f.tick+=0.3;
+        const hit=new Set(),dmg=f.dps*0.3*(0.45+0.55*o.chg),burn=e=>{if(!hit.has(e)){hit.add(e);damageEnemy(e,dmg,o);}}; // two wires over one foe burn it once
+        for(const q of G.players)if(!q.dead&&dist2(f.x,f.y,q.x,q.y)<R2)foesOnLine(f.x,f.y,q.x,q.y,7,burn);
+        for(const h of G.fx)if(h!==f&&h.kind==='strod'&&h.own===o&&h.seed>f.seed&&dist2(f.x,f.y,h.x,h.y)<R2*2.2)foesOnLine(f.x,f.y,h.x,h.y,7,burn);
+      },
+      draw(g,f,x,y,k,W){
+        const a=Math.min(1,f.t*3),X=Math.round(x),Y=Math.round(y),top=Y-15;
+        g.globalAlpha=a;
+        g.fillStyle='#1a1c2c';g.fillRect(X-4,Y-1,9,3);g.fillStyle='#5b6278';g.fillRect(X-1,Y-14,3,14);g.fillStyle='#9aa2b8';g.fillRect(X-1,Y-14,1,14);
+        g.fillStyle='#3a3f56';g.fillRect(X-2,Y-6,5,2);g.fillRect(X-2,Y-10,5,2);g.fillStyle=STORM.lit;g.fillRect(X-1,top-2,3,3);
+        const R2=f.r*f.r;
+        for(const q of G.players){
+          if(q.dead)continue;
+          const d=dist2(f.x,f.y,q.x,q.y);if(d>=R2)continue;
+          const b=W(q.x,q.y),thin=d>R2*0.72; // it thins and stutters before it lets go
+          if(thin&&(G.time*16&1))continue;
+          stBolt(g,X,top,b[0],b[1]-2,f.seed+(q.idx||0)*17,q===f.own?2:1,thin?2:6);
+        }
+        for(const h of G.fx)if(h!==f&&h.kind==='strod'&&h.own===f.own&&h.seed>f.seed&&dist2(f.x,f.y,h.x,h.y)<R2*2.2){const b=W(h.x,h.y);stBolt(g,X,top,b[0],b[1]-15,f.seed+5,1,5);}
+        g.globalAlpha=1;},
+      glow(f,x,y,k,W){glow(x,y-15,12,STORM.body,0.3);const o=f.own;if(o&&!o.dead&&dist2(f.x,f.y,o.x,o.y)<f.r*f.r){const b=W(o.x,o.y);glowLine(x,y-14,b[0],b[1],12,STORM.mid,0.2);}}
+    },
+    stride:{ // RIDE THE LIGHTNING: the runner is a bolt with a tail
+      tick(f,dt){
+        const o=f.own;if(o.dead){f.t=0;return;}
+        f.x=o.x;f.y=o.y;o.chg=1;giveArmour(o,0.3,0.2);
+        const L=f.line,n=L.length;
+        if(dist2(L[n-2],L[n-1],o.x,o.y)>81){L.push(o.x,o.y);if(L.length>24)L.splice(0,2);}
+        if((f.tick-=dt)<=0){ // and the sky keeps pace: the four nearest are struck three times a second
+          f.tick+=0.33;
+          const near=[];queryEnemies(o.x,o.y,130,e=>{if(e.vulnMul!==0&&dist2(o.x,o.y,e.x,e.y)<130*130)near.push(e);});
+          near.sort((a,b)=>dist2(o.x,o.y,a.x,a.y)-dist2(o.x,o.y,b.x,b.y));
+          for(const e of near.slice(0,4)){stFx(e.x+6,e.y-90,e.x,e.y,2);damageEnemy(e,f.dmg*0.8,o);}
+        }
+        foesIn(o.x,o.y,f.r,e=>{
+          if(e._ride>G.time)return;
+          e._ride=G.time+0.4;
+          stFx(o.x,o.y-3,e.x,e.y,2);damageEnemy(e,f.dmg,o);sfx('stfork');
+          if(!e.dead)knockFoe(e,Math.atan2(e.y-o.y,e.x-o.x),36); // out of the road
+        });
+      },
+      draw(g,f,x,y,k,W){const L=f.line;let a=null;
+        for(let i=0;i+1<L.length;i+=2){const b=W(L[i],L[i+1]);if(a){g.globalAlpha=0.25+0.75*i/L.length;stBolt(g,a[0],a[1],b[0],b[1],i*3,1+3*i/L.length,5);}a=b;}
+        g.globalAlpha=1;},
+      glow(f,x,y,k,W){for(let i=0;i<f.line.length;i+=4){const b=W(f.line[i],f.line[i+1]);glow(b[0],b[1],16,STORM.mid,0.3*i/f.line.length+0.05);}glow(x,y,30,STORM.body,0.35);}
+    }
+  },
+  hooks:{
+    tick(p,dt){
+      const v=p.pv;
+      v.still=(v.still||0)+dt; // `move` zeroes it on every step really taken
+      if(v.still>0.3)p.chg=Math.max(0,p.chg-dt/0.9);
+      if(v.still>0.12){v.run=0;stEndLine(p);v.ln=null;}
+      if(p.chg>=0.99){
+        if(!v.full){v.full=1;sfx('stfull');addSparkles(p.x,p.y-8,STORM.lit,5,50);if(p.pas.circuit)giveJolt(p,p);}
+      }else if(p.chg<0.9)v.full=0;
+      // the charge jumps to a friend you run past
+      if(p.chg>=0.4)for(const q of G.players){
+        if(q===p||q.dead||dist2(p.x,p.y,q.x,q.y)>JOLT_NEAR*JOLT_NEAR)continue;
+        const s=v.lent||(v.lent=[0,0,0,0]);
+        if(G.time<s[q.idx])continue;
+        s[q.idx]=G.time+JOLT_WAIT;
+        if(!giveJolt(p,q))continue;
+        p.chg=Math.min(1,p.chg+0.4);
+        if(p.pas.circuit)giveJolt(p,p);
+        stFx(p.x,p.y-4,q.x,q.y-4,3);addSparkles(q.x,q.y-6,STORM.body,8,70);sfx('stjolt');
+      }
+    },
+    move(p,px,dt){
+      const v=p.pv,l=Math.hypot(p.faceX,p.faceY)||1,fx=p.faceX/l,fy=p.faceY/l,riding=v.ride>G.time;
+      v.still=0;
+      // straightness: a second of clean running doubles the fill, a hard turn starts over
+      const same=(v.hx||0)*fx+(v.hy||0)*fy;
+      v.hx=lerp(v.hx||0,fx,Math.min(1,dt*7));v.hy=lerp(v.hy||0,fy,Math.min(1,dt*7));
+      v.run=same>0.8?Math.min(1,(v.run||0)+dt):Math.max(0,(v.run||0)-dt*4);
+      p.chg=Math.min(1,p.chg+px/250*(1+v.run));
+      const fast=(p.pas.tailwind?PASSIVES.tailwind.vals[p.pas.tailwind-1]*p.chg:0)+(riding?0.4:0);
+      if(fast)moveCollide(p,fx*px*fast,fy*px*fast);
+      const w=p.weapons.tline;if(!w)return;
+      if(!v.ln){v.ln=[p.x,p.y];return;}
+      const dx=p.x-v.ln[0],dy=p.y-v.ln[1],d=Math.hypot(dx,dy);
+      if(d>14&&(dx*fx+dy*fy)/d<0.82){stEndLine(p);v.ln=[p.x,p.y];}
+      else if(d>=lineMax(w.lv+(w.evo===true?2:0))){stEndLine(p);v.ln=[p.x,p.y];}
+    },
+    power:p=>p.pas.overch?1+PASSIVES.overch.vals[p.pas.overch-1]*p.chg:1,
+    // a jolted friend's hit throws one bolt on, at most four a second; it is the storm's damage
+    partyHit(p,e,dmg,who){
+      const v=who&&who.pv;
+      if(!v||!(v.joltT>G.time)||v.joltBy!==p.idx||G.time<(v.joltCd||0))return;
+      v.joltCd=G.time+0.25;
+      let n=null,bd=90*90;
+      queryEnemies(e.x,e.y,90,o=>{if(o===e||o.dead||o.vulnMul===0)return;const d=dist2(e.x,e.y,o.x,o.y);if(d<bd){bd=d;n=o;}});
+      const x=e.x,y=e.y;
+      if(!e.dead){stFx(who.x,who.y-6,x,y,1);damageEnemy(e,v.jolt,p);}
+      if(n){stFx(x,y,n.x,n.y,1);damageEnemy(n,v.jolt,p);}
+    }
+  },
+  draw(g,p,x,y){
+    const v=p.pv||{},c=p.chg||0,l=Math.hypot(p.faceX||0,p.faceY||0)||1,bx=-(p.faceX||0)/l,by=-(p.faceY||0)/l;
+    // the line being drawn: loose sparks on the ground, joined up once it is long enough to strike
+    if(v.ln&&p.weapons.tline){
+      const X=x+v.ln[0]-p.x,Y=y+v.ln[1]-p.y+5,dx=x-X,dy=y+5-Y,d=Math.hypot(dx,dy),n=Math.floor(d/7);
+      g.fillStyle=d>=LINE_MIN?STORM.lit:STORM.body;g.globalAlpha=d>=LINE_MIN?0.95:0.6;
+      for(let i=0;i<n;i++){const t=i/n,o=Math.round((h2(i,Math.floor(G.time*9),5)*2-1)*2.5);g.fillRect(Math.round(X+dx*t),Math.round(Y+dy*t)+o,d>=LINE_MIN?3:2,d>=LINE_MIN&&i&1?2:1);if(d>=LINE_MIN&&i%3===0)glow(X+dx*t,Y+dy*t,9,STORM.mid,0.22);}
+      g.globalAlpha=1;
+    }
+    // the charge itself: forks streaming off the runner's back, longer with charge; full = they stand up all round
+    if(c>0.1){
+      const n=c>=0.98?4:1+Math.floor(c*2.5),s=Math.floor(G.time*14);
+      g.globalAlpha=0.5+0.5*c;
+      for(let i=0;i<n;i++){const a=(h2(i,s,2)*2-1)*0.55,ca=Math.cos(a),sa=Math.sin(a),L=(5+15*c)*(0.6+0.4*h2(i,s,4));
+        stBolt(g,x+bx*4,y-3+by*4,x+bx*4+(bx*ca-by*sa)*L,y-3+by*4+(bx*sa+by*ca)*L,i*7,1,3);}
+      if(c>=0.98)for(let i=0;i<3;i++){const a=-Math.PI/2+(i-1)*0.7;stBolt(g,x+Math.cos(a)*7,y-6+Math.sin(a)*7,x+Math.cos(a)*15,y-7+Math.sin(a)*14,i*11,1,3);}
+      g.globalAlpha=1;
+      if(c>0.5)glow(x,y-2,10+10*c,STORM.mid,0.12+0.2*(c-0.5));
+    }
+    for(const q of G.players){ // friends carrying my charge
+      const w=q.pv;if(q.dead||!w||!(w.joltT>G.time)||w.joltBy!==p.idx)continue;
+      const X=x+q.x-p.x,Y=y+q.y-p.y,s=Math.floor(G.time*12);
+      for(let i=0;i<3;i++){const a=h2(i,s,q.idx+1)*TAU;stBolt(g,X+Math.cos(a)*6,Y-3+Math.sin(a)*7,X+Math.cos(a+0.7)*13,Y-3+Math.sin(a+0.7)*13,i,1,3);}
+      glow(X,Y-2,14,STORM.mid,0.24);
+    }
+  },
+  snd:{
+    stfork:[90,()=>{noiseHit(0.05,0.07,6500);beep(1500,0.07,'sawtooth',-1200,0.045);}],
+    stline:[140,()=>{noiseHit(0.32,0.16,2400);beep(150,0.28,'sawtooth',-90,0.10);beep(1700,0.09,'sawtooth',-1400,0.05);}],
+    stclap:[140,()=>{noiseHit(0.36,0.2,1100);beep(95,0.32,'triangle',-55,0.17);beep(2000,0.06,'square',-1500,0.04);}],
+    stfull:[500,()=>{beep(740,0.07,'square',420,0.035);beep(1480,0.09,'triangle',300,0.03);}],
+    stjolt:[160,()=>{beep(900,0.06,'square',700,0.05);noiseHit(0.05,0.06,5000);}],
+    strod:[300,()=>{noiseHit(0.08,0.12,900);beep(420,0.22,'sawtooth',260,0.045);}],
+    stride:[400,()=>{noiseHit(0.5,0.18,3000);beep(220,0.5,'sawtooth',900,0.09);}]
+  },
+  es:{
+    'PATH OF STORMS':'SENDA DE LAS TORMENTAS','STORMS':'TORMENTAS',
+    'lightning that lives in your legs':'el rayo vive en tus piernas',
+    'RUN TO CHARGE. LONG STRAIGHT LINES STRIKE HARDEST. RUN PAST FRIENDS TO CHARGE THEM TOO.':'CORRE PARA CARGARTE. LAS RECTAS LARGAS GOLPEAN MÁS. PASA JUNTO A TUS AMIGOS Y CÁRGALOS.',
+    'FORKED STRIDE':'ZANCADA BIFURCADA','as you run, lightning forks to your left and right':'al correr, el rayo se bifurca a tu izquierda y a tu derecha',
+    'STORM GAIT':'PASO DE TORMENTA','the forks leap from foe to foe to foe':'los rayos saltan de enemigo en enemigo',
+    'SKYSPLITTER':'PARTECIELOS','one foe on each side, struck by the whole sky':'un enemigo a cada lado, golpeado por el cielo entero',
+    'THUNDERLINE':'LÍNEA DE TRUENO','run a straight line and it erupts behind you':'corre en línea recta y estallará a tu espalda',
+    'STORMFRONT':'FRENTE DE TORMENTA','longer lines, wider thunder':'líneas más largas, trueno más ancho',
+    'LIVE RAIL':'RAÍL VIVO','the line stays on the ground and burns whoever crosses':'la línea queda en el suelo y quema a quien la cruce',
+    'THUNDERCLAP':'TRUENO','at full charge, run INTO the horde: it blows them apart':'con la carga llena, lánzate CONTRA la horda: la hace saltar',
+    'HAMMER OF THE SKY':'MARTILLO DEL CIELO','a clap that empties the street':'un trueno que vacía la calle',
+    'ROLLING THUNDER':'TRUENO RODANTE','half a charge is enough: clap after clap':'media carga basta: trueno tras trueno',
+    'LIVE WIRE':'CABLE VIVO','a rod in the ground, a burning wire to you and every friend near: sweep it':'una vara en el suelo y un cable ardiente hasta ti y cada amigo cercano: barre con él',
+    'TWIN RODS':'VARAS GEMELAS','two rods, and a wire between them':'dos varas, y un cable entre ellas',
+    'SNAPWIRE':'CABLE TENSO','run until the wire snaps: all of it explodes':'corre hasta romper el cable: estalla entero',
+    'RIDE THE LIGHTNING':'CABALGA EL RAYO','you ARE the bolt: run through the horde':'TÚ eres el rayo: atraviesa la horda',
+    'TAILWIND':'VIENTO A FAVOR','charge carries you: up to 8% faster on your feet':'la carga te lleva: hasta un 8% más rápido',
+    'up to 13% faster':'hasta un 13% más rápido','up to 18% faster':'hasta un 18% más rápido',
+    'OVERCHARGE':'SOBRECARGA','the more charge you carry the harder you hit: up to +16%':'cuanta más carga llevas, más fuerte pegas: hasta +16%',
+    'up to +28% spell damage':'hasta +28% de daño de hechizos','up to +40% spell damage':'hasta +40% de daño de hechizos',
+    'CLOSED CIRCUIT':'CIRCUITO CERRADO','the charge you lend friends bites 35% harder, and a full charge jolts you too':'la carga que prestas muerde un 35% más, y la carga llena también te electriza a ti',
+    'lent charge bites 70% harder':'la carga prestada muerde un 70% más','lent charge bites twice as hard':'la carga prestada muerde el doble'
+  }
+});
+// close the line the runner has been drawing. Long enough: it waits in pv.lnHit
+// for THUNDERLINE, which throws it as soon as it is ready (1.2s at most)
+function stEndLine(p){
+  const v=p.pv,l=v.ln,w=p.weapons.tline;
+  if(!l||!w||dist2(l[0],l[1],p.x,p.y)<LINE_MIN*LINE_MIN)return;
+  v.lnHit=[l[0],l[1],p.x,p.y,G.time+1.2];
+  if(w.t<0.23)w.t=0; // that was only fireSpell's re-check pause, not a cooldown
+}
 // ---- end storm ----
 
 
-// ---- stone ---- PATH OF STONE goes here
+// ---- stone ---- PATH OF STONE: plant your feet and the ground takes your side
+// The loop: stay within a step or two of one spot and pv.root fills (1.1s); walk
+// off and most of it is gone. Rooted, you are harder to hurt, every spell is
+// bigger, and the horde comes for YOU instead of your friends (p.lure).
+// RAISE WALL stands up on the horde's side of you, so where you plant yourself
+// decides who is safe; GROUNDSWELL grows with every stomp you do not walk away
+// from; ROLLING BOULDER bowls a lane; GUARDIAN SLABS ride on your friends.
+// What it may never do: hold, shove or fence a boss, a prop, a marching
+// formation or anything mid-attack; stop a boss's bullets; or block a player.
+// Look: grey-brown slabs standing up with a hard dark edge. Solid rock, never a
+// flat disc or a clean ring, and never warm enough to pass for a gold boss tell.
+const STONE={lit:'#d9c7ae',body:'#a08d78',mid:'#73665c',deep:'#2e2825',tan:'#c49a6c'};
+// one standing slab, foot at x,y
+function stSlab(g,x,y,w,h,seed){
+  if(h<1)return;
+  x=Math.round(x);y=Math.round(y);w=Math.max(2,Math.round(w));h=Math.round(h);
+  const lean=(seed*7&3)-1,x0=x-(w>>1),cut=Math.min(h-1,1+(seed&1)),tx=h>7?lean:0;
+  g.fillStyle=STONE.deep;g.fillRect(x0-1,y-h+cut,w+2,h-cut+1);g.fillRect(x0+tx,y-h-1,w-1,cut+2);
+  g.fillStyle=STONE.mid;g.fillRect(x0,y-h+cut,w,h-cut);
+  g.fillStyle=STONE.body;g.fillRect(x0,y-h+cut,Math.ceil(w*0.6),Math.max(1,h-cut-2));
+  g.fillStyle=STONE.lit;g.fillRect(x0+tx,y-h,Math.max(1,w-2),1);g.fillRect(x0,y-h+cut,1,Math.max(1,(h-cut)>>1));
+  if(w>5&&h>7){g.fillStyle=STONE.deep;g.fillRect(x0+(seed&3)+1,y-(h>>1),2,1);g.fillRect(x0+(seed&3)+2,y-(h>>1)+1,1,2);}
+}
+// a spire heaved up out of the ground: the shape of an attack, where slabs are shelter
+function stTooth(g,x,y,w,h,seed){
+  if(h<2)return;
+  x=Math.round(x);y=Math.round(y);const tip=x+((seed*5&3)-1.5)*w*0.18,a=w/2;
+  g.fillStyle=STONE.deep;g.beginPath();g.moveTo(x-a-1,y+1);g.lineTo(tip,y-h-1.5);g.lineTo(x+a+1,y+1);g.closePath();g.fill();
+  g.fillStyle=STONE.mid;g.beginPath();g.moveTo(x-a,y);g.lineTo(tip,y-h);g.lineTo(x+a,y);g.closePath();g.fill();
+  g.fillStyle=STONE.body;g.beginPath();g.moveTo(x-a,y);g.lineTo(tip,y-h);g.lineTo(x+a*0.1,y);g.closePath();g.fill();
+  g.fillStyle=STONE.lit;g.fillRect(Math.round(tip)-1,y-Math.round(h),1,Math.max(1,Math.round(h*0.3)));
+}
+function stBits(x,y,n,sp){
+  if(G.particles.length>780)return;
+  for(let i=0;i<n;i++){const a=Math.random()*TAU,s=sp*(0.4+Math.random()*0.7);
+    G.particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s*0.7-30,t:0.3+Math.random()*0.35,col:i%3?STONE.mid:STONE.lit,size:1+(i&1),drag:3});}
+}
+// what rock may hold back or carry: the walking horde and nothing with a script
+const stHolds=e=>canFreeze(e)&&!e.fixed&&!e.noTouch&&e.msp==null&&!e.def;
+// where the horde is, seen from x,y: a unit vector to the weight of it, or null
+function stThreat(x,y){
+  let sx=0,sy=0,n=0;
+  queryEnemies(x,y,210,e=>{const dx=e.x-x,dy=e.y-y,d=Math.hypot(dx,dy)||1;if(d>210||e.vulnMul===0)return;const w=(e.boss?6:1)/(d+30);sx+=dx/d*w;sy+=dy/d*w;n++;});
+  const l=Math.hypot(sx,sy);
+  if(!n)return null;
+  if(l>0.004*n)return [sx/l,sy/l];
+  const e=nearestEnemy(x,y,210),d=e&&Math.hypot(e.x-x,e.y-y); // ringed evenly: face the closest
+  return e?[(e.x-x)/(d||1),(e.y-y)/(d||1)]:null;
+}
+const stRoot=p=>(p.pv&&p.pv.root)||0;
+// is friend q beside or behind x,y when the horde stands towards tx,ty? (the lee of the rock)
+function inLee(x,y,tx,ty,q,r){
+  const dx=q.x-x,dy=q.y-y,d=Math.hypot(dx,dy);
+  return d<r&&(d<14||(dx*tx+dy*ty)/d<0.4);
+}
+const LEE_R=64,SWELL_MAX=4;
+definePath('stone',{
+  name:'PATH OF STONE',short:'STONE',col:'#c49a6c',light:['#c49a6c',0.12],ready:1,
+  gait:'stand', // the benches and tests let it hold its ground
+  desc:'the one the horde breaks on',
+  how:'PLANT YOUR FEET BETWEEN THE HORDE AND YOUR FRIENDS. STANDING STILL MAKES YOU STRONGER.',
+  actives:['wall','boulder','swell','guard'],first:['wall','boulder','swell'],ult:'mountain',
+  spells:{
+    wall:{name:'RAISE WALL',col:'#a08d78',max:6,desc:'a wall between you and the horde; friends behind it are shielded',
+      evoName:'RAMPART',evoDesc:'a long wall that grinds what leans on it',
+      alt:{name:'MARCHING WALL',desc:'the wall walks forward and ploughs the horde away',dmg:1.1},
+      sp:{a:22,b:21,c:3.8,r:0.93,h:1,hp:0,fx:'wall'}},
+    boulder:{name:'ROLLING BOULDER',col:'#c49a6c',max:6,desc:'a boulder bowls a lane through them; bigger when you stand firm',
+      evoName:'LANDSLIDE',evoDesc:'the whole hillside comes along',
+      alt:{name:'MONOLITH',desc:'one stone the size of a house',hits:-9,dmg:1.9,size:1.8},
+      sp:{a:30,b:13,c:1.7,r:0.93,h:1,hp:0.34,fx:'boulder'}},
+    swell:{name:'GROUNDSWELL',col:'#d9c7ae',max:6,desc:'the ground heaves; stay put and every heave is bigger than the last',
+      evoName:'WORLDHEAVE',evoDesc:'the ground forgets it was flat',
+      alt:{name:'EPICENTRE',desc:'a tight, brutal quake right around you',dmg:1.35,size:0.72},
+      sp:{a:14,b:6.4,c:1.55,r:0.94,h:1,hp:0,fx:'swell'}},
+    guard:{name:'GUARDIAN SLABS',col:'#d9c7ae',max:6,desc:'slabs shield you and every friend near, then fly at a foe',
+      evoName:'COLOSSUS GUARD',evoDesc:'thicker slabs, heavier throws',
+      alt:{name:'BURSTING SLABS',desc:'a slab that breaks blows the horde off your friend',dmg:0.85},
+      sp:{a:62,b:34,c:4.8,r:0.94,h:1,hp:0,fx:'guard'}},
+    mountain:{name:'WAKE THE MOUNTAIN',col:'#d9c7ae',max:4,ult:1,desc:'a ring of peaks: the horde outside, your friends inside',
+      evoName:'',evoDesc:'',sp:{a:80,b:32,c:12,r:0.94,h:1,hp:0,fx:'mountain'}}
+  },
+  pas:{
+    bedrock:{name:'BEDROCK',col:'#a08d78',ranks:3,vals:[0.18,0.24,0.3],
+      desc:['rooted, you and friends beside or behind you take 18% less damage','24% less damage in your lee','30% less damage in your lee']},
+    weight:{name:'WEIGHT OF AGES',col:'#c49a6c',ranks:3,vals:[0.16,0.28,0.4],
+      desc:['rooted, your spells hit 16% harder','rooted, 28% harder','rooted, 40% harder']},
+    answer:{name:'STONE ANSWERS',col:'#d9c7ae',ranks:3,vals:[1,1.5,2],
+      desc:['strike you and the ground strikes back, throwing them off','it strikes back 50% harder','it strikes back twice as hard']}
+  },
+  cast:{
+    wall(p,c){
+      const th=stThreat(c.ox,c.oy),near=th&&nearestEnemy(c.ox,c.oy,230);if(!near)return false;
+      // as far out as the closest of them allows: under their feet, not under yours
+      const far=clamp(Math.hypot(near.x-c.ox,near.y-c.oy)-10,24,54);
+      const root=stRoot(p),half=(24+c.lv*4.5)*(1+0.35*root)*c.mod.size,x=c.ox+th[0]*far,y=c.oy+th[1]*far;
+      const f={kind:'stwall',x,y,r:half,half,ang:Math.atan2(th[1],th[0]),dmg:c.dmg,march:c.alt?1:0,tick:0,n:Math.max(3,Math.round(half/6)),seed:(x|0)&63,t:3.6,dur:3.6};
+      stWallFoes(f,14,e=>{damageEnemy(e,c.dmg,p);}); // it hits whatever it comes up under
+      if(c.echo){f.t=f.dur=0.5;f.ground=1;f.own=p;G.fx.push(f);sfx('stwall');return;} // a mirror's wall crumbles as it lands
+      plant(p,f,2);
+      const amt=0.04+0.006*c.lv;
+      for(const q of G.players)if(!q.dead&&dist2(q.x,q.y,x,y)<95*95&&(q.x-x)*th[0]+(q.y-y)*th[1]<0&&giveShield(q,q.maxhp*amt,3.6))stBits(q.x,q.y,4,50);
+      stBits(x,y,8,80);G.shake=Math.max(G.shake,2);sfx('stwall');c.crText(x,y);
+    },
+    boulder(p,c){
+      const t=nearestEnemy(c.ox,c.oy,300);if(!t)return false;
+      const root=stRoot(p),r=(5+c.lv*0.65)*(1+0.4*root)*c.mod.size,a0=Math.atan2(t.y-c.oy,t.x-c.ox);
+      for(let i=0;i<c.hits;i++){
+        const a=a0+(i&1?-1:1)*Math.ceil(i/2)*0.4; // the first goes straight at them, the rest fan out
+        G.fx.push({kind:'strock',x:c.ox+Math.cos(a)*16,y:c.oy+Math.sin(a)*16,ang:a,r,spd:c.alt?105:135,dmg:c.dmg*(0.75+0.25*root),own:p,rad:0,seed:i*5+((G.time*3)&7),t:2.1,dur:2.1});
+      }
+      sfx('stroll');c.crText(c.ox,c.oy);
+    },
+    swell(p,c){
+      const v=p.pv,k=c.echo?Math.max(1,v.swell||1):Math.min(SWELL_MAX,(v.swell||0)+1),R0=(40+c.lv*3.6)*c.mod.size,R=R0*(1+0.2*(k-1));let near=false;
+      foesIn(c.ox,c.oy,R0*1.6,()=>{near=true;}); // it starts for whoever the last heave would reachif(!near)return false;
+      if(!c.echo)v.swell=k;
+      foesIn(c.ox,c.oy,R,e=>{damageEnemy(e,c.dmg*(1+0.22*(k-1))*(e.boss?1.9:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),16+6*k);});
+      if(!c.echo&&k===SWELL_MAX)friendsIn(p.x,p.y,R,q=>{if(q!==p)giveShield(q,q.maxhp*0.08,3);});
+      if(fxRoom())G.fx.push({kind:'stswell',ground:1,own:p,x:c.ox,y:c.oy,r:R,n:k,seed:(G.time*10)&63,t:0.55,dur:0.55});
+      if(!c.echo)G.shake=Math.max(G.shake,1+k*0.8);
+      sfx(k>2?'stheave':'stswell');c.crText(c.ox,c.oy);
+    },
+    guard(p,c){
+      if(!nearestEnemy(c.ox,c.oy,320))return false;
+      if(c.echo){ // a mirror has no friends to guard: it only throws
+        stThrow(p,c.ox,c.oy,c.dmg*0.8);return;
+      }
+      const amt=0.05+0.007*c.lv,who=G.players.filter(q=>!q.dead&&(q===p||dist2(p.x,p.y,q.x,q.y)<125*125));
+      if(who.length===1)who.push(p); // alone, you carry two
+      who.forEach((q,i)=>{
+        const got=giveShield(q,q.maxhp*amt,4.6);
+        G.fx.push({kind:'stguard',x:q.x,y:q.y,p:q,own:p,dmg:c.dmg,had:got&&q.shield>0?1:0,burst:c.alt?1:0,a:i*Math.PI+(q.idx||0),seed:i*3+1,t:4.6-i*0.25,dur:4.6});
+      });
+      sfx('stguard');c.crText(p.x,p.y);
+    },
+    mountain(p,c){
+      let n=0;foesIn(c.ox,c.oy,170,()=>{n++;});if(!n)return false;
+      if(c.echo){foesIn(c.ox,c.oy,96,e=>damageEnemy(e,c.dmg,p));return;}
+      G.fx.push({kind:'stmount',ground:1,own:p,x:p.x,y:p.y,r:92,dmg:c.dmg,tick:0,n:22,seed:(G.time*3)&63,t:5,dur:5});
+      foesIn(p.x,p.y,100,e=>damageEnemy(e,c.dmg,p));
+      friendsIn(p.x,p.y,96,q=>giveShield(q,q.maxhp*0.18,5));
+      G.shake=Math.max(G.shake,6);pflash(0.35,STONE.tan);setSlow(0.1);addText(p.x,p.y-16,'THE MOUNTAIN WAKES',STONE.lit);sfx('stmountain');
+    }
+  },
+  bulletHit(b,e){stBits(b.x,b.y,5,90);foesIn(b.x,b.y,26,o=>{if(o!==e)damageEnemy(o,b.dmg*0.5,b.owner);});knockFoe(e,Math.atan2(b.vy,b.vx),30);sfx('stcrack');},
+  bulletDraw(g,b,x,y){stSlab(g,x,y+5,6,9,((b.x*0.1)|0)&7);},
+  fx:{
+    stwall:{ // holds the walking horde on its far side; everybody else walks through
+      tick(f,dt){
+        const age=f.dur-f.t,c=Math.cos(f.ang),s=Math.sin(f.ang);
+        if(f.march&&age>0.25&&f.t>0.3){const nx=f.x+c*42*dt,ny=f.y+s*42*dt;if(!solidAt(nx,ny)){f.x=nx;f.y=ny;}}
+        if(f.t<0.25)return;
+        f.tick-=dt;const bite=f.tick<=0;if(bite)f.tick+=0.4;
+        stWallFoes(f,8,(e,n)=>{
+          if(stHolds(e)){const want=(age<0.2||n>=0?1:-1)*(8+e.r);moveCollide(e,c*(want-n),s*(want-n));}
+          if(bite&&f.own)damageEnemy(e,f.dmg*0.21*(e.boss?2.8:1),f.own);
+        });
+        // it stops arrows too, but only while no boss is up: a boss fight is dodged, not waited out
+        if(!(G.boss&&!G.boss.dead))for(const b of G.ebullets){
+          if(b.dead||b.boss)continue;
+          const dx=b.x-f.x,dy=b.y-f.y;
+          if(Math.abs(dx*c+dy*s)<8&&Math.abs(dy*c-dx*s)<f.half){b.dead=true;stBits(b.x,b.y,2,40);}
+        }
+      },
+      draw(g,f,x,y){
+        const up=Math.min(1,(f.dur-f.t)*6,f.t*5),tx=-Math.sin(f.ang),ty=Math.cos(f.ang),L=[];
+        for(let i=0;i<f.n;i++){const u=(i+0.5)/f.n*2-1;L.push([x+tx*u*f.half,y+ty*u*f.half,i]);}
+        L.sort((a,b)=>a[1]-b[1]); // the far end first
+        g.fillStyle='rgba(20,16,14,0.35)';for(const q of L)g.fillRect(Math.round(q[0])-6,Math.round(q[1])+4,12,3);
+        for(const q of L)stSlab(g,q[0]+(h2(q[2],f.seed,1)*2-1)*1.5,q[1]+6,9+(q[2]*3+f.seed&3),(13+9*h2(q[2],f.seed,2))*up,q[2]*3+f.seed);
+      }
+    },
+    strock:{ // rolls until it meets rock, a boss, or its breath runs out
+      tick(f,dt){
+        const c=Math.cos(f.ang),s=Math.sin(f.ang);
+        f.x+=c*f.spd*dt;f.y+=s*f.spd*dt;f.rad+=f.spd*dt/f.r;
+        let stop=solidAt(f.x,f.y);
+        foesIn(f.x,f.y,f.r,e=>{
+          if(e._rock>G.time)return;
+          e._rock=G.time+0.4;
+          damageEnemy(e,f.dmg*(e.boss?3:1),f.own);
+          if(e.boss){stop=true;return;}
+          if(!e.dead)knockFoe(e,f.ang+((e.x-f.x)*-s+(e.y-f.y)*c>0?0.55:-0.55),34); // bowled aside and along
+        });
+        if(Math.random()<dt*14)stBits(f.x,f.y+f.r*0.7,1,30);
+        if(stop&&f.t>0.05){f.t=0;stBits(f.x,f.y,12,120);sfx('stcrack');G.shake=Math.max(G.shake,2);}
+      },
+      draw(g,f,x,y,k){
+        const r=Math.round(f.r*Math.min(1,k*8)),X=Math.round(x),Y=Math.round(y-Math.abs(Math.sin(f.rad*1.5))*2);
+        g.fillStyle='rgba(20,16,14,0.4)';g.beginPath();g.ellipse(X,y+r*0.8,r,r*0.4,0,0,TAU);g.fill();
+        g.fillStyle=STONE.deep;g.beginPath();g.arc(X,Y,r+1,0,TAU);g.fill();
+        g.fillStyle=STONE.mid;g.beginPath();g.arc(X,Y,r,0,TAU);g.fill();
+        g.fillStyle=STONE.body;g.beginPath();g.arc(X-r*0.22,Y-r*0.25,r*0.7,0,TAU);g.fill();
+        g.fillStyle=STONE.lit;g.fillRect(X-Math.round(r*0.55),Y-Math.round(r*0.7),Math.max(2,Math.round(r*0.5)),Math.max(1,Math.round(r*0.16)));
+        g.fillStyle=STONE.deep; // cracks turning with the roll
+        for(let i=0;i<4;i++){const a=f.rad+i*1.7+f.seed,d=r*(0.35+0.4*h2(i,f.seed,3));g.fillRect(Math.round(X+Math.cos(a)*d)-1,Math.round(Y+Math.sin(a)*d),r>12?5:3,Math.max(1,Math.round(r*0.12)));}
+      }
+    },
+    stswell:{ // teeth of rock heaved up, one more broken row for every heave you stood through
+      draw(g,f,x,y,k){
+        const u=1-k,L=[];
+        for(let j=0;j<=f.n;j++){const d=f.r*(j+0.7)/(f.n+0.7),m=6+j*4,h=Math.sin(Math.PI*clamp(u*1.7-j*0.14,0,1))*(6+j*2.2);
+          if(h>1)for(let i=0;i<m;i++){const a=(i+0.5*h2(i,f.seed,j))*TAU/m,e=d*(0.9+0.16*h2(i,j,f.seed));L.push([x+Math.cos(a)*e,y+Math.sin(a)*e*0.94,h*(0.6+0.7*h2(j,i,f.seed)),i+j*3]);}}
+        L.sort((a,b)=>a[1]-b[1]);
+        for(const q of L)stTooth(g,q[0],q[1]+3,5+(q[3]%3),q[2],q[3]+f.seed);
+      }
+    },
+    stguard:{ // a slab hanging at a friend's side: breaks with their shield, or is thrown when its time is up
+      tick(f){
+        const q=f.p;if(!q||q.dead){f.t=0;return;}
+        f.x=q.x;f.y=q.y;
+        const broke=f.had&&q.shield<=0;
+        if(!broke&&f.t>0.03)return;
+        f.t=0;
+        if(broke&&f.burst){
+          foesIn(f.x,f.y,58,e=>{damageEnemy(e,f.dmg*1.2,f.own);if(!e.dead)knockFoe(e,Math.atan2(e.y-f.y,e.x-f.x),46);});
+          stBits(f.x,f.y,14,140);G.fx.push({kind:'stswell',ground:1,own:f.own,x:f.x,y:f.y,r:54,n:1,seed:f.seed,t:0.4,dur:0.4});sfx('stheave');
+        }else stThrow(f.own,f.x+Math.cos(f.a)*12,f.y-4,f.dmg*(broke?1.4:1));
+      },
+      draw(g,f,x,y,k){
+        const X=x+(Math.cos(f.a)<0?-15:15),Y=y+3+Math.sin(G.time*2.2+f.seed)*1.5; // at the shoulder: never across the hero's body
+        stSlab(g,X,Y+4,5,9*Math.min(1,(f.dur-f.t)*6),f.seed);
+      }
+    },
+    stfeet:{ // rock closing round the feet, tallest on the horde's side. Ground art: heroes, foes and boss tells all go over it
+      draw(g,f,x,y,k,W){
+        const L=[];
+        for(let i=-2;i<=2;i++){const a=f.ang+i*0.5;L.push([x+Math.cos(a)*15,y+5+Math.sin(a)*11,(9-Math.abs(i)*1.8)*f.n,i+5]);}
+        L.sort((a,b)=>a[1]-b[1]);for(const q of L)stSlab(g,q[0],q[1]+3,6,q[2],q[3]);
+        const p=f.own;
+        if(p&&p.pas&&p.pas.bedrock&&f.n>0.5)for(const q of G.players){ // a smaller guard for whoever shelters behind
+          if(q===p||q.dead||!inLee(f.x,f.y,Math.cos(f.ang),Math.sin(f.ang),q,LEE_R))continue;
+          const b=W(q.x,q.y);for(let i=-1;i<=1;i++){const a=f.ang+i*0.55;stSlab(g,b[0]+Math.cos(a)*13,b[1]+8+Math.sin(a)*9,4,6,i+4);}
+        }
+      },
+      glow(f,x,y){if(f.n>=1)glow(x,y+4,16,STONE.tan,0.16);}
+    },
+    stmount:{
+      tick(f,dt){
+        const age=f.dur-f.t;
+        friendsIn(f.x,f.y,f.r+4,q=>giveArmour(q,0.3,0.3));
+        f.tick-=dt;const bite=f.tick<=0;if(bite)f.tick+=0.5;
+        queryEnemies(f.x,f.y,f.r+12,e=>{
+          const dx=e.x-f.x,dy=e.y-f.y,d=Math.hypot(dx,dy)||1,lim=f.r+8+e.r;
+          if(d>lim+3)return;
+          if(bite)damageEnemy(e,f.dmg*0.35,f.own);
+          if(d<lim&&stHolds(e)&&f.t>0.3){const m=Math.min(lim-d,age<0.5?260*dt:120*dt);moveCollide(e,dx/d*m,dy/d*m);} // squeezed out through the peaks, not teleported
+        });
+        if(f.t<=0.02&&!f.hit){
+          f.hit=1;foesIn(f.x,f.y,f.r+46,e=>{damageEnemy(e,f.dmg*2,f.own);if(!e.dead)knockFoe(e,Math.atan2(e.y-f.y,e.x-f.x),60);});
+          for(let i=0;i<f.n;i+=2){const a=i*TAU/f.n;stBits(f.x+Math.cos(a)*f.r,f.y+Math.sin(a)*f.r,3,150);}
+          G.shake=Math.max(G.shake,6);sfx('stheave');
+        }
+      },
+      draw(g,f,x,y){
+        const up=Math.min(1,(f.dur-f.t)*3.2,f.t*6),L=[];
+        for(let i=0;i<f.n*2;i++){const a=i*TAU/(f.n*2)+h2(i,f.seed,1)*0.1,d=f.r+(i&1?9:-2)+5*h2(i,f.seed,3);L.push([x+Math.cos(a)*d,y+Math.sin(a)*d,i]);}
+        L.sort((a,b)=>a[1]-b[1]);
+        for(const q of L)stTooth(g,q[0],q[1]+6,(q[2]&1?10:15)+(q[2]*5+f.seed&3),((q[2]&1?14:26)+12*h2(q[2],f.seed,2))*up,q[2]*5+f.seed);
+      }
+    }
+  },
+  hooks:{
+    tick(p,dt){
+      const v=p.pv;
+      if(v.ax===undefined||dist2(p.x,p.y,v.ax,v.ay)>24*24){v.ax=p.x;v.ay=p.y;v.root=(v.root||0)*0.35;} // a dodge costs you, a shuffle does not
+      else v.root=Math.min(1,(v.root||0)+dt/1.1);
+      if(v.root<0.5)v.swell=0;
+      if(v.root>=1){if(!v.set){v.set=1;sfx('stset');stBits(p.x,p.y+5,6,60);}}else if(v.root<0.5)v.set=0;
+      if((v.thT=(v.thT||0)-dt)<=0){v.thT=0.25;v.th=stThreat(p.x,p.y)||v.th||[0,1];}
+      if(v.root>0.15){ // what everybody sees of it lives in G.fx, so guests do too
+        let f=v.feet;
+        if(!f||!(f.t>0)||G.fx.indexOf(f)<0){f=v.feet={kind:'stfeet',ground:1,own:p,dur:0.3};G.fx.push(f);}
+        f.t=0.3;f.x=p.x;f.y=p.y;f.n=v.root;f.ang=Math.atan2(v.th[1],v.th[0]);
+      }
+      p.lure=1-0.6*v.root; // the horde picks its target by distance x this
+      const r=p.pas.bedrock;
+      if(v.root>0.3)giveArmour(p,(r?PASSIVES.bedrock.vals[r-1]:0.1)*v.root,0.15);
+      if(r&&v.root>0.5)for(const q of G.players)if(q!==p&&!q.dead&&inLee(p.x,p.y,v.th[0],v.th[1],q,LEE_R))giveArmour(q,PASSIVES.bedrock.vals[r-1]*v.root,0.15);
+    },
+    power:p=>p.pas.weight?1+PASSIVES.weight.vals[p.pas.weight-1]*stRoot(p):1,
+    hurt(p,dmg){ // STONE ANSWERS. Boss hits wake it too, but it only ever moves the horde.
+      const v=p.pv;
+      if(!p.pas.answer||G.time<(v.ans||0))return;
+      v.ans=G.time+0.9;
+      const hit=(14+2.4*G.level)*PASSIVES.answer.vals[p.pas.answer-1]*p.dmgMul;
+      G.fx.push({kind:'stswell',ground:1,own:p,x:p.x,y:p.y,r:52,n:1,seed:(G.time*9)&63,t:0.4,dur:0.4});sfx('stswell');
+      after(0.02,()=>{if(!p.dead)foesIn(p.x,p.y,56,e=>{damageEnemy(e,hit,p);if(!e.dead)knockFoe(e,Math.atan2(e.y-p.y,e.x-p.x),38);});});
+    }
+  },
+  snd:{
+    stwall:[160,()=>{noiseHit(0.26,0.18,420);beep(110,0.2,'square',50,0.06);}],
+    stroll:[200,()=>{noiseHit(0.5,0.13,260);beep(70,0.4,'triangle',-20,0.11);}],
+    stswell:[120,()=>{noiseHit(0.14,0.13,380);beep(120,0.14,'triangle',-50,0.11);}],
+    stheave:[140,()=>{noiseHit(0.34,0.22,300);beep(72,0.34,'triangle',-34,0.2);}],
+    stguard:[250,()=>{noiseHit(0.08,0.10,1100);beep(240,0.12,'square',-40,0.045);}],
+    stcrack:[90,()=>{noiseHit(0.12,0.14,900);beep(170,0.08,'square',-90,0.05);}],
+    stset:[400,()=>{noiseHit(0.09,0.13,300);beep(95,0.12,'square',-20,0.07);}],
+    stmountain:[600,()=>{noiseHit(0.9,0.28,220);beep(55,0.9,'sawtooth',30,0.16);}]
+  },
+  es:{
+    'PATH OF STONE':'SENDA DE LA PIEDRA','STONE':'PIEDRA',
+    'the one the horde breaks on':'donde la horda se rompe',
+    'PLANT YOUR FEET BETWEEN THE HORDE AND YOUR FRIENDS. STANDING STILL MAKES YOU STRONGER.':'PLÁNTATE ENTRE LA HORDA Y TUS AMIGOS. QUEDARTE QUIETO TE HACE MÁS FUERTE.',
+    'RAISE WALL':'ALZAR MURO','a wall between you and the horde; friends behind it are shielded':'un muro entre la horda y tú; los amigos detrás quedan protegidos',
+    'RAMPART':'BALUARTE','a long wall that grinds what leans on it':'un muro largo que muele lo que se apoya en él',
+    'MARCHING WALL':'MURO EN MARCHA','the wall walks forward and ploughs the horde away':'el muro avanza y se lleva a la horda por delante',
+    'ROLLING BOULDER':'ROCA RODANTE','a boulder bowls a lane through them; bigger when you stand firm':'una roca abre un pasillo entre ellos; mayor si te mantienes firme',
+    'LANDSLIDE':'DERRUMBE','the whole hillside comes along':'la ladera entera viene detrás',
+    'MONOLITH':'MONOLITO','one stone the size of a house':'una piedra del tamaño de una casa',
+    'GROUNDSWELL':'MAR DE TIERRA','the ground heaves; stay put and every heave is bigger than the last':'el suelo se alza; quédate y cada sacudida será mayor que la anterior',
+    'WORLDHEAVE':'SACUDIDA DEL MUNDO','the ground forgets it was flat':'el suelo olvida que era llano',
+    'EPICENTRE':'EPICENTRO','a tight, brutal quake right around you':'un temblor corto y brutal a tu alrededor',
+    'GUARDIAN SLABS':'LOSAS GUARDIANAS','slabs shield you and every friend near, then fly at a foe':'losas que te protegen a ti y a tus amigos cercanos, y luego vuelan contra un enemigo',
+    'COLOSSUS GUARD':'GUARDIA COLOSAL','thicker slabs, heavier throws':'losas más gruesas, golpes más pesados',
+    'BURSTING SLABS':'LOSAS EXPLOSIVAS','a slab that breaks blows the horde off your friend':'la losa que se rompe aparta a la horda de tu amigo',
+    'WAKE THE MOUNTAIN':'DESPIERTA LA MONTAÑA','a ring of peaks: the horde outside, your friends inside':'un anillo de picos: la horda fuera, tus amigos dentro',
+    'BEDROCK':'ROCA MADRE','rooted, you and friends beside or behind you take 18% less damage':'plantado, tú y los amigos a tu lado o detrás recibís un 18% menos de daño',
+    '24% less damage in your lee':'24% menos de daño a tu abrigo','30% less damage in your lee':'30% menos de daño a tu abrigo',
+    'WEIGHT OF AGES':'PESO DE LOS SIGLOS','rooted, your spells hit 16% harder':'plantado, tus hechizos pegan un 16% más',
+    'rooted, 28% harder':'plantado, un 28% más','rooted, 40% harder':'plantado, un 40% más',
+    'STONE ANSWERS':'LA PIEDRA RESPONDE','strike you and the ground strikes back, throwing them off':'si te golpean, el suelo devuelve el golpe y los aparta',
+    'it strikes back 50% harder':'lo devuelve un 50% más fuerte','it strikes back twice as hard':'lo devuelve el doble de fuerte'
+  }
+});
+// foes touching a wall (thick = half its depth): cb(foe, signed distance off its face, + = the horde's side)
+function stWallFoes(f,thick,cb){
+  const c=Math.cos(f.ang),s=Math.sin(f.ang);
+  queryEnemies(f.x,f.y,f.half+thick,e=>{
+    const dx=e.x-f.x,dy=e.y-f.y,n=dx*c+dy*s;
+    if(!e.dead&&e.vulnMul!==0&&Math.abs(n)<thick+e.r+0.5&&Math.abs(dy*c-dx*s)<f.half+e.r*0.4)cb(e,n);
+  });
+}
+// throw a slab: slow to start, never misses for long
+function stThrow(p,x,y,dmg){
+  const t=nearestEnemy(x,y,300);if(!t)return;
+  const a=Math.atan2(t.y-y,t.x-x);
+  G.bullets.push({x,y,vx:Math.cos(a)*250,vy:Math.sin(a)*250,r:4,dmg,life:1.6,owner:p,col:STONE.body,path:'stone',home:7,homeR:320,tgt:null});
+  sfx('stguard');
+}
 // ---- end stone ----
 
 
@@ -7150,7 +7841,7 @@ function spawnAdd(o){
   const e={type:o.type||'add',def:o.def||null,spr:o.spr,x:o.x,y:o.y,r:o.r||6,
     hp,maxhp:hp,sp:o.sp||0,dmg:addDmg(o.dmg||0),xp:o.xp||4,
     flash:0,fuse:-1,shootT:o.shootT===undefined?999:o.shootT,orbCd:{},slow:1,boss:false,
-    noTouch:!!o.noTouch,huntLv:0,hunted:false,life:o.life===undefined?-1:o.life,
+    noTouch:!!o.noTouch,fixed:!o.sp,huntLv:0,hunted:false,life:o.life===undefined?-1:o.life,
     scale:o.scale||1,barCol:o.barCol||null};
   if(o.extra)Object.assign(e,o.extra);
   G.enemies.push(e);
@@ -11702,9 +12393,10 @@ function update(dt){
     if(tickFoeStatus(e,dt))continue; // frozen solid: it does nothing at all this frame
     let tgt=null,bd=1e9;
     for(const p of alive){
-      const d=dist2(e.x,e.y,p.x,p.y);
+      const d=dist2(e.x,e.y,p.x,p.y)*(e.boss?1:p.lure||1); // a rooted stone mage looks closer than they are
       if(d<bd){bd=d;tgt=p;}
     }
+    if(tgt&&tgt.lure<1)bd=dist2(e.x,e.y,tgt.x,tgt.y);
     const dd=Math.sqrt(bd)||1;
     let vx=tgt?(tgt.x-e.x)/dd:0,vy=tgt?(tgt.y-e.y)/dd:0;
     let sp=e.sp;

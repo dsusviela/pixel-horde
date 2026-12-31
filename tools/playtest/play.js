@@ -157,8 +157,8 @@ renderHUD=function(){
   y+=42;
   if(bk.banked>0&&G.mode==='classic')y+=ptWrap(g,ptL('+'+bk.banked+' LEVEL-UP'+(bk.banked>1?'S':'')+' AFTER THE WAVE','+'+bk.banked+' MEJORA'+(bk.banked>1?'S':'')+' TRAS LA OLEADA'),cx,y,12,'#ffd23e',W-24,1,1);
   if(G.road){
-    const R=G.road,L=R.place==='ford'?R.piers:R.place==='lantern'?R.lamps.filter(q=>q.big):R.place==='crystal'?R.hearts:R.graves,n=L.filter(q=>q.done).length;
-    if(R.place!=='slagmaw')y+=ptWrap(g,(R.place==='ford'?ptL('ISLANDS BUILT ','ISLAS HECHAS '):R.place==='lantern'?ptL('BEACONS LIT ','ALMENARAS '):R.place==='crystal'?ptL('CRYSTALS SHATTERED ','CRISTALES ROTOS '):ptL('GRAVES SHUT ','TUMBAS CERRADAS '))+n+'/'+L.length,cx,y,12,'#fff2c0',W-24,1,1);
+    const P=ptPlace(),L=P.list&&G.waveState==='fight'?P.list(G.road):null;
+    if(L)y+=ptWrap(g,ptL(...P.count)+L.filter(q=>q.done).length+'/'+L.length,cx,y,12,'#fff2c0',W-24,1,1);
   }else if(isCampaign()&&G.waveState==='fight'){
     if(G.objective)y+=ptWrap(g,G.objective,cx,y,12,G.objectiveCol||'#57e86b',Math.min(420,W-24),2,1);
     y+=ptWrap(g,((G.waveQuota-G.waveSpawned)+G.enemies.length)+' LEFT',cx,y,12,'#d8c9a3',W-24,1,1);
@@ -322,7 +322,7 @@ function ptGoal(p,ai){
     const R=({hulk:138,star:165,blade:155}[B.def&&B.def.id]||90)+ai.slot*8,rad=(R-d)/40,ux=-dy/d*ai.dir+dx/d*rad,uy=dx/d*ai.dir+dy/d*rad,l=Math.hypot(ux,uy)||1;
     return [p.x+ux/l*60,p.y+uy/l*60,1,1];
   }
-  if(G.road&&G.road.lava&&!me.dead&&(roadMolten(me.x,me.y)||G.road.channels.some(c=>me.x>c.a-14&&me.x<c.b+14))){
+  if(G.road&&G.road.lava&&!me.dead&&(roadMolten(me.x,me.y)||G.road.channels.concat(G.road.lakes||[]).some(c=>me.x>c.a-14&&me.x<c.b+14))){
     // on the lava: abreast of you, so the road you choose is a wide one and stays. You steer.
     const l=Math.hypot(me.faceX,me.faceY)||1,s=(ai.slot&1?-1:1)*(ai.slot>1?46:24),still=G.time-(me.stepT||0)>0.3,a=G.time*2.2+ai.slot*2;
     return still?[me.x+Math.cos(a)*24,me.y+Math.sin(a)*24,2,1.6]:[me.x-me.faceY/l*s+me.faceX/l*6,me.y+me.faceX/l*s+me.faceY/l*6,2,1.8];
@@ -373,73 +373,122 @@ function ptThink(p,ai){
   }
   ai.mx=mx;ai.my=my;
 }
-// THE ROAD: the shared road bots (road-bots.js) do the footwork, but only once you have begun it.
-// Graves and lava are yours: a friend takes the other half of a circle you have started.
+// THE ROAD. Everything this page knows about one place sits in one row: adding a place is adding a row
+// (a place without one still plays: light to walk to, plain escort friends, no hint, no counter).
+//   list(R)       what there is to do there, for the counter        count  its words, [en, es]
+//   tip(R,me,T)   one line of help, or null once it has been done (T = PT.did, kept for the run)
+//   join(p,ai,me,R)  a friend's stick when you have begun something they can join, or null
+//   leave(p,ai,me,R,off)  what friends keep their feet off: it is yours to do. off(x,y,r,push)
+// Footwork comes from the shared road bots (road-bots.js); friends join in, they never start.
 const ptCirc={g:null,a:0,turn:0};
+const ptSame=(p,me,first)=>first?[me,p]:[p,me]; // who walks which way round
+const ptAs=(p,ai,verb,players,road)=>ROADBOTS.verbs[verb](Object.assign(Object.create(G),{players,road:Object.assign(Object.create(G.road),road)}),p,ai.mem,{style:'verb'});
+const ptRound=(p,ai,me,verb)=>ptCirc.g&&Math.abs(ptCirc.turn)>0.8&&ptNear(G.players.filter(q=>q!==me),ptCirc.g.x,ptCirc.g.y)===p?ptAs(p,ai,verb,ptSame(p,me,ptCirc.turn>0),{targets:[ptCirc.g]}):null;
+const ptByMe=(L,me,r)=>L.some(q=>!q.done&&dist2(q.x,q.y,me.x,me.y)<r*r);
+const PT_ROAD={
+  lantern:{list:R=>R.lamps.filter(q=>q.big),count:['BEACONS LIT ','ALMENARAS '],
+    tip(R,me,T){
+      const E=R.ember;if(!E)return null;
+      if(E.on>=0&&T.on>=0&&E.on!==T.on)T.pass=1;T.on=E.on;if(R.stats.lamp)T.lamp=1;
+      if(E.on<0)return T.lamp?null:ptL('PICK UP THE LIGHT','RECOGE LA LUZ');
+      if(!T.lamp)return ptL('TAKE IT TO A DARK LAMP. IT GROWS AS YOU GO, THEN BURNS THEM ALL','LLÉVALA A UN FAROL APAGADO. CRECE Y LUEGO LOS QUEMA A TODOS');
+      return !T.pass&&E.on===0&&E.q>0.45?ptL('TOUCH A FRIEND: THE LIGHT BURSTS AND THEY HOLD IT','TOCA A UN AMIGO: LA LUZ ESTALLA Y PASA A SUS MANOS'):null;
+    },
+    leave(p,ai,me,R,off){ // no light picked up, nobody who holds it touched (you touch them), no lamp lit
+      const E=R.ember;if(!E)return;
+      if(E.on<0)off(E.x,E.y,32,1);
+      else if(E.on!==p.idx){const h=G.players[E.on];off(h.x,h.y,34);}
+      else for(const q of R.lamps)if(!q.done)off(q.x,q.y,q.r+16,1);
+    }},
+  barrow:{list:R=>R.graves,count:['GRAVES SHUT ','TUMBAS CERRADAS '],
+    tip:(R,me)=>!R.stats.seal&&ptByMe(R.graves,me,170)?ptL('WALK A FULL CIRCLE AROUND THE GRAVE TO SHUT IT','CAMINA EN CÍRCULO ALREDEDOR DE LA TUMBA PARA CERRARLA'):null,
+    join:(p,ai,me)=>ptRound(p,ai,me,'circle')},
+  ford:{list:R=>R.piers,count:['ISLANDS BUILT ','ISLAS HECHAS '],
+    tip:(R,me)=>!R.stats.pier&&ptByMe(R.piers,me,75)?ptL('WALK ALL OVER THE STONE RING WITH YOUR FRIEND: IT BECOMES AN ISLAND','PISAD TODO EL ANILLO DE PIEDRAS JUNTOS: SERÁ UNA ISLA')
+      :R.stats.drown<6&&R.channels.some(k=>me.x>k.a-120&&me.x<k.b)?ptL('WALK ONTO THE LAVA. IT COOLS UNDER YOU AND SINKS BEHIND YOU, WITH THEM ON IT','CAMINA SOBRE LA LAVA. SE ENFRÍA BAJO TUS PIES Y SE HUNDE DETRÁS, CON ELLOS ENCIMA'):null},
+  crystal:{list:R=>R.hearts,count:['CRYSTALS SHATTERED ','CRISTALES ROTOS '],
+    tip(R,me,T){
+      if(R.push[0].n>2||R.stats.heart)T.cut=1;
+      if(!T.cut&&R.fields.some(f=>me.x>f.a-110&&me.x<f.b))return ptL('PUSH INTO THE CRYSTAL TO CUT A WAY THROUGH','EMPUJA CONTRA EL CRISTAL PARA ABRIRTE CAMINO');
+      return !R.stats.heart&&ptByMe(R.hearts,me,130)?ptL('REACH THE HEART OF THE CRYSTAL AND IT ALL SHATTERS, WITH THEM','LLEGA AL CORAZÓN DEL CRISTAL Y TODO ESTALLA, ELLOS TAMBIÉN'):null;
+    },
+    join(p,ai,me,R){ // a way beside yours that turns in to meet it, which rings the crystal
+      if(me.dead||G.time-PT.cutT>1.5||ai.slot>1||!inField(me.x)||dist2(p.x,p.y,me.x,me.y)>150*150)return null;
+      if(R.push[p.idx].solo>=5)return ptCutTo(p,me.x,me.y);
+      const l=Math.hypot(me.faceX,me.faceY)||1,s=ai.slot?-1:1;return ptCutTo(p,me.x+(me.faceX*14-me.faceY*s*46)/l,me.y+(me.faceY*14+me.faceX*s*46)/l);
+    },
+    leave(p,ai,me,R,off){for(const q of R.hearts)if(!q.done)off(q.x,q.y,38,1);}},
+  frost:{list:R=>R.wells,count:['WELLS LIT ','POZOS ENCENDIDOS '],
+    tip(R,me){
+      const q=R.chill[0].q;
+      if(!(q>0))return ptByMe(R.springs,me,190)?ptL('STEP INTO THE COLD SPRING','PISA EL MANANTIAL HELADO'):null;
+      if(!R.stats.well)return ptL('CARRY THE COLD ACROSS THE LAVA TO A DARK WELL','LLEVA EL FRÍO SOBRE LA LAVA HASTA UN POZO APAGADO');
+      if(R.stats.ice<5&&G.enemies.some(e=>e.statue&&!e.dead&&dist2(e.x,e.y,me.x,me.y)<120*120))return ptL('WALK INTO THE FROZEN ONES: THEY SHATTER','CHOCA CON LOS CONGELADOS: SE HACEN AÑICOS');
+      return R.stats.lake?null:ptL('LIGHT ALL ITS WELLS AND THE WHOLE LAKE FREEZES','ENCIENDE TODOS SUS POZOS Y SE HELARÁ EL LAGO ENTERO');
+    },
+    // you carry the cold: one friend at a time comes for a share (it bursts), best with foes about. And once
+    // you have lit a well of this lake a friend takes the one furthest from you, never the last: that is yours
+    join(p,ai,me,R){
+      const C=R.chill;if(me.dead||!(C[0].q>0))return null;
+      if(!(C[p.idx].q>0)){
+        if(C[0].q<0.4||ptNear(G.players.filter(q=>q!==me&&!(C[q.idx].q>0)),me.x,me.y)!==p||dist2(p.x,p.y,me.x,me.y)>150*150)return null;
+        if(C[0].q<0.9&&G.enemies.filter(e=>!e.dead&&!e.statue&&dist2(e.x,e.y,me.x,me.y)<80*80).length<4)return null;
+        return ptTo(p,me.x,me.y,0.3);
+      }
+      const L=R.lakes.find(l=>me.x>l.a-60&&me.x<l.b+20),open=L?L.wells.filter(q=>!q.done):[];
+      if(open.length<2||!L.wells.some(q=>q.done&&q.by===0))return null;
+      const w=open.slice().sort((a,b)=>dist2(b.x,b.y,me.x,me.y)-dist2(a.x,a.y,me.x,me.y))[0];
+      if(ptNear(G.players.filter(q=>q!==me&&C[q.idx].q>0),w.x,w.y)!==p)return null;
+      ai.well=w;return ptTo(p,w.x,w.y,0.5);
+    },
+    leave(p,ai,me,R,off){
+      const mine=ai.well;ai.well=null;if(!(R.chill[p.idx].q>0)){for(const q of R.springs)off(q.x,q.y,34,1);for(const q of R.wells)if(q.done)off(q.x,q.y,38,1);} // their cold comes from you
+      else for(const q of R.wells)if(!q.done&&q!==mine)off(q.x,q.y,40,1);
+    }},
+  vale:{list:R=>R.tombs,count:['DEAD FREED ','MUERTOS LIBRES '],
+    tip(R,me,T){
+      if(R.spirits.length&&R.t>3&&!T.spirit)T.spirit=G.time;
+      if(!R.stats.free&&ptByMe(R.tombs,me,170))return ptL('CUT A FULL CIRCLE THROUGH THE CRYSTAL, ALL THE WAY AROUND THE GRAVE','ABRE UN CÍRCULO COMPLETO EN EL CRISTAL, ALREDEDOR DE LA TUMBA');
+      return T.spirit&&G.time-T.spirit<5?ptL('THE DEAD YOU SET FREE WALK WITH YOU AND STRIKE FOR YOU','LOS MUERTOS QUE LIBERAS CAMINAN CONTIGO Y ATACAN POR TI'):null;
+    },
+    join:(p,ai,me)=>ptRound(p,ai,me,'free'),
+    leave(p,ai,me,R,off){for(const q of R.tombs)if(!q.done&&q!==(ptCirc.g&&Math.abs(ptCirc.turn)>0.8?ptCirc.g:null))off(q.x,q.y,TOMB_WALL+10,1);}}
+};
+const ptPlace=()=>G.road&&PT_ROAD[G.road.place]||{};
 function ptRoadWatch(){
   const R=G.road,me=G.players[0],c=ptCirc;PT.roadTip=null;if(!R||!me||me.dead)return;
-  const g=R.lines?ptNear(R.graves.filter(q=>!q.done),me.x,me.y):null,d=g?Math.hypot(me.x-g.x,me.y-g.y):1e9;
+  const L=R.lines?roadPlots().filter(q=>!q.done):[],g=ptNear(L,me.x,me.y),d=g?Math.hypot(me.x-g.x,me.y-g.y):1e9;
   if(!g||d>g.r+60){c.g=null;c.turn=0;}
-  else{const a=Math.atan2(me.y-g.y,me.x-g.x);if(c.g!==g){c.g=g;c.turn=0;}else{const q=a-c.a;c.turn=c.turn*0.997+Math.atan2(Math.sin(q),Math.cos(q));}c.a=a;}
-  // one line of help the first time each verb is needed, gone once it has been done
-  const E=R.ember,T=PT.did;
-  if(R.push[0].n>0)PT.cutT=G.time;if(R.push[0].n>2||R.stats.heart)T.cut=1;
-  if(E){
-    if(E.on>=0&&T.on>=0&&E.on!==T.on)T.pass=1;T.on=E.on;
-    if(!T.lamp&&R.stats.lamp)T.lamp=1;
-    if(E.on<0){if(!T.lamp)PT.roadTip=ptL('PICK UP THE LIGHT','RECOGE LA LUZ');}
-    else if(!T.lamp)PT.roadTip=ptL('TAKE IT TO A DARK LAMP. IT GROWS AS YOU GO, THEN BURNS THEM ALL','LLÉVALA A UN FAROL APAGADO. CRECE Y LUEGO LOS QUEMA A TODOS');
-    else if(!T.pass&&E.on===0&&E.q>0.45)PT.roadTip=ptL('TOUCH A FRIEND: THE LIGHT BURSTS AND THEY HOLD IT','TOCA A UN AMIGO: LA LUZ ESTALLA Y PASA A SUS MANOS');
-  }else if(R.place==='crystal'){
-    if(!T.cut&&R.fields.some(f=>me.x>f.a-110&&me.x<f.b))PT.roadTip=ptL('PUSH INTO THE CRYSTAL TO CUT A WAY THROUGH','EMPUJA CONTRA EL CRISTAL PARA ABRIRTE CAMINO');
-    else if(!R.stats.heart&&R.hearts.some(q=>!q.done&&dist2(q.x,q.y,me.x,me.y)<130*130))PT.roadTip=ptL('REACH THE HEART OF THE CRYSTAL AND IT ALL SHATTERS, WITH THEM','LLEGA AL CORAZÓN DEL CRISTAL Y TODO ESTALLA, ELLOS TAMBIÉN');
-  }else if(R.place==='barrow'&&!R.stats.seal&&d<170)PT.roadTip=ptL('WALK A FULL CIRCLE AROUND THE GRAVE TO SHUT IT','CAMINA EN CÍRCULO ALREDEDOR DE LA TUMBA PARA CERRARLA');
-  else if(R.place==='ford'){
-    const q=ptNear(R.piers.filter(t=>!t.done),me.x,me.y),ch=R.channels.some(k=>me.x>k.a-120&&me.x<k.b);
-    if(q&&!R.stats.pier&&dist2(q.x,q.y,me.x,me.y)<75*75)PT.roadTip=ptL('WALK ALL OVER THE STONE RING WITH YOUR FRIEND: IT BECOMES AN ISLAND','PISAD TODO EL ANILLO DE PIEDRAS JUNTOS: SERÁ UNA ISLA');
-    else if(ch&&R.stats.drown<6)PT.roadTip=ptL('WALK ONTO THE LAVA. IT COOLS UNDER YOU AND SINKS BEHIND YOU, WITH THEM ON IT','CAMINA SOBRE LA LAVA. SE ENFRÍA BAJO TUS PIES Y SE HUNDE DETRÁS, CON ELLOS ENCIMA');
-  }
+  else{const a=Math.atan2(me.y-g.y,me.x-g.x);if(c.g!==g){c.g=g;c.turn=0;}else{const q=a-c.a;c.turn=c.turn*(R.place==='vale'?0.9995:0.997)+Math.atan2(Math.sin(q),Math.cos(q));}c.a=a;} // cutting your way round is slower than walking it
+  if(R.push[0].n>0)PT.cutT=G.time;
+  const P=ptPlace();if(P.tip&&G.waveState==='fight')PT.roadTip=P.tip(R,me,PT.did);
 }
 function ptRoad(p,ai){
-  const R=G.road,me=G.players[0],m=ai.mem||(ai.mem={});if(!R)return null;
-  if(R.place==='crystal'&&G.waveState==='fight'){const s=ptCut(p,ai,me);if(s)return s;}
-  if(G.players.some(q=>q.dead))return null;
-  if(G.waveState==='boss')return ROADBOTS.play(G,p,m,{style:R.flood||ai.slot===0?'verb':'kite'});
-  if(ptCirc.g&&Math.abs(ptCirc.turn)>0.8&&ptNear(G.players.filter(q=>q!==me),ptCirc.g.x,ptCirc.g.y)===p)
-    return ROADBOTS.verbs.circle(Object.assign(Object.create(G),{players:ptCirc.turn>0?[me,p]:[p,me],road:{targets:[ptCirc.g],goal:R.goal}}),p,m,{style:'verb'});
-  return null;
+  const R=G.road,me=G.players[0],down=G.players.find(q=>q.dead),to=down||me;if(!R)return null;
+  ai.mem=ai.mem||{};
+  if(G.waveState==='boss'&&!down)return ROADBOTS.play(G,p,ai.mem,{style:R.flood||ai.slot===0?'verb':'kite'});
+  if(G.waveState!=='fight')return null;
+  const P=ptPlace(),s=!down&&P.join?P.join(p,ai,me,R):null;if(s)return s;
+  // left behind walls: straight through them to you, or to whoever has fallen
+  const far=Math.hypot(to.x-p.x,to.y-p.y);
+  return roadCuts()&&far>(R.place==='vale'&&!down?80:30)&&ptWalled(p,to)?ptCutTo(p,to.x,to.y):null;
 }
-// The pass: once you are cutting, a friend cuts a way beside yours and turns in to meet it, which
-// rings the crystal. One left behind the walls comes straight to you, or to whoever has fallen.
-function ptCut(p,ai,me){
-  const R=G.road,to=G.players.find(q=>q.dead)||me,d=Math.hypot(to.x-p.x,to.y-p.y),wall=R.push[p.idx].at;
-  let x=to.x,y=to.y,go=false;
-  if(ptWalled(p,to)&&d>30)go=true;
-  if(to===me&&!me.dead&&G.time-PT.cutT<1.5&&d<150&&ai.slot<2&&inField(me.x)){
-    go=true;
-    if(R.push[p.idx].solo<5){const l=Math.hypot(me.faceX,me.faceY)||1,s=ai.slot?-1:1;x=me.x+(me.faceX*14-me.faceY*s*46)/l;y=me.y+(me.faceY*14+me.faceX*s*46)/l;}
-  }
-  if(!go)return null;
-  const dx=x-p.x,dy=y-p.y,a=ROADBOTS.dodge(G,p,22),k=wall?0.15:0.6;
+function ptTo(p,x,y,care){
+  const dx=x-p.x,dy=y-p.y,l=Math.hypot(dx,dy)||1,a=ROADBOTS.dodge(G,p,24),ux=dx/l+a.x*care,uy=dy/l+a.y*care,k=Math.max(1,Math.hypot(ux,uy));return {x:ux/k,y:uy/k};
+}
+function ptCutTo(p,x,y){
+  const wall=G.road.push[p.idx].at,dx=x-p.x,dy=y-p.y,a=ROADBOTS.dodge(G,p,22),k=wall?0.15:0.6;
   let ux=Math.abs(dx)>6?Math.sign(dx):0,uy=Math.abs(dy)>6?Math.sign(dy):0;
   if(wall&&ux&&uy){if(Math.abs(dx)>Math.abs(dy))uy=0;else ux=0;} // square to the wall cuts cleaner
   ux+=a.x*k;uy+=a.y*k;const l=Math.max(1,Math.hypot(ux,uy));return {x:ux/l,y:uy/l};
 }
 function ptWalled(p,q){const n=Math.ceil(Math.hypot(q.x-p.x,q.y-p.y)/10);for(let i=1;i<n;i++)if(solidAt(p.x+(q.x-p.x)*i/n,p.y+(q.y-p.y)*i/n))return true;return false;}
-// What is yours to do, friends leave alone: they pick up no light and touch nobody who holds it (you
-// touch them), a friend holding it lights no lamp, and the hearts of the crystal wait for you.
 function ptLeave(p,ai){
-  const R=G.road,E=R.ember,off=(x,y,r,out)=>{
+  const P=ptPlace();if(!P.leave||G.waveState!=='fight'||G.players.some(q=>q.dead))return;
+  P.leave(p,ai,G.players[0],G.road,(x,y,r,out)=>{
     const dx=x-p.x,dy=y-p.y,d=Math.hypot(dx,dy)||1;if(d>=r)return;
     const k=ai.mx*dx/d+ai.my*dy/d,c=out?k+0.5:k;if(c>0){ai.mx-=dx/d*c;ai.my-=dy/d*c;}
-  };
-  if(G.waveState!=='fight'||G.players.some(q=>q.dead))return;
-  if(E){
-    if(E.on<0)off(E.x,E.y,32,1);
-    else if(E.on!==p.idx){const h=G.players[E.on];off(h.x,h.y,34);}
-    else for(const q of R.lamps)if(!q.done)off(q.x,q.y,q.r+16,1);
-  }
-  if(R.place==='crystal')for(const q of R.hearts)if(!q.done)off(q.x,q.y,38,1);
+  });
 }
 function ptDrive(dt){
   ptRoadWatch();
@@ -533,13 +582,26 @@ startLevelup=function(free){
   ptLevel0(free);
 };
 function ptQuiet(){G.texts.length=0;G.particles.length=0;G.flashMsg=null;G.flashT=0;G.subFlash=null;G.subFlashT=0;G.subQueue=[];}
+// a late start drafts at random; its second path would always be the first on the list, so name one each
+const PT_SECOND=['blood','storm','grove','dawn'],ptGear0=roadGear;
+roadGear=function(levels,school){
+  const t0=takeOffer;
+  takeOffer=function(pk,f){if(pk.p.school&&pk.offers[0]&&pk.offers[0].kind==='school'){const j=pk.offers.findIndex(o=>o.id===PT_SECOND[pk.p.idx]);if(j>=0)pk.sel=j;}return t0(pk,f);};
+  try{ptGear0(levels,school);}finally{takeOffer=t0;}
+};
+// the acts of THE ROAD: each ends with its boss, the place without a verb of its own
+const ptActs=()=>{const A=[[]];ROAD_PLACES.forEach((q,i)=>{A[A.length-1].push(i);if(!q.hint&&i<ROAD_PLACES.length-1)A.push([]);});return A;};
 const PT_SCENES=[
   // THE ROAD: connected places from the first one, dressed and ready to walk
   {id:'road',big:1,need:()=>typeof startRoad!=='undefined',name:['The Road','El Camino'],
-    d:['Five places, one walk. Carry a light through the dark, circle graves, cool lava, cut through crystal. What you do is still standing when you reach the boss.','Cinco lugares, un solo camino. Lleva una luz por la oscuridad, rodea tumbas, enfría lava, corta cristal. Lo que hagas seguirá en pie al llegar al jefe.'],at:1,soon:['Coming next','Próximamente'],
-    // from the first place it opens on your path choice; a later one arrives dressed, and the boss finds
-    // about half of what the road before him leaves (nobody who jumped there has done any of it)
-    go(){PT.did={on:-1};PT.cutT=-9;startRoad(ROAD_PLACES[PT.at].id,PT.at?{school:['destro','frost','necro','illusion'],keep:PT.keep===0?{}:PT.keep===1?{beacons:3,graves:5,piers:4,crystals:4}:{beacons:2,graves:3,piers:2,crystals:2}}:{});}},
+    d:['Carry a light through the dark, circle graves, cool lava, cut through crystal. What you do is still standing when you reach the boss. Beyond him the second act begins.','Lleva una luz por la oscuridad, rodea tumbas, enfría lava, corta cristal. Lo que hagas seguirá en pie al llegar al jefe. Tras él empieza el segundo acto.'],at:1,soon:['Coming next','Próximamente'],
+    // from the first place it opens on your path choice; a later one arrives dressed (from Act 2 on with a second
+    // path), and finds about half of what the road before it leaves, unless the button says all or nothing
+    go(){
+      PT.did={on:-1};PT.cutT=-9;
+      const all={beacons:3,graves:5,piers:4,crystals:4,wells:4,spirits:4},half={beacons:2,graves:3,piers:2,crystals:2,wells:2,spirits:2};
+      startRoad(ROAD_PLACES[PT.at].id,PT.at?{school:['destro','frost','necro','illusion'],keep:PT.keep===0?{}:PT.keep===1?all:PT.keep||half}:{});
+    }},
   // Two-player spells: shows itself when the game has a DUETS table. Everyone walks one path, all
   // different, so each couple has one spell of its own and it is plain whose it is.
   {id:'duet',need:()=>typeof DUETS!=='undefined',name:['Two-player spells','Hechizos a dúo'],
@@ -678,13 +740,17 @@ const PT_UI={
     for(const sc of PT_SCENES){
       const ready=!sc.need||sc.need(),b=ptEl('button','card'+(ready&&sc.big?' first big':'')),tx=ptEl('span','tx');
       tx.append(ptEl('b',null,ptL(...sc.name)),ptEl('span','d',ready?ptL(...sc.d):ptL(...sc.soon)));b.appendChild(tx);
-      if(ready)ptTap(b,()=>{PT.scene=sc;PT.at=0;if(sc.ask)ptShow(sc.ask);else{PT.myPath=null;ptStart(sc);}});else b.disabled=true;
+      if(ready)ptTap(b,()=>{PT.scene=sc;PT.at=0;PT.keep=null;if(sc.ask)ptShow(sc.ask);else{PT.myPath=null;ptStart(sc);}});else b.disabled=true;
       ready?cs.appendChild(b):PT.late=b;
       if(ready&&sc.at){ // or straight to one of its places
-        const l=ptEl('div','at');l.appendChild(ptEl('span','small',ptL('Or start at','O empieza en')));
-        const go=(t,i,k)=>l.appendChild(ptTap(ptEl('button',null,t),()=>{PT.scene=sc;PT.myPath=null;PT.at=i;PT.keep=k;ptStart(sc);})),end=ROAD_PLACES.length-1;
-        ROAD_PLACES.forEach((q,i)=>{if(i<end)go(ptTitle(tr(q.name)),i,null);}); // the boss twice: what the road was for
-        const bn=ptTitle(tr(ROAD_PLACES[end].name));go(ptL(bn+', all done',bn+', todo hecho'),end,1);go(ptL(bn+', nothing done',bn+', nada hecho'),end,0);cs.appendChild(l);
+        cs.appendChild(ptEl('span','small at0',ptL('Or start at','O empieza en')));
+        ptActs().forEach((A,n)=>{
+          const l=ptEl('div','at');l.appendChild(ptEl('span','small',ptL('Act ','Acto ')+(n+1)));
+          const go=(t,i,k)=>l.appendChild(ptTap(ptEl('button',null,t),()=>{PT.scene=sc;PT.myPath=null;PT.at=i;PT.keep=k;ptStart(sc);}));
+          for(const i of A){const q=ROAD_PLACES[i],nm=ptTitle(tr(q.name)).replace(/^(The|El|La|Los|Las) /,'');
+            if(q.hint)go(nm,i,null);else{go(nm+ptL(', all done',', todo hecho'),i,1);go(nm+ptL(', nothing done',', nada hecho'),i,0);}} // a boss twice: what the road was for
+          cs.appendChild(l);
+        });
       }
     }
     if(PT.late){cs.appendChild(PT.late);PT.late=null;}
@@ -741,11 +807,12 @@ const PT_UI={
     if(PT.err)box.appendChild(ptEl('p','small',ptL('Something broke: ','Algo falló: ')+PT.err));
   },
   end(box){
-    const win=G.state==='victory';
-    box.appendChild(ptEl('h2',null,win?ptL('You won','Habéis ganado'):ptL('The party fell','El grupo ha caído')));
+    const win=G.state==='victory',R=G.road,on=win&&R?ROAD_PLACES[R.pi+1]:null,edge=win&&R&&!on&&ROAD_PLACES[R.pi].hint; // the road is still being built: its last place may not be a boss
+    box.appendChild(ptEl('h2',null,edge?ptL('The road ends here, for now','El camino acaba aquí, por ahora'):win?ptL('You won','Habéis ganado'):ptL('The party fell','El grupo ha caído')));
     box.appendChild(ptEl('p',null,ptWhere()+' · '+ptL('level ','nivel ')+G.level+' · '+fmtTime(G.time)));
     const l=ptEl('div','mates');for(const p of G.players){const s=ptEl('span',null,(p.idx?'P'+(p.idx+1):ptL('You','Tú'))+': '+p.kills+ptL(' kills, ',' bajas, ')+p.revives+ptL(' revives',' reanimaciones'));s.style.color=PCOLORS[p.col];l.appendChild(s);}box.appendChild(l);
-    box.appendChild(ptTap(ptEl('button','btn go',ptL('Play it again','Otra vez')),ptAgain));
+    if(on)box.appendChild(ptTap(ptEl('button','btn go',ptL('On to Act 2: ','Al acto 2: ')+ptTitle(tr(on.name))),()=>{PT.at=R.pi+1;PT.keep=Object.assign({},R.kept);ptStart(PT.last.sc);})); // what you left standing goes with you
+    box.appendChild(ptTap(ptEl('button','btn'+(on?'':' go'),ptL('Play it again','Otra vez')),ptAgain));
     box.appendChild(ptTap(ptEl('button','btn',ptL('Try something else','Probar otra cosa')),ptHome));
   }
 };

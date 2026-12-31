@@ -42,8 +42,8 @@ function makeRng(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;re
 // ---------- canvas ----------
 const screenC=document.getElementById('screen');
 const sctx=screenC.getContext('2d');
-const view=document.createElement('canvas');
-const ctx=view.getContext('2d');
+let view=document.createElement('canvas'); // let: a card's picture swaps in its own (inBox)
+let ctx=view.getContext('2d');
 // ---- density plumbing ----
 // A world unit is what a buffer pixel used to be; nothing gameplay-facing
 // changes. DEN = buffer pixels per world unit, applied once per frame as
@@ -66,7 +66,8 @@ let SUBPX=Q.get('lite')===null;        // sub-unit motion: W2V/drawSpriteC round
 // matching the art. ?zoom=1 restores the old framing; boss arenas keep their own window.
 const ZOOM=Math.max(0.7,Math.min(2,parseFloat(Q.get('zoom'))||1.8));
 const DEV=/[?&]dev/.test(location.search);
-const lightC=document.createElement('canvas'),lctx=lightC.getContext('2d'); // step 4
+let lightC=document.createElement('canvas'),lctx=lightC.getContext('2d'); // step 4
+const spellC=document.createElement('canvas'),spctx=spellC.getContext('2d'); // the party's spells while a boss is up (drawSpells)
 function resize(){
   const dpr=Math.min(window.devicePixelRatio||1,2);
   screenC.width=Math.floor(innerWidth*dpr);
@@ -1476,6 +1477,14 @@ const ES={
   'two warglaives, spinning where you stand':'dos guadañas girando a tu alrededor',
   '24 BOSSES, BACK TO BACK':'24 JEFES, UNO TRAS OTRO'
 };
+Object.assign(ES,{
+  'IT JOINS THE FIRST: FROM NOW ON IT CHANGES EVERY HIT YOU LAND':'SE UNE A LA PRIMERA: DESDE AHORA CAMBIA CADA GOLPE QUE DAS',
+  'ALL YOUR SPELLS COME FROM IT. A SECOND ONE OPENS WHEN THE FIRST BOSS FALLS':'TODOS TUS HECHIZOS SALEN DE ELLA. LA SEGUNDA SE ABRE AL CAER EL PRIMER JEFE',
+  'IT CASTS BY ITSELF. YOU WILL FIND THE OTHERS LATER':'SE LANZA SOLO. LOS OTROS LLEGARÁN DESPUÉS',
+  'NEXT PICK: IT EVOLVES':'LA PRÓXIMA: EVOLUCIONA',
+  '(A): TAKE IT':'(A): ELEGIR','LEFT / RIGHT: CHOOSE      (A) OR SPACE: TAKE IT':'IZQUIERDA / DERECHA: MIRAR      (A) O ESPACIO: ELEGIR',
+  'EASY ONES':'LAS FÁCILES','YOU CAST':'TÚ LANZAS'
+});
 const ES_RX=[
   [/^P(\d) WALKS THE PATH OF (.+)$/,m=>'P'+m[1]+' SIGUE LA '+tr('PATH OF '+m[2])],
   [/^FUSED! \+(\d+)% DMG$/,m=>'¡FUSIONADO! +'+m[1]+'% DAÑO'],
@@ -2045,11 +2054,12 @@ const SCHOOLS={
     actives:['shadowb','decay','plague','inflict'],first:['shadowb','decay','plague'],
     passives:['leech','dtouch'],ult:'souls'}
 };
-// the nine, in the order the PATH screen shows them. SCHOOL_IDS holds only the
+// the nine, in the order their duets are named. SCHOOL_IDS holds only the
 // ones a player may pick today (`ready`); definePath() refreshes it.
 const PATH_ORDER=['destro','illusion','necro','frost','storm','stone','blood','grove','dawn'];
+const PATH_SHOWN=['destro','stone','storm','frost','illusion','necro','blood','grove','dawn']; // on the PATH screen: the three a newcomer can read at a glance come first
 const SCHOOL_IDS=[];
-const refreshPaths=()=>{SCHOOL_IDS.length=0;for(const id of PATH_ORDER)if(SCHOOLS[id]&&SCHOOLS[id].ready)SCHOOL_IDS.push(id);};
+const refreshPaths=()=>{SCHOOL_IDS.length=0;for(const id of PATH_SHOWN)if(SCHOOLS[id]&&SCHOOLS[id].ready)SCHOOL_IDS.push(id);};
 refreshPaths();
 const PASSIVES={
   ba:{name:'BURNING AFFLICTION',school:'destro',col:'#ff7a1a',ranks:3,vals:[1.18,1.32,1.45],
@@ -3241,10 +3251,12 @@ function bursterPop(e){
     }
   }
 }
-function explode(x,y,radius,dmg,owner,hurtPlayers){
-  addParticles(x,y,'#ffb62e',18,120);
-  addParticles(x,y,'#ff5a3d',12,90);
-  G.fx.push({kind:'boom',x,y,r:radius,t:0.25,dur:0.25});
+const PLAGUE_COL='#9fe84a';
+// `col` tints a friendly burst: an orange ring means boss danger
+function explode(x,y,radius,dmg,owner,hurtPlayers,col){
+  addParticles(x,y,col||'#ffb62e',18,120);
+  addParticles(x,y,col?'#c04aff':'#ff5a3d',12,90);
+  G.fx.push({kind:'boom',col,x,y,r:radius,t:0.25,dur:0.25});
   G.shake=Math.max(G.shake,3);
   sfx('boom');
   if(dmg>0&&owner!==undefined){
@@ -3447,6 +3459,18 @@ function fireWeapon(p,id,w,dt){
 // Friend can echo any cast from the clone's spot at reduced power.
 const BLASTER_SP={a:10,b:2,c:0.72,r:0.90,h:1,hp:0.5,fx:'seek'};
 const spellDef=id=>id==='blaster'?BLASTER_SP:WEAPONS[id].sp;
+// what a level is worth. The casts and the cards read the same lines, so a card cannot be wrong
+const rawDmg=(id,lv)=>{const d=spellDef(id);return d.a+d.b*lv;};
+const spellCd=(id,lv,m)=>{const d=spellDef(id);return d.c*Math.pow(d.r,lv-1)*m.cd;};
+const painMul=lv=>1+Math.floor(0.4*(lv-1)),lanceLen=hits=>180+hits*42;
+// what an evolution does beyond evoMod: [first form, second form]. A claw all the way round hits a little softer
+const EVO_DMG={rend:[0.7,1]},EVO_SIZE={rend:[1,1.05],heartburst:[1.2,1],briar:[1.35,1],strangle:[1.4,1],lifebloom:[1.35,1],twindawn:[1.2,1.35]};
+const evoPart=(T,id,mod)=>mod===EVO_NONE||!T[id]?1:T[id][mod.alt?1:0];
+const RAD={ // px, before an evolution's own size
+  meteor:lv=>26+lv*2.5,eblast:lv=>28+lv*4,mirage:lv=>44+lv*4,decay:lv=>auraRad('decay',lv),plague:lv=>36+lv*3,
+  fnova:lv=>52+lv*5,blizzard:lv=>40+lv*4,clap:lv=>58+lv*6,wall:lv=>24+lv*4.5,boulder:lv=>5+lv*0.65,swell:lv=>40+lv*3.6,
+  rend:lv=>47+lv*3.5,heartburst:lv=>50+lv*4.5,briar:lv=>15+lv*0.6,strangle:lv=>26+lv*1.5,lifebloom:lv=>36+lv*2,twindawn:lv=>38+lv*3.5
+};
 // Knowledge Aura: the best ring covering you wins — deliberately no stacking
 function kaHaste(p){
   let best=0;
@@ -3488,8 +3512,7 @@ function metImpact(mx,my,r){
     col:Math.random()<0.5?'#6b5a4a':'#3a3028',size:2,drag:1.3});
 }
 function spellDmg(p,id,lv,mul){
-  const d=spellDef(id);
-  let dmg=(d.a+d.b*lv)*p.dmgMul*mul*pathMul(p,'power',id);
+  let dmg=rawDmg(id,lv)*p.dmgMul*mul*pathMul(p,'power',id);
   if(p.pas.ba)dmg*=PASSIVES.ba.vals[p.pas.ba-1];
   let crit=false;
   if(p.pas.hh&&Math.random()<PASSIVES.hh.vals[p.pas.hh-1]){dmg*=2;crit=true;}
@@ -3500,8 +3523,7 @@ function fireSpell(p,id,w,dt){
   if(w.t>0)return;
   const cap=WEAPONS[id]?WEAPONS[id].max:6;
   const m=evoMod(id,w),lv=Math.min(w.lv,cap)+m.lv;
-  const d=spellDef(id);
-  let cd=d.c*Math.pow(d.r,lv-1)*m.cd;
+  let cd=spellCd(id,lv,m);
   cd*=1-Math.max(kaHaste(p),pathMax(p,'haste')); // hastes never add up: the best one counts
   if(!castSpell(p,id,lv,p.x,p.y,1,false,m)){w.t=0.22;return;} // nothing in reach — re-check soon, keep the cooldown
   w.t=cd;
@@ -3602,7 +3624,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
         if(d<360*360)cands.push({e,d});
       }
       cands.sort((u,v)=>u.d-v.d);
-      const lenS=180+hits*42,WS=(4+lv*1.1)*M.size;
+      const lenS=lanceLen(hits),WS=(4+lv*1.1)*M.size;
       let tgt=near,bestScore=-1;
       for(const c of cands.slice(0,8)){
         const ca=Math.atan2(c.e.y-oy,c.e.x-ox),cx=Math.cos(ca),cy=Math.sin(ca);
@@ -3620,7 +3642,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
       // should spear a whole column front to back, not mow a swathe — so the
       // extra targets come from the line running further, and the beam itself
       // stays a thin molten thread.
-      const len=180+hits*42;
+      const len=lanceLen(hits);
       const ex=ox+Math.cos(a)*len,ey=oy+Math.sin(a)*len;
       // Narrow on purpose, and narrowest at rank 1. Widening this to a flat 22
       // did fix the card's numbers, but it bought them the wrong way — a fat
@@ -3678,7 +3700,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
         // close-range stone sails past its target before bursting
         const dx=mx-p.x,dy=my-p.y,dd=Math.hypot(dx,dy)||1,spd=340;
         G.bullets.push({x:p.x,y:p.y,vx:dx/dd*spd,vy:dy/dd*spd,r:4,dmg,
-          life:dd/spd,tx:mx,ty:my,owner:p,col,rocket:true,aoe:(26+lv*2.5)*M.size,
+          life:dd/spd,tx:mx,ty:my,owner:p,col,rocket:true,aoe:RAD.meteor(lv)*M.size,
           ghost:1,met:1,trail:true,trailCol:i%2?'#ffb62e':'#ff5a3d',sparkTrail:true});
       });
       crText(tgt.x,tgt.y);
@@ -3768,7 +3790,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
       // stayed a single small pop at every level. It is now what the data always
       // said it was: `h + hp*(lv-1)` blooms walking the knot, and with that it
       // is Illusion's answer to FLAME SIGIL.
-      const R=(28+lv*4)*M.size,n=hits;
+      const R=RAD.eblast(lv)*M.size,n=hits;
       sfx('ablast');
       // the blooms are joined into a constellation once the last one lands, so
       // a big cast leaves a shape on the screen instead of n unrelated pops
@@ -3827,7 +3849,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
       // re-dazing anything that wanders into it.
       const tgt=nearestEnemy(ox,oy,300);
       if(!tgt)return false;
-      const R=(44+lv*4)*M.size,stunDur=lv>6?2.0:1.5;
+      const R=RAD.mirage(lv)*M.size,stunDur=lv>6?2.0:1.5;
       // the dream opens as a wide prismatic dome and then stays on the ground
       // for as long as the daze lasts, so you can see the window you bought
       if(fxRoom()){
@@ -3875,7 +3897,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
     case 'pain':{ // inflict pain: one lance of agony for the biggest thing alive
       const tgt=relicTarget(p,340);
       if(!tgt)return false;
-      const mult=1+Math.floor(0.4*(lv-1));
+      const mult=painMul(lv);
       // Necromancy does not fire beams — it runs a nerve between two bodies.
       // The old `lance` here was LAVA RAY's fat molten bar in violet, which
       // read as Destruction wearing a different colour. This one is thin,
@@ -3907,7 +3929,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
         
         life:2.0,owner:p,col,trail:true,trailCol:'#6fe84a',glow:true,
         rocket:true,aoe:30+lv*3,
-        plague:{dmg:dmg*0.55,r:36+lv*3,owner:p,id:++G.plagueSeq,depth:0}});
+        plague:{dmg:dmg*0.55,r:RAD.plague(lv),owner:p,id:++G.plagueSeq,depth:0}});
       addParticles(ox,oy,'#6fe84a',5,50);
       sfx('plaguecast');
       break;}
@@ -4020,7 +4042,7 @@ definePath('frost',{
       sfx('icebolt');c.crText(c.ox,c.oy);
     },
     fnova(p,c){
-      const R=(52+c.lv*5)*c.mod.size,flash=c.mod!==EVO_NONE&&!c.alt;let n=0;
+      const R=RAD.fnova(c.lv)*c.mod.size,flash=c.mod!==EVO_NONE&&!c.alt;let n=0;
       const b=G.boss,far=b&&!b.dead&&dist2(c.ox,c.oy,b.x,b.y)<(R+45+b.r)*(R+45+b.r)&&isCold(b); // the cold already in a giant answers from further off
       foesIn(c.ox,c.oy,R,()=>{n++;});
       if(!n&&!far)return false;
@@ -4035,7 +4057,7 @@ definePath('frost',{
     },
     blizzard(p,c){
       const t=nearestEnemy(c.ox,c.oy,300);if(!t)return false;
-      const R=(40+c.lv*4)*c.mod.size;
+      const R=RAD.blizzard(c.lv)*c.mod.size;
       const f={kind:'frzone',x:c.alt?p.x:t.x,y:c.alt?p.y:t.y,r:R,dps:c.dmg,walk:c.alt?1:0,tick:0,t:3.2,dur:3.2,ground:1,own:p,seed:(G.time*7)|0};
       if(c.echo)G.fx.push(f);else plant(p,f,2); // a mirror's thin storm never takes the place of a real one
       sfx('icestorm');c.crText(t.x,t.y);
@@ -4304,7 +4326,7 @@ definePath('storm',{
       G.shake=Math.max(G.shake,2);sfx('stline');c.crText(x2,y2);
     },
     clap(p,c){
-      const need=c.alt?0.5:0.98,R=(58+c.lv*6)*c.mod.size;let near=false;
+      const need=c.alt?0.5:0.98,R=RAD.clap(c.lv)*c.mod.size;let near=false;
       if(!c.echo&&p.chg<need)return false;
       foesIn(c.ox,c.oy,R,e=>{if(c.echo||e.boss||dist2(e.x,e.y,c.ox,c.oy)<(R*0.62+e.r)*(R*0.62+e.r))near=true;}); // a giant is struck from the edge of it
       if(!near)return false;
@@ -4638,7 +4660,7 @@ definePath('stone',{
       const th=stThreat(c.ox,c.oy),near=th&&nearestEnemy(c.ox,c.oy,230);if(!near)return false;
       // as far out as the closest of them allows: under their feet, not under yours
       const far=clamp(Math.hypot(near.x-c.ox,near.y-c.oy)-10,24,54);
-      const root=stRoot(p),half=(24+c.lv*4.5)*(1+0.35*root)*c.mod.size,x=c.ox+th[0]*far,y=c.oy+th[1]*far;
+      const root=stRoot(p),half=RAD.wall(c.lv)*(1+0.35*root)*c.mod.size,x=c.ox+th[0]*far,y=c.oy+th[1]*far;
       const f={kind:'stwall',x,y,r:half,half,ang:Math.atan2(th[1],th[0]),dmg:c.dmg,march:c.alt?1:0,tick:0,n:Math.max(3,Math.round(half/6)),seed:(x|0)&63,t:3.6,dur:3.6};
       stWallFoes(f,14,e=>{damageEnemy(e,c.dmg,p);}); // it hits whatever it comes up under
       if(c.echo){f.t=f.dur=0.5;f.ground=1;f.own=p;G.fx.push(f);sfx('stwall');return;} // a mirror's wall crumbles as it lands
@@ -4649,7 +4671,7 @@ definePath('stone',{
     },
     boulder(p,c){
       const t=nearestEnemy(c.ox,c.oy,300);if(!t)return false;
-      const root=stRoot(p),r=(5+c.lv*0.65)*(1+0.4*root)*c.mod.size,a0=Math.atan2(t.y-c.oy,t.x-c.ox);
+      const root=stRoot(p),r=RAD.boulder(c.lv)*(1+0.4*root)*c.mod.size,a0=Math.atan2(t.y-c.oy,t.x-c.ox);
       for(let i=0;i<c.hits;i++){
         const a=a0+(i&1?-1:1)*Math.ceil(i/2)*0.4; // the first goes straight at them, the rest fan out
         G.fx.push({kind:'strock',x:c.ox+Math.cos(a)*16,y:c.oy+Math.sin(a)*16,ang:a,r,spd:c.alt?105:135,dmg:c.dmg*(0.75+0.25*root),own:p,rad:0,seed:i*5+((G.time*3)&7),t:2.1,dur:2.1});
@@ -4657,7 +4679,7 @@ definePath('stone',{
       sfx('stroll');c.crText(c.ox,c.oy);
     },
     swell(p,c){
-      const v=p.pv,k=c.echo?Math.max(1,v.swell||1):Math.min(SWELL_MAX,(v.swell||0)+1),R0=(40+c.lv*3.6)*c.mod.size,R=R0*(1+0.2*(k-1));let near=false;
+      const v=p.pv,k=c.echo?Math.max(1,v.swell||1):Math.min(SWELL_MAX,(v.swell||0)+1),R0=RAD.swell(c.lv)*c.mod.size,R=R0*(1+0.2*(k-1));let near=false;
       foesIn(c.ox,c.oy,R0*1.6,()=>{near=true;}); // it starts for whoever the last heave would reach
       if(!near)return false;
       if(!c.echo)v.swell=k;
@@ -4986,7 +5008,7 @@ definePath('blood',{
   cast:{
     // everything within arm's reach, in the half facing the nearest foe
     rend(p,c){
-      let R=(47+c.lv*3.5)*(c.alt?1.05:1),t=closest(c.ox,c.oy,R);
+      let R=RAD.rend(c.lv)*evoPart(EVO_SIZE,'rend',c.mod),t=closest(c.ox,c.oy,R);
       if(!t){t=closest(c.ox,c.oy,R*1.7);if(!t||!t.boss)return false;R*=1.7;} // a giant bleeds at a longer arm: he throws you out before you are close
       const full=c.mod!==EVO_NONE&&!c.alt,a=Math.atan2(t.y-c.oy,t.x-c.ox);let n=0;
       bleedSelf(p,c,0.02);
@@ -4994,7 +5016,7 @@ definePath('blood',{
         const d=Math.atan2(e.y-c.oy,e.x-c.ox)-a;
         if(!full&&Math.abs(Math.atan2(Math.sin(d),Math.cos(d)))>1.45&&dist2(e.x,e.y,c.ox,c.oy)>200)return;
         const low=c.alt&&e.hp<e.maxhp*0.5;
-        bloodMark(p,e,c.echo);damageEnemy(e,c.dmg*(full?0.7:low?(e.boss?1.5:2.5):1)*(e.boss?1.25:1),p);
+        bloodMark(p,e,c.echo);damageEnemy(e,c.dmg*(full?EVO_DMG.rend[0]:low?(e.boss?1.5:2.5):1)*(e.boss?1.25:1),p);
         if(n++<5)drink(p,e,1.3,c.echo);
         if(c.alt&&e.dead)drink(p,e,2,c.echo);
         if(n<8)bloodDrops(e.x,e.y,2,70);
@@ -5030,7 +5052,7 @@ definePath('blood',{
       sfx('blhook');c.crText(p.x,p.y);
     },
     heartburst(p,c){
-      const m=lackOf(p),R=(50+c.lv*4.5+34*m)*(c.mod!==EVO_NONE&&!c.alt?1.2:1);let n=0;
+      const m=lackOf(p),R=(RAD.heartburst(c.lv)+34*m)*evoPart(EVO_SIZE,'heartburst',c.mod);let n=0;
       foesIn(c.ox,c.oy,R*0.8,()=>{n++;});
       if(!n)return false;
       n=0;bleedSelf(p,c,0.06);
@@ -5397,9 +5419,9 @@ definePath('grove',{
     briar(p,c){
       if(c.echo)return echoThorn(p,c,1.6);
       if(!closest(p.x,p.y,210))return false;
-      const big=c.mod!==EVO_NONE&&!c.alt?1.35:1,n=c.hits;
+      const big=evoPart(EVO_SIZE,'briar',c.mod),n=c.hits;
       for(let i=0;i<n;i++){const s=seedSpot(p,i,n);
-        plant(p,{kind:'grbriar',x:s[0],y:s[1],r:(15+c.lv*0.6)*big,n:c.alt?1:0,seed:(Math.random()*64)|0,_dmg:c.dmg,t:big>1?7.5:6,dur:big>1?7.5:6},12);}
+        plant(p,{kind:'grbriar',x:s[0],y:s[1],r:RAD.briar(c.lv)*big,n:c.alt?1:0,seed:(Math.random()*64)|0,_dmg:c.dmg,t:big>1?7.5:6,dur:big>1?7.5:6},12);}
       sfx('grthorn');c.crText(p.x,p.y);
     },
     snapdragon(p,c){
@@ -5414,14 +5436,14 @@ definePath('grove',{
       if(!closest(p.x,p.y,210))return false;
       const n=c.hits,A=c.mod!==EVO_NONE&&!c.alt;
       for(let i=0;i<n;i++){const s=seedSpot(p,i,n);
-        plant(p,{kind:'grsnare',x:s[0],y:s[1],r:12,n:0,_g:0,_busy:G.time,half:c.alt?1:0,_R:(26+c.lv*1.5)*(A?1.4:1),_dmg:c.dmg,_arm:0.35,seed:(Math.random()*64)|0,t:13,dur:13},7);}
+        plant(p,{kind:'grsnare',x:s[0],y:s[1],r:12,n:0,_g:0,_busy:G.time,half:c.alt?1:0,_R:RAD.strangle(c.lv)*evoPart(EVO_SIZE,'strangle',c.mod),_dmg:c.dmg,_arm:0.35,seed:(Math.random()*64)|0,t:13,dur:13},7);}
       sfx('grthorn');c.crText(p.x,p.y);
     },
     lifebloom(p,c){
       if(c.echo)return echoThorn(p,c,1.6);
       if(!closest(p.x,p.y,180))return false;
       const f=tendOr(p,'grbloom',2,[p.x,p.y+3],(x,y)=>({kind:'grbloom',x,y,r:0,half:c.alt?1:0,_cd:0.5,t:15,dur:15}));
-      f._dmg=c.dmg;f._R=(36+c.lv*2)*(c.mod!==EVO_NONE&&!c.alt?1.35:1);f._mend=1.6+c.lv*0.25;c.crText(p.x,p.y);sfx('grgrow');
+      f._dmg=c.dmg;f._R=RAD.lifebloom(c.lv)*evoPart(EVO_SIZE,'lifebloom',c.mod);f._mend=1.6+c.lv*0.25;c.crText(p.x,p.y);sfx('grgrow');
     },
     oldoak(p,c){
       if(c.echo)return echoThorn(p,c,2);
@@ -5793,11 +5815,11 @@ definePath('dawn',{
     },
     // TWIN DAWNS: close in on the same knot from two sides
     twindawn(p,c){
-      const far=dawnFar(p),wide=c.mod===EVO_A?1.2:1,pts=dawnPts(p,c.hits,c.echo),at=[];
-      let R=(38+c.lv*3.5)*far*wide,mul=1;
+      const far=dawnFar(p),wide=c.mod===EVO_A?EVO_SIZE.twindawn[0]:1,pts=dawnPts(p,c.hits,c.echo),at=[];
+      let R=RAD.twindawn(c.lv)*far*wide,mul=1;
       if(c.alt&&pts.length){
         const q=pts[0],d=Math.sqrt(q.d);
-        at.push([(c.ox+q.x)/2,(c.oy+q.y)/2]);R*=1.35;mul=lerp(2.9,1.2,clamp((d-30)/100,0,1));
+        at.push([(c.ox+q.x)/2,(c.oy+q.y)/2]);R*=EVO_SIZE.twindawn[1];mul=lerp(2.9,1.2,clamp((d-30)/100,0,1));
       }else{at.push([c.ox,c.oy]);for(const q of pts)at.push([q.x,q.y]);}
       let n=0;for(const q of at)foesIn(q[0],q[1],R,()=>{n++;});
       if(!n)return false;
@@ -7130,7 +7152,7 @@ function startLevelup(free){
   G.levelupPicks=pickers.map(p=>({p,offers:buildOffers(p),sel:1,done:false,openT:0}));
   // PATH rows start each player on a different path, so four people mashing A
   // (or four dead pads) do not end up as four of the same mage
-  for(const pk of G.levelupPicks)if(pk.offers[0].kind==='school')pk.sel=pk.p.idx*Math.max(1,pk.offers.length>>2)%pk.offers.length;
+  for(const pk of G.levelupPicks)if(pk.offers[0].kind==='school')pk.sel=pk.p.idx%pk.offers.length;
   sfx('levelup');
 }
 function applyOffer(p,o){
@@ -13469,7 +13491,7 @@ function updateClassicWaves(dt){
 // UPDATE
 // ============================================================
 function update(dt){
-  const pads=pollPads();
+  const pads=G.simPad?[G.simPad]:pollPads(); // a card's picture walks by itself
 
   if(G.state==='title'){
     for(const pad of pads){
@@ -14023,13 +14045,13 @@ function update(dt){
       // frame quantization can carry a bullet a few px past where its life
       // ran out; a meteor bursts at its mark, so snap back before exploding
       if(b.met){b.x=b.tx;b.y=b.ty;}
-      if(b.rocket){explode(b.x,b.y,b.aoe,b.plague?0:b.dmg,b.owner);if(b.met)metImpact(b.x,b.y,b.aoe);}
+      if(b.rocket){explode(b.x,b.y,b.aoe,b.plague?0:b.dmg,b.owner,0,b.plague&&PLAGUE_COL);if(b.met)metImpact(b.x,b.y,b.aoe);}
       b.dead=true;continue;
     }
     // ghost bolts pass through rock: a seeker that banks into a pillar mid-turn
     // and dies there reads as broken, not as terrain mattering
     if(!b.ghost&&solidAt(b.x,b.y)){
-      if(b.rocket)explode(b.x,b.y,b.aoe,b.plague?0:b.dmg,b.owner);
+      if(b.rocket)explode(b.x,b.y,b.aoe,b.plague?0:b.dmg,b.owner,0,b.plague&&PLAGUE_COL);
       else addParticles(b.x,b.y,'#8b929c',3,40);
       b.dead=true;continue;
     }
@@ -14056,7 +14078,7 @@ function update(dt){
       if(b.plague){
         if(!hit.boss)hit.plagued=b.plague;
         damageEnemy(hit,b.dmg,b.owner);
-        explode(b.x,b.y,b.aoe,0,b.owner);
+        explode(b.x,b.y,b.aoe,0,b.owner,0,PLAGUE_COL);
       }
       else if(b.rocket){explode(b.x,b.y,b.aoe,b.dmg,b.owner);if(b.met)metImpact(b.x,b.y,b.aoe);}
       else damageEnemy(hit,b.dmg,b.owner);
@@ -14185,6 +14207,7 @@ function update(dt){
   if(G.pickups.length>120)G.pickups=G.pickups.filter(p=>dist2(p.x,p.y,G.cam.x,G.cam.y)<1400*1400);
   if(G.boss&&G.boss.dead)G.boss=null;
   if(!G.boss)for(const e of G.enemies)if(e.boss&&!e.dead){G.boss=e;break;}
+  if(G.box)return; // the pictures on the cards run no waves
 
   // ---- spawning ----
   updateClassicWaves(dt);
@@ -14272,6 +14295,13 @@ function drawSpriteC(g,spr,x,y,scale){
   const s=scale||1,uw=(spr.uw||spr.width)*s,uh=(spr.uh||spr.height)*s,q=SUBPX?DEN:1;
   g.drawImage(spr,Math.round((x-uw/2)*q)/q,Math.round((y-uh/2)*q)/q,Math.round(uw),Math.round(uh));
 }
+const WHITE=new WeakMap(); // sprite -> the same sprite, bleached
+function whiteOf(spr){
+  let c=WHITE.get(spr);if(c)return c;
+  c=document.createElement('canvas');c.width=spr.width;c.height=spr.height;c.uw=spr.uw;c.uh=spr.uh;
+  const g=c.getContext('2d');g.drawImage(spr,0,0);g.globalCompositeOperation='source-atop';g.fillStyle='rgba(255,255,255,0.78)';g.fillRect(0,0,c.width,c.height);
+  WHITE.set(spr,c);return c;
+}
 function hexRgb(h){
   const n=parseInt(h.slice(1),16);
   return ((n>>16)&255)+','+((n>>8)&255)+','+(n&255);
@@ -14285,7 +14315,7 @@ function hexRgb(h){
 // halves the light canvas (and turns it off, see step 12).
 const LITE=Q.get('lite')!==null;
 const LD=LITE?0.5:1;                              // light px per world unit
-let LIGHT_ON=Q.get('light')!=='0'&&!LITE,LIGHT_MAX=600,lightN=0;
+let LIGHT_ON=Q.get('light')!=='0'&&!LITE,LIGHT_MAX=600,lightN=0,glowK=1; // glowK: how bright glow() burns just now (spells dim theirs at a boss)
 const LIGHT_GAIN=0.9,LIGHT_OP='screen';           // 'lighter' clips to white with 4 heroes + lava
 let lavaVisN=0;                                   // lava tiles drawn last frame (picks the glow stride)
 const glowCache=new Map();
@@ -14297,7 +14327,7 @@ function glowSprite(col,r){ // r whole up to 16, then bucketed 24,32; 8 concentr
   glowCache.set(k,c);return c;}
 const GLOW_R=[4,6,8,12,16,24,32];const bucket=r=>GLOW_R.find(b=>b>=r)||32;
 function glow(x,y,r,col,a){ if(!LIGHT_ON||lightN>=LIGHT_MAX)return; if(x<-r||y<-r||x>lightC.width/LD+r||y>lightC.height/LD+r)return;
-  lightN++;lctx.globalAlpha=Math.min(0.45,a);
+  lightN++;lctx.globalAlpha=Math.min(0.45,a)*glowK;
   // small ones (nearly all) are stamped 1:1 on whole light pixels: half the price of a scaled, shifted stamp
   if(r<=16){r=Math.max(2,Math.round(r));x=Math.round(x-r)+r;y=Math.round(y-r)+r;lctx.drawImage(glowSprite(col,r),x-r,y-r,r*2,r*2);}
   else lctx.drawImage(glowSprite(col,bucket(r)),x-r,y-r,r*2,r*2);
@@ -14355,9 +14385,9 @@ function drawFx(f,W2V,g){
   const pt=W2V(f.x||0,f.y||0),x=pt[0],y=pt[1];
   const k=clamp(f.t/(f.dur||0.3),0,1);
   const PF=PATH_FX[f.kind];
-  if(LIGHT_ON&&g===ctx){const lg=FX_GLOW[f.kind]||(PF&&PF.glow);if(lg)lg(f,x,y,k,W2V);}
+  if(LIGHT_ON&&(g===ctx||g===spctx&&!spHole)){const lg=FX_GLOW[f.kind]||(PF&&PF.glow);if(lg)lg(f,x,y,k,W2V);}
   if(PF){if(PF.draw)PF.draw(g,f,x,y,k,W2V);return;}
-  if(g===ctx&&FX_ROUND[f.kind]&&f.r&&(x<-f.r-40||y<-f.r-40||x>view.width/DEN+f.r+40||y>view.height/DEN+f.r+40))return; // wholly off the window
+  if((g===ctx||g===spctx)&&FX_ROUND[f.kind]&&f.r&&(x<-f.r-40||y<-f.r-40||x>view.width/DEN+f.r+40||y>view.height/DEN+f.r+40))return; // wholly off the window
   switch(f.kind){
     case 'tel':{
       const rgb=hexRgb(f.col);
@@ -14981,12 +15011,287 @@ function drawFx(f,W2V,g){
   }
 }
 
+// ---- while a boss is up: he, his tells and the heroes first ----
+// Four full builds bury a boss. So the party's spells (fx, bolts, sparks, what heroes wear
+// wide around them) go to a layer of their own, laid down UNDER every tell and every body,
+// a little see-through, and cut thin where a tell or the boss stands: the shapes and colours
+// stay, the fight reads on top. Drawing only, and only at a boss: the horde gets the full show.
+// How much they fade goes by how many paths are casting: one mage alone keeps nearly full colour.
+const CALM={spell:[0.95,0.72],glow:[0.75,0.4],num:[0.85,0.62],tell:[0.45,0.75],near:[0.15,0.5],nums:3};
+let calmK=0;const calmV=k=>lerp(CALM[k][0],CALM[k][1],calmK);
+const FOE_KINDS=new Set(['tel','met','pool','safe','stack','mark','sweep','strip','line','cone','wander','edge','pole','ring','shadow','vent','slagwarn','crack','defile','beam','chain','ward']);
+const foeFx=f=>!!f.boss||!f.own&&FOE_KINDS.has(f.kind);
+const heroBlink=p=>p.invuln>0&&Math.floor(G.time*10)%2===0;
+let spHole=false;
+function drawSpells(vw,vh,W2V){
+  const g=spctx,bw=vw*DEN,bh=vh*DEN;
+  if(spellC.width!==bw||spellC.height!==bh){spellC.width=bw;spellC.height=bh;}
+  g.setTransform(DEN,0,0,DEN,0,0);g.imageSmoothingEnabled=false;g.clearRect(0,0,vw,vh);
+  let n=0;for(const p of G.players)n+=1+(p.school2?1:0);calmK=clamp((n-1)/5,0,1);
+  glowK=calmV('glow');
+  for(const f of G.fx)if(f.ground&&!foeFx(f))drawFx(f,W2V,g);
+  for(const p of G.players)if(!p.dead&&!heroBlink(p)){const q=W2V(p.x,p.y);drawWorn(g,p,q[0],q[1]);}
+  drawBullets(g,W2V);
+  for(const f of G.fx)if(!f.ground&&!foeFx(f))drawFx(f,W2V,g);
+  drawParticles(g,W2V);
+  glowK=1;
+  // each tell cuts its own shape: it is drawn once more, as an eraser of one strength whatever its paint
+  g.globalAlpha=calmV('tell');g.fillStyle=g.strokeStyle='#000';g.globalCompositeOperation='destination-out';
+  for(const k of ['globalAlpha','fillStyle','strokeStyle'])Object.defineProperty(g,k,{configurable:true,get:()=>k==='globalAlpha'?1:'#000',set(){}});
+  spHole=true;for(const f of G.fx)if(f.ground&&foeFx(f))drawFx(f,W2V,g);spHole=false;
+  delete g.globalAlpha;delete g.fillStyle;delete g.strokeStyle;
+  g.fillStyle='#000';g.globalAlpha=calmV('near');
+  for(const e of G.enemies)if(e.boss){const q=W2V(e.x,e.y);for(const m of [1.25,1.6]){g.beginPath();g.arc(q[0],q[1]-(e.hopY||0),e.r*m+4,0,TAU);g.fill();}}
+  g.globalAlpha=1;g.globalCompositeOperation='source-over';
+  ctx.globalAlpha=calmV('spell');ctx.drawImage(spellC,0,0,vw,vh);ctx.globalAlpha=1;
+}
+// what a hero wears beyond the body: path accents, rings, orbits, friends in the mirror
+function drawWorn(g,p,x,y){
+    drawPaths(g,p,x,y);
+    if(g===ctx)glow(x,y,14,PCOLORS[p.col],0.20);
+    const fw=p.weapons.flame;
+    if(fw){
+      g.strokeStyle=(fw.evo?'rgba(255,210,62,':'rgba(255,90,61,')+(0.25+0.1*Math.sin(G.time*6))+')';g.lineWidth=1;
+      g.beginPath();g.arc(x,y,flameRad(fw),0,TAU);g.stroke();
+      glow(x,y,flameRad(fw),'#ff5a3d',0.08);
+    }
+    const ow=p.weapons.orbit;
+    if(ow){
+      const o=orbitGeom(ow),n=o.n,rad=o.rad;
+      for(let i=0;i<n;i++){
+        const a=(ow.ang||0)+i*TAU/n;
+        const gx=Math.round(x+Math.cos(a)*rad),gy=Math.round(y+Math.sin(a)*rad);
+        g.fillStyle=ow.evo?'#ffd23e':'#4cc2ff';
+        g.fillRect(gx-1,gy-2,2,4);g.fillRect(gx-2,gy-1,4,2);
+        g.fillStyle=ow.evo?'#fff6c8':'#d8f8ff';g.fillRect(gx,gy-1,1,2);
+      }
+    }
+    // school aura ring: rot-green for Decaying Presence, matching its real
+    // hitbox. CONSTANT FLAME used to own a ring here too; it is an aimed fan
+    // now and its sparks are ordinary bullets.
+    // DEATH TOUCH shares this ring (dtRad): a necromancer holding the passive
+    // without the spell still gets the level-1 disc drawn, in grave violet;
+    // with both, the one rot ring simply gains violet motes on its rim.
+    for(const aid of ['decay']){
+      const aw=p.weapons[aid];
+      const dt=!!p.pas.dtouch;
+      if(!aw&&!dt)continue;
+      const rad=aw?weaponAuraRad(aid,aw):dtRad(p);
+      const rot=aid==='decay';
+      glow(x,y,rad,aw?(rot?MAT.rot.L:'#ffb62e'):MAT.grave.L,0.06);
+      { // rim glow: rot-green stamps riding the rim (turning with the motes), grave violet when DEATH TOUCH is on it
+        const rc=dt?MAT.grave.L:(rot?MAT.rot.L:'#ffb62e'),n=Math.max(8,Math.ceil(TAU*rad/10)),a0=rot?-G.time*1.1:G.time*1.6;
+        for(let i=0;i<n;i++){const a=a0+i*TAU/n;glow(x+Math.cos(a)*rad,y+Math.sin(a)*rad,10,rc,0.10);}
+      }
+      if(!aw){ // passive only: a thin violet rim, no rot fill
+        g.strokeStyle='rgba(192,74,255,'+(0.30+0.14*Math.sin(G.time*5))+')';
+        g.lineWidth=1;
+        g.beginPath();g.arc(x,y,rad,0,TAU);g.stroke();
+        for(let i=0;i<4;i++){
+          const a=G.time*1.1+i*TAU/4;
+          g.fillStyle=i&1?'#c04aff':'#8a5cff';
+          g.fillRect(Math.round(x+Math.cos(a)*rad)-1,Math.round(y+Math.sin(a)*rad)-1,2,2);
+        }
+        continue;
+      }
+      // a breathing double rim, not a hairline: this is a hitbox you stand in
+      g.strokeStyle=(rot?'rgba(159,232,74,':'rgba(255,182,46,')+(0.30+0.14*Math.sin(G.time*5))+')';
+      g.lineWidth=2;
+      g.beginPath();g.arc(x,y,rad,0,TAU);g.stroke();
+      g.strokeStyle=(rot?'rgba(90,122,58,':'rgba(255,90,61,')+(0.22+0.1*Math.sin(G.time*5+1.6))+')';
+      g.lineWidth=1;
+      g.beginPath();g.arc(x,y,rad-3,0,TAU);g.stroke();
+      // motes riding the rim, turning one way for fire and the other for rot
+      for(let i=0;i<8;i++){
+        const a=(rot?-G.time*1.1:G.time*1.6)+i*TAU/8;
+        g.fillStyle=rot?(i&1?'#9fe84a':(dt?'#c04aff':'#5a7a3a')):(i&1?'#ffd23e':'#ff5a3d');
+        g.fillRect(Math.round(x+Math.cos(a)*rad)-1,Math.round(y+Math.sin(a)*rad)-1,2,2);
+      }
+      // Ambient fill, emitted per FRAME (like the Knowledge Aura ring below):
+      // the cast tick is far too slow a heartbeat to keep a standing field
+      // looking occupied, and these motes are cosmetic — no damage rides them.
+      if(Math.random()<0.3&&G.particles.length<760){
+        const a=Math.random()*TAU,rr=rad*Math.sqrt(Math.random());
+        G.particles.push({x:p.x+Math.cos(a)*rr,y:p.y+Math.sin(a)*rr,
+          vx:(Math.random()*2-1)*(rot?6:14),vy:rot?-14-Math.random()*14:-24-Math.random()*18,
+          t:0.7+Math.random()*0.6,drag:1.4,size:1+(Math.random()<0.3?1:0),
+          col:rot?(Math.random()<0.5?'#9fe84a':(Math.random()<0.5?'#5a7a3a':'#c04aff'))
+                 :(Math.random()<0.3?'#fff6c8':(Math.random()<0.5?'#ff5a3d':'#ffb62e'))});
+      }
+    }
+    // Knowledge Aura: a big, deliberately visible blue ring of insight —
+    // allies standing inside share the caster's haste
+    if(p.pas.ka){
+      // one quiet dashed ring, four rim stars: the aura has to stay legible
+      // (its radius is gameplay) without owning an 80px disc of the screen —
+      // with a full party inside it the old two-ring/eight-glyph version was
+      // most of what the eye saw
+      g.setLineDash([3,4]);
+      g.globalAlpha=0.6;
+      g.strokeStyle=prismCol(G.time*4);
+      g.lineWidth=0.5; // dashed hairline
+      g.beginPath();g.arc(x,y,KA_RADIUS-3,G.time*0.7,G.time*0.7+TAU);g.stroke();
+      g.globalAlpha=1;
+      g.setLineDash([]);
+      glow(x,y,KA_RADIUS,prismCol(G.time*4),0.05);
+      for(let i=0;i<4;i++){
+        const a=G.time*0.5+i*TAU/4;
+        const gx=Math.round(x+Math.cos(a)*KA_RADIUS),gy=Math.round(y+Math.sin(a)*KA_RADIUS);
+        g.fillStyle=prismCol(i+G.time*6);
+        g.fillRect(gx-3,gy,7,0.5);g.fillRect(gx,gy-3,0.5,7); // half-unit needles
+        g.fillStyle='#fff';g.fillRect(gx,gy,1,1);
+      }
+      if(Math.random()<0.04){
+        const a=Math.random()*TAU;
+        addStars(p.x+Math.cos(a)*KA_RADIUS,p.y+Math.sin(a)*KA_RADIUS,'#ffffff',1,14,true);
+      }
+    }
+    // Mirror Friends: translucent blue ghosts of the player, mirroring the
+    // bob — they cast from these spots, so the echo reads as theirs
+    if(p.pas.mirror){
+      const spots=p.pas.mirror>=4?[[-13,-5],[13,-5]]:[[-13,-5]];
+      spots.forEach((s,i)=>{
+        const mx=x+s[0],my=y-2+s[1]+((p.anim%1)<0.5?0:-1);
+        // fainter than the caster, one prismatic wash over the sprite — the
+        // old chromatic-split rects behind each ghost read as two MORE bodies
+        // in an already crowded school
+        g.globalAlpha=(i?0.22:0.35)+0.09*Math.sin(G.time*3+i*2);
+        drawSpriteC(g,playerSprites[p.col],mx,my);
+        glow(mx,my,10,prismCol(G.time*7+i*3),0.12);
+        g.globalAlpha=0.12;
+        g.fillStyle=prismCol(G.time*7+i*3);
+        g.fillRect(mx-4,my-7,8,14);
+        g.globalAlpha=1;
+        if(Math.random()<0.04)addStars(p.x+s[0],p.y+s[1]-4,'#ffffff',1,18,true);
+      });
+    }
+}
+function drawBullets(g,W2V){
+  // ribbons first, so every bolt draws on top of every tail
+  for(const b of G.bullets){
+    const w=b.wake;
+    if(!w||w.length<4)continue;
+    // a tapering prismatic streak: three passes, widest and faintest first,
+    // the same halo/body/core idiom the `zap` glow uses (there is no additive
+    // blending in this renderer, so overlap is what sells brightness)
+    const n=w.length/2;
+    // the faint tail (samples 1..n-7) is ONE stroked path per pass at the alpha
+    // of its midpoint sample (and, for prism bolts, the colour at n/2) — the
+    // tail alpha is flat, not f² — and only the last 6 segments keep the exact
+    // per-segment ramp: 33 strokes per full bolt become at most 21
+    const tail=n-7,im=(1+tail)/2;
+    for(let pass=0;pass<3;pass++){
+      g.lineWidth=[2,1,1][pass];
+      g.lineCap='round';
+      if(tail>=1){
+        const f=im/n,a=f*f*[0.10,0.25,0.7][pass];
+        if(a>=0.02){
+          g.strokeStyle=pass===2?'rgba(255,255,255,'+a.toFixed(3)+')'
+            :'rgba('+hexRgb(b.prism?prismCol(b.prism+(n/2)*0.7+G.time*11):(b.trailCol||b.col))+','+a.toFixed(3)+')';
+          const p0=W2V(w[0],w[1]);
+          g.beginPath();g.moveTo(p0[0],p0[1]);
+          for(let i=1;i<=tail;i++){const p1=W2V(w[i*2],w[i*2+1]);g.lineTo(p1[0],p1[1]);}
+          g.stroke();
+        }
+      }
+      for(let i=Math.max(1,tail+1);i<n;i+=2){ // two samples (under 5 px) to a stroke
+        const f=i/n; // 0 at the oldest sample, 1 at the bolt
+        const a=f*f*[0.10,0.25,0.7][pass];
+        if(a<0.02)continue;
+        g.strokeStyle=pass===2?'rgba(255,255,255,'+a.toFixed(3)+')'
+          :'rgba('+hexRgb(b.prism?prismCol(b.prism+i*0.7+G.time*11):(b.trailCol||b.col))+','+a.toFixed(3)+')';
+        const j=Math.min(n-1,i+1),p0=W2V(w[(i-1)*2],w[(i-1)*2+1]),p1=W2V(w[i*2],w[i*2+1]);
+        g.beginPath();g.moveTo(p0[0],p0[1]);g.lineTo(p1[0],p1[1]);if(j>i){const p2=W2V(w[j*2],w[j*2+1]);g.lineTo(p2[0],p2[1]);}g.stroke();
+      }
+    }
+    g.lineWidth=1;
+  }
+  for(const b of G.bullets){
+    const q=W2V(b.x,b.y);
+    if(b.glow||b.star||b.met||b.rocket)glow(q[0],q[1],b.r+5,b.prism?prismCol(b.prism+G.time*15):b.col,0.35);
+    const PB=b.path&&PATHS[b.path];
+    if(PB&&PB.bulletDraw)PB.bulletDraw(g,b,q[0],q[1]);
+    else if(b.met){
+      // a hurled stone: dark rock core in a bleed of fire. Deliberately NOT
+      // the ground-ring + falling-cinder language — that telegraph now
+      // belongs to boss meteors alone.
+      const r=b.r,cx=Math.round(q[0]),cy=Math.round(q[1]);
+      g.fillStyle=b.col;
+      g.fillRect(cx-r-1,cy-1,r*2+2,2);
+      g.fillRect(cx-1,cy-r-1,2,r*2+2);
+      // the rock: a lit basalt body, a shadowed facet that walks round it as
+      // the stone tumbles (G.time, no per-bullet state), and a half-unit hot
+      // fleck on the corner opposite the shadow
+      const sp=[0,1,3,2][Math.floor(G.time*12+cx*0.37)&3],sx=(sp&1)*2,sy=(sp>>1)*2;
+      g.fillStyle='#4a3c40';
+      g.fillRect(cx-2,cy-2,4,4);
+      g.fillStyle='#221a1b';
+      g.fillRect(cx-2+sx,cy-2+sy,2,2);
+      g.fillStyle='#fff2c0';
+      g.fillRect(cx-0.5+(1-sx/2)*1,cy-0.5+(1-sy/2)*1,0.5,0.5);
+    }else if(b.star){
+      // a seeking star, not a pellet: prismatic arms that breathe (the halo is
+      // the light layer's now), diagonals a frame apart so the volley shimmers.
+      // Kept TIGHT on purpose — at r*2+2 arms and a 3x3 core these read as
+      // fireballs rather than starlight, and a full volley swallowed the
+      // screen. The arms are the silhouette; the glow is the wake behind them.
+      // Step 10: the arms are half-unit needles (one buffer px under DEN) so a
+      // volley reads as starlight, not pellets; the white core stays a full unit.
+      const r=b.r,arm=r+2,col=prismCol((b.prism||1)+G.time*15);
+      g.fillStyle=col;
+      g.fillRect(q[0]-arm,q[1],arm*2+1,0.5);
+      g.fillRect(q[0],q[1]-arm,0.5,arm*2+1);
+      if(Math.floor(G.time*14+q[0])&1){
+        const d=Math.max(1,r-1);
+        g.fillRect(q[0]-d,q[1]-d,0.5,0.5);g.fillRect(q[0]+d+0.5,q[1]-d,0.5,0.5);
+        g.fillRect(q[0]-d,q[1]+d+0.5,0.5,0.5);g.fillRect(q[0]+d+0.5,q[1]+d+0.5,0.5,0.5);
+      }
+      g.fillStyle='#ffffff';
+      g.fillRect(q[0],q[1],1,1);
+    }else if(b.glow){
+      // spell bolts are light, not pellets: a coloured cross that bleeds past
+      // the hitbox, a white-hot core, and (illusion) a hue that walks the ramp
+      const r=b.r;
+      g.fillStyle=b.prism?prismCol(b.prism+G.time*15):b.col;
+      g.fillRect(Math.round(q[0]-r-1),Math.round(q[1]-r),r*2+2,r*2);
+      g.fillRect(Math.round(q[0]-r),Math.round(q[1]-r-1),r*2,r*2+2);
+      g.fillStyle='#ffffff';
+      g.fillRect(Math.round(q[0]-r+1),Math.round(q[1]-r+1),Math.max(1,r*2-2),Math.max(1,r*2-2));
+    }else{
+      g.fillStyle=b.col;
+      g.fillRect(Math.round(q[0]-b.r),Math.round(q[1]-b.r),b.r*2,b.r*2);
+    }
+  }
+}
+function drawParticles(g,W2V){
+  for(let pi=0;pi<G.particles.length;pi++){
+    const pt=G.particles[pi],q=W2V(pt.x,pt.y);
+    g.fillStyle=pt.prism?prismCol(pt.prism+G.time*13):pt.col;
+    if((pt.star||pt.spark)&&(G.particles.length<500||(pi&1)===0))glow(q[0],q[1],4,g.fillStyle,0.25);
+    if(pt.star){
+      // a real twinkle: the arms breathe with the mote's life, and the eight-
+      // point stars add diagonals a frame apart so the whole field shimmers
+      const a=Math.min(3,1+Math.round(pt.t*3.2)),bx=q[0],by=q[1];
+      g.fillRect(bx-a,by,a*2+1,1);g.fillRect(bx,by-a,1,a*2+1);
+      if(pt.star>1&&(Math.floor(G.time*16+bx)&1)){
+        const d=Math.max(1,a-1);
+        g.fillRect(bx-d,by-d,1,1);g.fillRect(bx+d,by-d,1,1);
+        g.fillRect(bx-d,by+d,1,1);g.fillRect(bx+d,by+d,1,1);
+      }
+      g.fillStyle='#ffffff';g.fillRect(bx,by,1,1);
+    }else if(pt.spark){
+      if(pt.t>0.15||Math.floor(pt.t*20)%2===0){
+        g.fillRect(q[0]-1,q[1],3,1);g.fillRect(q[0],q[1]-1,1,3);
+      }
+    }else g.fillRect(q[0],q[1],pt.size,pt.size);
+  }
+}
 function render(){
-  const c=G.cam;
-  const aspect=screenC.width/screenC.height||1.7;
+  const c=DEMO||G.cam;
+  const aspect=DEMO?c.w/c.h:screenC.width/screenC.height||1.7;
   // the exact camera window in world units — this is what reaches the screen,
   // and it tracks cam.w continuously so the zoom glides
-  const w=Math.max(320,c.w),h=w/aspect;
+  const w=DEMO?c.w:Math.max(320,c.w),h=w/aspect;
   // the low-res buffer still snaps to a 16px step so the raster grid only
   // reallocates occasionally (re-rasterizing every frame shimmers); the blit
   // below crops the exact fractional window out of it, making the step invisible
@@ -15011,15 +15316,16 @@ function render(){
   ctx.fillStyle=(BIOME_PAL[G.biome]||BIOME_PAL.surface).clear;ctx.fillRect(0,0,vw,vh);
   const c0x=Math.floor(ox/CHPX),c1x=Math.floor((ox+vw)/CHPX);
   const c0y=Math.floor(oy/CHPX),c1y=Math.floor((oy+vh)/CHPX);
+  if(DEMO){ctx.fillStyle='#22301f';ctx.fillRect(0,0,vw,vh);ctx.fillStyle='#283824';for(let i=0;i<vw*vh/256;i++)if((i+((i/(vw/16))|0))&1)ctx.fillRect((i%(vw/16))*16,((i/(vw/16))|0)*16,16,16);}
   const vis=[]; // the chunks on screen this frame (their props are drawn after the crates)
-  for(let cy=c0y;cy<=c1y;cy++)for(let cx=c0x;cx<=c1x;cx++){
+  if(!DEMO)for(let cy=c0y;cy<=c1y;cy++)for(let cx=c0x;cx<=c1x;cx++){
     const cc=chunkCanvas(cx,cy);ctx.drawImage(cc,cx*CHPX-ox,cy*CHPX-oy,CHPX,CHPX);vis.push(cc);
     if(LIGHT_ON&&cc.glow){lctx.globalAlpha=0.6+0.25*Math.sin(G.time*1.7+h2(cx,cy,3)*6);lctx.drawImage(cc.glow,cx*CHPX-ox,cy*CHPX-oy,CHPX,CHPX);lctx.globalAlpha=1;lightMark(cx*CHPX-ox,cy*CHPX-oy,(cx+1)*CHPX-ox,(cy+1)*CHPX-oy);}
     if(G.state!=='title'&&G.state!=='modesel')ensureChunkEntities(cx,cy);
   }
   // Ground is baked a chunk at a time and a step over a line used to need a whole row at once, a
   // hitch every few seconds of walking. Bake what lies just ahead of the window, one every few frames.
-  if(G.state==='play'&&G.terrain!=='pressure'&&(chunkAhead=(chunkAhead+1)%4)===0){
+  if(!DEMO&&G.state==='play'&&G.terrain!=='pressure'&&(chunkAhead=(chunkAhead+1)%4)===0){
     const m=110;ahead:for(let cy=Math.floor((oy-m)/CHPX);cy<=Math.floor((oy+vh+m)/CHPX);cy++)for(let cx=Math.floor((ox-m)/CHPX);cx<=Math.floor((ox+vw+m)/CHPX);cx++)
       if(!chunkCanvases.has(cx+','+cy)){chunkCanvas(cx,cy);break ahead;}
   }
@@ -15071,8 +15377,10 @@ function render(){
   // ground telegraphs must be UNDER everything the player looks at — and
   // the player's own ground spells (lava rivers, rot, dream zones) go under
   // the BOSS's, so a hazard warning is never buried beneath friendly fire
-  for(const f of G.fx)if(f.ground&&f.own)drawFx(f,W2V,ctx);
-  for(const f of G.fx)if(f.ground&&!f.own)drawFx(f,W2V,ctx);
+  const calm=!!(G.boss&&!G.boss.dead);
+  if(calm)drawSpells(vw,vh,W2V);
+  else for(const f of G.fx)if(f.ground&&f.own)drawFx(f,W2V,ctx);
+  for(const f of G.fx)if(f.ground&&(calm?foeFx(f):!f.own))drawFx(f,W2V,ctx);
 
   renderYard(ctx,W2V,vw,vh);
   for(let gi=0;gi<G.gems.length;gi++){
@@ -15134,14 +15442,13 @@ function render(){
       ctx.globalAlpha=1;
     }
     if(e.flash>0&&!e.boss){
-      ctx.globalAlpha=0.6;drawSpriteC(ctx,mobFrame(e),x,yy,s);ctx.globalAlpha=1;
-      ctx.fillStyle='rgba(255,255,255,0.7)';
-      ctx.fillRect(Math.round(x-e.r),Math.round(y-e.r),e.r*2,e.r*2);
+      drawSpriteC(ctx,whiteOf(mobFrame(e)),x,yy,s); // its own shape, so a crowd being hit still reads as a crowd
     }else{
       drawSpriteC(ctx,mobFrame(e),x,yy,s);
       // a boss is on screen for a minute — never paint over its art, just rim-flash it
-      if(e.flash>0){
-        ctx.strokeStyle='rgba(255,255,255,0.75)';ctx.lineWidth=2;
+      if(e.boss&&calm)glow(x,yy,e.r*1.5,G.bossTint,0.26); // his own light on him
+      if(e.flash>0){ // four builds hit him every frame: the rim stays a thin one
+        ctx.strokeStyle='rgba(255,255,255,'+(calm?0.3:0.75)+')';ctx.lineWidth=calm?1:2;
         ctx.beginPath();ctx.arc(x,y,e.r+3,0,TAU);ctx.stroke();
       }
     }
@@ -15170,7 +15477,7 @@ function render(){
   for(const p of G.players){
     if(p.dead)continue;
     const q=W2V(p.x,p.y),x=q[0],y=q[1];
-    if(p.invuln>0&&Math.floor(G.time*10)%2===0)continue;
+    if(heroBlink(p))continue;
     const walkB=(p.anim%1)>=0.5; // den-2 walk frame B stands in for the old 1 px bob
     if(p.flash>0){ctx.fillStyle='rgba(255,80,80,0.6)';ctx.fillRect(x-6,y-8,12,14);}
     drawSpriteC(ctx,heroFrame(p),x,y-2);
@@ -15178,247 +15485,16 @@ function render(){
     // the first path lights the feet, the second the hat
     {const a=p.school&&SCHOOLS[p.school],b=p.school2&&SCHOOLS[p.school2];
     if(a)glow(x,y+5,6,a.light[0],a.light[1]);if(b)glow(x,y-8,5,b.light[0],b.light[1]);}
-    drawPaths(ctx,p,x,y);
-    glow(x,y,14,PCOLORS[p.col],0.20);
-    const fw=p.weapons.flame;
-    if(fw){
-      ctx.strokeStyle=(fw.evo?'rgba(255,210,62,':'rgba(255,90,61,')+(0.25+0.1*Math.sin(G.time*6))+')';ctx.lineWidth=1;
-      ctx.beginPath();ctx.arc(x,y,flameRad(fw),0,TAU);ctx.stroke();
-      glow(x,y,flameRad(fw),'#ff5a3d',0.08);
-    }
-    const ow=p.weapons.orbit;
-    if(ow){
-      const g=orbitGeom(ow),n=g.n,rad=g.rad;
-      for(let i=0;i<n;i++){
-        const a=(ow.ang||0)+i*TAU/n;
-        const gx=Math.round(x+Math.cos(a)*rad),gy=Math.round(y+Math.sin(a)*rad);
-        ctx.fillStyle=ow.evo?'#ffd23e':'#4cc2ff';
-        ctx.fillRect(gx-1,gy-2,2,4);ctx.fillRect(gx-2,gy-1,4,2);
-        ctx.fillStyle=ow.evo?'#fff6c8':'#d8f8ff';ctx.fillRect(gx,gy-1,1,2);
-      }
-    }
-    // school aura ring: rot-green for Decaying Presence, matching its real
-    // hitbox. CONSTANT FLAME used to own a ring here too; it is an aimed fan
-    // now and its sparks are ordinary bullets.
-    // DEATH TOUCH shares this ring (dtRad): a necromancer holding the passive
-    // without the spell still gets the level-1 disc drawn, in grave violet;
-    // with both, the one rot ring simply gains violet motes on its rim.
-    for(const aid of ['decay']){
-      const aw=p.weapons[aid];
-      const dt=!!p.pas.dtouch;
-      if(!aw&&!dt)continue;
-      const rad=aw?weaponAuraRad(aid,aw):dtRad(p);
-      const rot=aid==='decay';
-      glow(x,y,rad,aw?(rot?MAT.rot.L:'#ffb62e'):MAT.grave.L,0.06);
-      { // rim glow: rot-green stamps riding the rim (turning with the motes), grave violet when DEATH TOUCH is on it
-        const rc=dt?MAT.grave.L:(rot?MAT.rot.L:'#ffb62e'),n=Math.max(8,Math.ceil(TAU*rad/10)),a0=rot?-G.time*1.1:G.time*1.6;
-        for(let i=0;i<n;i++){const a=a0+i*TAU/n;glow(x+Math.cos(a)*rad,y+Math.sin(a)*rad,10,rc,0.10);}
-      }
-      if(!aw){ // passive only: a thin violet rim, no rot fill
-        ctx.strokeStyle='rgba(192,74,255,'+(0.30+0.14*Math.sin(G.time*5))+')';
-        ctx.lineWidth=1;
-        ctx.beginPath();ctx.arc(x,y,rad,0,TAU);ctx.stroke();
-        for(let i=0;i<4;i++){
-          const a=G.time*1.1+i*TAU/4;
-          ctx.fillStyle=i&1?'#c04aff':'#8a5cff';
-          ctx.fillRect(Math.round(x+Math.cos(a)*rad)-1,Math.round(y+Math.sin(a)*rad)-1,2,2);
-        }
-        continue;
-      }
-      // a breathing double rim, not a hairline: this is a hitbox you stand in
-      ctx.strokeStyle=(rot?'rgba(159,232,74,':'rgba(255,182,46,')+(0.30+0.14*Math.sin(G.time*5))+')';
-      ctx.lineWidth=2;
-      ctx.beginPath();ctx.arc(x,y,rad,0,TAU);ctx.stroke();
-      ctx.strokeStyle=(rot?'rgba(90,122,58,':'rgba(255,90,61,')+(0.22+0.1*Math.sin(G.time*5+1.6))+')';
-      ctx.lineWidth=1;
-      ctx.beginPath();ctx.arc(x,y,rad-3,0,TAU);ctx.stroke();
-      // motes riding the rim, turning one way for fire and the other for rot
-      for(let i=0;i<8;i++){
-        const a=(rot?-G.time*1.1:G.time*1.6)+i*TAU/8;
-        ctx.fillStyle=rot?(i&1?'#9fe84a':(dt?'#c04aff':'#5a7a3a')):(i&1?'#ffd23e':'#ff5a3d');
-        ctx.fillRect(Math.round(x+Math.cos(a)*rad)-1,Math.round(y+Math.sin(a)*rad)-1,2,2);
-      }
-      // Ambient fill, emitted per FRAME (like the Knowledge Aura ring below):
-      // the cast tick is far too slow a heartbeat to keep a standing field
-      // looking occupied, and these motes are cosmetic — no damage rides them.
-      if(Math.random()<0.3&&G.particles.length<760){
-        const a=Math.random()*TAU,rr=rad*Math.sqrt(Math.random());
-        G.particles.push({x:p.x+Math.cos(a)*rr,y:p.y+Math.sin(a)*rr,
-          vx:(Math.random()*2-1)*(rot?6:14),vy:rot?-14-Math.random()*14:-24-Math.random()*18,
-          t:0.7+Math.random()*0.6,drag:1.4,size:1+(Math.random()<0.3?1:0),
-          col:rot?(Math.random()<0.5?'#9fe84a':(Math.random()<0.5?'#5a7a3a':'#c04aff'))
-                 :(Math.random()<0.3?'#fff6c8':(Math.random()<0.5?'#ff5a3d':'#ffb62e'))});
-      }
-    }
-    // Knowledge Aura: a big, deliberately visible blue ring of insight —
-    // allies standing inside share the caster's haste
-    if(p.pas.ka){
-      // one quiet dashed ring, four rim stars: the aura has to stay legible
-      // (its radius is gameplay) without owning an 80px disc of the screen —
-      // with a full party inside it the old two-ring/eight-glyph version was
-      // most of what the eye saw
-      ctx.setLineDash([3,4]);
-      ctx.globalAlpha=0.6;
-      ctx.strokeStyle=prismCol(G.time*4);
-      ctx.lineWidth=0.5; // dashed hairline
-      ctx.beginPath();ctx.arc(x,y,KA_RADIUS-3,G.time*0.7,G.time*0.7+TAU);ctx.stroke();
-      ctx.globalAlpha=1;
-      ctx.setLineDash([]);
-      glow(x,y,KA_RADIUS,prismCol(G.time*4),0.05);
-      for(let i=0;i<4;i++){
-        const a=G.time*0.5+i*TAU/4;
-        const gx=Math.round(x+Math.cos(a)*KA_RADIUS),gy=Math.round(y+Math.sin(a)*KA_RADIUS);
-        ctx.fillStyle=prismCol(i+G.time*6);
-        ctx.fillRect(gx-3,gy,7,0.5);ctx.fillRect(gx,gy-3,0.5,7); // half-unit needles
-        ctx.fillStyle='#fff';ctx.fillRect(gx,gy,1,1);
-      }
-      if(Math.random()<0.04){
-        const a=Math.random()*TAU;
-        addStars(p.x+Math.cos(a)*KA_RADIUS,p.y+Math.sin(a)*KA_RADIUS,'#ffffff',1,14,true);
-      }
-    }
-    // Mirror Friends: translucent blue ghosts of the player, mirroring the
-    // bob — they cast from these spots, so the echo reads as theirs
-    if(p.pas.mirror){
-      const spots=p.pas.mirror>=4?[[-13,-5],[13,-5]]:[[-13,-5]];
-      spots.forEach((s,i)=>{
-        const mx=x+s[0],my=y-2+s[1]+((p.anim%1)<0.5?0:-1);
-        // fainter than the caster, one prismatic wash over the sprite — the
-        // old chromatic-split rects behind each ghost read as two MORE bodies
-        // in an already crowded school
-        ctx.globalAlpha=(i?0.22:0.35)+0.09*Math.sin(G.time*3+i*2);
-        drawSpriteC(ctx,playerSprites[p.col],mx,my);
-        glow(mx,my,10,prismCol(G.time*7+i*3),0.12);
-        ctx.globalAlpha=0.12;
-        ctx.fillStyle=prismCol(G.time*7+i*3);
-        ctx.fillRect(mx-4,my-7,8,14);
-        ctx.globalAlpha=1;
-        if(Math.random()<0.04)addStars(p.x+s[0],p.y+s[1]-4,'#ffffff',1,18,true);
-      });
-    }
+    if(calm)glow(x,y,14,PCOLORS[p.col],0.20);else drawWorn(ctx,p,x,y);
   }
-  // ribbons first, so every bolt draws on top of every tail
-  for(const b of G.bullets){
-    const w=b.wake;
-    if(!w||w.length<4)continue;
-    // a tapering prismatic streak: three passes, widest and faintest first,
-    // the same halo/body/core idiom the `zap` glow uses (there is no additive
-    // blending in this renderer, so overlap is what sells brightness)
-    const n=w.length/2;
-    // the faint tail (samples 1..n-7) is ONE stroked path per pass at the alpha
-    // of its midpoint sample (and, for prism bolts, the colour at n/2) — the
-    // tail alpha is flat, not f² — and only the last 6 segments keep the exact
-    // per-segment ramp: 33 strokes per full bolt become at most 21
-    const tail=n-7,im=(1+tail)/2;
-    for(let pass=0;pass<3;pass++){
-      ctx.lineWidth=[2,1,1][pass];
-      ctx.lineCap='round';
-      if(tail>=1){
-        const f=im/n,a=f*f*[0.10,0.25,0.7][pass];
-        if(a>=0.02){
-          ctx.strokeStyle=pass===2?'rgba(255,255,255,'+a.toFixed(3)+')'
-            :'rgba('+hexRgb(b.prism?prismCol(b.prism+(n/2)*0.7+G.time*11):(b.trailCol||b.col))+','+a.toFixed(3)+')';
-          const p0=W2V(w[0],w[1]);
-          ctx.beginPath();ctx.moveTo(p0[0],p0[1]);
-          for(let i=1;i<=tail;i++){const p1=W2V(w[i*2],w[i*2+1]);ctx.lineTo(p1[0],p1[1]);}
-          ctx.stroke();
-        }
-      }
-      for(let i=Math.max(1,tail+1);i<n;i+=2){ // two samples (under 5 px) to a stroke
-        const f=i/n; // 0 at the oldest sample, 1 at the bolt
-        const a=f*f*[0.10,0.25,0.7][pass];
-        if(a<0.02)continue;
-        ctx.strokeStyle=pass===2?'rgba(255,255,255,'+a.toFixed(3)+')'
-          :'rgba('+hexRgb(b.prism?prismCol(b.prism+i*0.7+G.time*11):(b.trailCol||b.col))+','+a.toFixed(3)+')';
-        const j=Math.min(n-1,i+1),p0=W2V(w[(i-1)*2],w[(i-1)*2+1]),p1=W2V(w[i*2],w[i*2+1]);
-        ctx.beginPath();ctx.moveTo(p0[0],p0[1]);ctx.lineTo(p1[0],p1[1]);if(j>i){const p2=W2V(w[j*2],w[j*2+1]);ctx.lineTo(p2[0],p2[1]);}ctx.stroke();
-      }
-    }
-    ctx.lineWidth=1;
-  }
-  for(const b of G.bullets){
-    const q=W2V(b.x,b.y);
-    if(b.glow||b.star||b.met||b.rocket)glow(q[0],q[1],b.r+5,b.prism?prismCol(b.prism+G.time*15):b.col,0.35);
-    const PB=b.path&&PATHS[b.path];
-    if(PB&&PB.bulletDraw)PB.bulletDraw(ctx,b,q[0],q[1]);
-    else if(b.met){
-      // a hurled stone: dark rock core in a bleed of fire. Deliberately NOT
-      // the ground-ring + falling-cinder language — that telegraph now
-      // belongs to boss meteors alone.
-      const r=b.r,cx=Math.round(q[0]),cy=Math.round(q[1]);
-      ctx.fillStyle=b.col;
-      ctx.fillRect(cx-r-1,cy-1,r*2+2,2);
-      ctx.fillRect(cx-1,cy-r-1,2,r*2+2);
-      // the rock: a lit basalt body, a shadowed facet that walks round it as
-      // the stone tumbles (G.time, no per-bullet state), and a half-unit hot
-      // fleck on the corner opposite the shadow
-      const sp=[0,1,3,2][Math.floor(G.time*12+cx*0.37)&3],sx=(sp&1)*2,sy=(sp>>1)*2;
-      ctx.fillStyle='#4a3c40';
-      ctx.fillRect(cx-2,cy-2,4,4);
-      ctx.fillStyle='#221a1b';
-      ctx.fillRect(cx-2+sx,cy-2+sy,2,2);
-      ctx.fillStyle='#fff2c0';
-      ctx.fillRect(cx-0.5+(1-sx/2)*1,cy-0.5+(1-sy/2)*1,0.5,0.5);
-    }else if(b.star){
-      // a seeking star, not a pellet: prismatic arms that breathe (the halo is
-      // the light layer's now), diagonals a frame apart so the volley shimmers.
-      // Kept TIGHT on purpose — at r*2+2 arms and a 3x3 core these read as
-      // fireballs rather than starlight, and a full volley swallowed the
-      // screen. The arms are the silhouette; the glow is the wake behind them.
-      // Step 10: the arms are half-unit needles (one buffer px under DEN) so a
-      // volley reads as starlight, not pellets; the white core stays a full unit.
-      const r=b.r,arm=r+2,col=prismCol((b.prism||1)+G.time*15);
-      ctx.fillStyle=col;
-      ctx.fillRect(q[0]-arm,q[1],arm*2+1,0.5);
-      ctx.fillRect(q[0],q[1]-arm,0.5,arm*2+1);
-      if(Math.floor(G.time*14+q[0])&1){
-        const d=Math.max(1,r-1);
-        ctx.fillRect(q[0]-d,q[1]-d,0.5,0.5);ctx.fillRect(q[0]+d+0.5,q[1]-d,0.5,0.5);
-        ctx.fillRect(q[0]-d,q[1]+d+0.5,0.5,0.5);ctx.fillRect(q[0]+d+0.5,q[1]+d+0.5,0.5,0.5);
-      }
-      ctx.fillStyle='#ffffff';
-      ctx.fillRect(q[0],q[1],1,1);
-    }else if(b.glow){
-      // spell bolts are light, not pellets: a coloured cross that bleeds past
-      // the hitbox, a white-hot core, and (illusion) a hue that walks the ramp
-      const r=b.r;
-      ctx.fillStyle=b.prism?prismCol(b.prism+G.time*15):b.col;
-      ctx.fillRect(Math.round(q[0]-r-1),Math.round(q[1]-r),r*2+2,r*2);
-      ctx.fillRect(Math.round(q[0]-r),Math.round(q[1]-r-1),r*2,r*2+2);
-      ctx.fillStyle='#ffffff';
-      ctx.fillRect(Math.round(q[0]-r+1),Math.round(q[1]-r+1),Math.max(1,r*2-2),Math.max(1,r*2-2));
-    }else{
-      ctx.fillStyle=b.col;
-      ctx.fillRect(Math.round(q[0]-b.r),Math.round(q[1]-b.r),b.r*2,b.r*2);
-    }
-  }
+  if(!calm)drawBullets(ctx,W2V);
   for(const b of G.ebullets){
     const q=W2V(b.x,b.y);
     ctx.fillStyle=b.col;
     ctx.beginPath();ctx.arc(q[0],q[1],b.r,0,TAU);ctx.fill();
   }
-  for(const f of G.fx)if(!f.ground)drawFx(f,W2V,ctx);
-  for(let pi=0;pi<G.particles.length;pi++){
-    const pt=G.particles[pi],q=W2V(pt.x,pt.y);
-    ctx.fillStyle=pt.prism?prismCol(pt.prism+G.time*13):pt.col;
-    if((pt.star||pt.spark)&&(G.particles.length<500||(pi&1)===0))glow(q[0],q[1],4,ctx.fillStyle,0.25);
-    if(pt.star){
-      // a real twinkle: the arms breathe with the mote's life, and the eight-
-      // point stars add diagonals a frame apart so the whole field shimmers
-      const a=Math.min(3,1+Math.round(pt.t*3.2)),bx=q[0],by=q[1];
-      ctx.fillRect(bx-a,by,a*2+1,1);ctx.fillRect(bx,by-a,1,a*2+1);
-      if(pt.star>1&&(Math.floor(G.time*16+bx)&1)){
-        const d=Math.max(1,a-1);
-        ctx.fillRect(bx-d,by-d,1,1);ctx.fillRect(bx+d,by-d,1,1);
-        ctx.fillRect(bx-d,by+d,1,1);ctx.fillRect(bx+d,by+d,1,1);
-      }
-      ctx.fillStyle='#ffffff';ctx.fillRect(bx,by,1,1);
-    }else if(pt.spark){
-      if(pt.t>0.15||Math.floor(pt.t*20)%2===0){
-        ctx.fillRect(q[0]-1,q[1],3,1);ctx.fillRect(q[0],q[1]-1,1,3);
-      }
-    }else ctx.fillRect(q[0],q[1],pt.size,pt.size);
-  }
+  for(const f of G.fx)if(!f.ground&&!(calm&&!foeFx(f)))drawFx(f,W2V,ctx);
+  if(!calm)drawParticles(ctx,W2V);
   // off-screen hunted-straggler arrows so a wave can never hide from you
   // (clamped to the blitted window, not the larger buffer, so they stay visible)
   if(G.waveState==='fight'){
@@ -15451,6 +15527,7 @@ function render(){
   // light layer: every glow of this frame in one composite (under the fade,
   // so the cave blackout wins; before blit, so the HUD is untouched)
   if(LIGHT_ON){ctx.globalCompositeOperation=LIGHT_OP;ctx.imageSmoothingEnabled=true;ctx.globalAlpha=LIGHT_GAIN;lightBlend(vw,vh);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.imageSmoothingEnabled=false;}
+  if(DEMO)return; // the picture is in `view`
   // the cave walk's blackout sits over the world, under the HUD
   if(G.fade>0){ctx.fillStyle='rgba(0,0,0,'+Math.min(1,G.fade).toFixed(3)+')';ctx.fillRect(0,0,vw,vh);}
   blit(sx,sy,w,h);
@@ -15467,11 +15544,16 @@ function render(){
     const q=W2U(p.x,p.y);
     text(sctx,'P'+(p.idx+1),q[0],q[1]-16,7,PCOLORS[p.col],'center');
   }
+  // at a boss: small plain numbers, only the newest few of them on him, and words faint where they cross him
+  const B=calm?G.boss:null,isNum=t=>calm&&/^\d/.test(t.str),onB=t=>calm&&Math.abs(t.x-B.x)<B.r+34&&Math.abs(t.y+4-B.y)<B.r+16;
+  let old=-CALM.nums;if(calm)for(const t of G.texts)if(isNum(t)&&onB(t))old++;
   for(const t of G.texts){
-    const q=W2U(t.x,t.y);
-    sctx.globalAlpha=Math.min(1,t.t*2);
-    let sz=t.size||7;
-    if(t.big){
+    const num=isNum(t),on=onB(t);
+    if(num&&on&&old-->0)continue;
+    const q=W2U(t.x,t.y-(num&&on?10:0));
+    sctx.globalAlpha=Math.min(1,t.t*2)*(num?0.7:on?0.5:1);
+    let sz=(t.size||7)*(num?calmV('num'):calm?0.8:1);
+    if(t.big&&!num){
       // a punch-in on arrival, then settle
       const age=t.dur-t.t;
       if(age<0.12)sz*=1+0.6*(1-age/0.12);
@@ -15523,7 +15605,7 @@ function uiEnd(){
 // it reads as light, never as a whiteout you have to play through.
 function renderPrismFlash(vw,vh){
   if(G.pflash<=0.01)return;
-  const ctx=sctx,a=G.pflash*G.pflash;
+  const ctx=sctx,a=G.pflash*G.pflash*(G.boss&&!G.boss.dead?calmV('glow'):1);
   if(G.pflashCol){
     ctx.fillStyle='rgba('+hexRgb(G.pflashCol)+','+(0.20*a).toFixed(3)+')';
     ctx.fillRect(0,0,vw,vh);
@@ -15795,123 +15877,66 @@ function renderSlot(vw,vh){
   }
 }
 function renderLevelup(vw,vh){
-  const ctx=sctx; // UI draws on the native-res screen canvas (see uiBegin)
-  const k=vw/680,F=s=>Math.max(5,Math.round(s*k));
-  ctx.fillStyle='rgba(12,7,18,0.80)';ctx.fillRect(0,0,vw,vh);
-  // the PATH screen is its own moment: the one permanent choice of the run,
-  // titled as such, with taller cards that say what you will DO and which
-  // spells you start with. The chained "first spell" row is titled too, so
-  // a new player never sees six unexplained cards in a row.
-  const schoolPick=G.levelupPicks.some(pk=>!pk.done&&pk.offers[0]&&pk.offers[0].kind==='school');
-  const secondPath=schoolPick&&!G.levelupPicks.some(pk=>!pk.done&&pk.offers[0].kind==='school'&&!pk.p.school);
-  const firstSpell=!schoolPick&&G.levelupPicks.some(pk=>!pk.done&&pk.chain);
+  const ctx=sctx,up=vh>vw*1.1,k=vw/(up?330:680); // a phone held upright stacks the cards
+  ctx.fillStyle='rgba(12,7,18,0.86)';ctx.fillRect(0,0,vw,vh);
+  tickBoxes();
+  const picks=G.levelupPicks,open=pk=>!pk.done&&pk.offers[0];
+  const schoolPick=picks.some(pk=>open(pk)&&pk.offers[0].kind==='school');
+  const secondPath=schoolPick&&!picks.some(pk=>open(pk)&&pk.offers[0].kind==='school'&&!pk.p.school);
+  const firstSpell=!schoolPick&&picks.some(pk=>!pk.done&&pk.chain);
   let title='LEVEL UP!  CHOOSE A BOON',tcol='#ffe94a',sub=null;
-  if(secondPath){title='CHOOSE A SECOND PATH';tcol='#ffd23e';sub='IT JOINS THE FIRST — BOTH PATHS NOW FILL YOUR DRAFTS';}
-  else if(schoolPick){title='CHOOSE YOUR PATH';tcol='#c9a4ff';sub='YOUR SPELLS COME FROM THIS PATH — A SECOND ONE OPENS WHEN THE FIRST BOSS FALLS';}
-  else if(firstSpell){title='PICK YOUR FIRST SPELL';tcol='#c9a4ff';sub='YOU WILL FIND THE OTHER TWO LATER';}
-  text(ctx,title,vw/2,10*k,F(13),tcol,'center');
-  if(sub)text(ctx,sub,vw/2,26*k,F(6),'#b3a184','center');
-  const rows=G.levelupPicks.length;
-  const top=sub?38*k:34*k;
-  const rowH=Math.min((schoolPick?100:58)*k,(vh-top-16*k)/rows);
-  const cardW=Math.min(150*k,(vw-90*k)/3);
-  G.levelupPicks.forEach((pick,ri)=>{
-    const y=top+ri*rowH;
-    const p=pick.p;
-    text(ctx,'P'+(p.idx+1),12*k,y+rowH/2-8*k,F(10),PCOLORS[p.col]);
-    if(p.dead)text(ctx,'DOWN',12*k,y+rowH/2+4*k,F(6),'#ff4d6d');
-    // up to nine paths: a strip of tabs and one open card, not three of nine.
-    // The taken row stays on screen while the others choose.
-    if(pick.offers[0].kind==='school'){renderPathRow(ctx,pick,y,rowH,vw,k,F);return;}
-    pick.offers.forEach((o,ci)=>{
-      const x=34*k+ci*(cardW+8*k);
-      const selected=pick.sel===ci;
-      let name,desc,col;
-      if(o.kind==='gdmg'){name='GOLDEN SIGIL';desc='+12% damage';col='#ffd23e';}
-      else if(o.kind==='gspd'){name='GOLDEN GREAVES';desc='+8% speed';col='#ffd23e';}
-      else if(o.kind==='gmhp'){name='GOLDEN HEART';desc='+40 max hp';col='#ffd23e';}
-      else if(o.kind==='gheal'){name='GOLDEN CHALICE';desc='full heal';col='#ffd23e';}
-      else if(o.kind==='pas'){
-        const pd=PASSIVES[o.id],cur=p.pas[o.id]||0;
-        name=pd.name+(pd.ranks>1?' '+['I','II','III','IV'][cur]:'');
-        desc=pd.desc[cur];col=pd.col;
-      }
-      else if(o.kind==='evo'){const wd=WEAPONS[o.id];name='EVOLVE: '+wd.evoName;desc=wd.evoDesc;col='#ffd23e';}
-      else if(o.kind==='evob'){const wd=WEAPONS[o.id].alt;name='EVOLVE: '+wd.name;desc=wd.desc;col='#ffd23e';}
-      else{
-        const wd=WEAPONS[o.id];col=wd.col;
-        if(o.kind==='new'){name=(wd.ult?'ULTIMATE: ':'NEW: ')+wd.name+(joinLv(p,o.id)>1?' LV'+joinLv(p,o.id):'');desc=wd.desc;}
-        else{name=wd.name+' LV'+(p.weapons[o.id].lv+1);desc='upgrade!';}
-      }
-      o.card={name,desc,col}; // phones show the same words (phones/tv.js)
-      ctx.fillStyle=selected?'rgba(255,233,74,0.14)':'rgba(255,255,255,0.05)';
-      ctx.fillRect(x,y,cardW,rowH-8*k);
-      // evolutions and ultimates glint gold even when the cursor is elsewhere
-      const gilt=o.kind==='evo'||o.kind==='evob'||(o.kind==='new'&&WEAPONS[o.id]&&WEAPONS[o.id].ult);
-      ctx.strokeStyle=pick.done?(selected?'#57e86b':'#333'):(selected?PCOLORS[p.col]:(gilt?'#a8842a':'#333c46'));
-      ctx.lineWidth=selected?2:1;
-      ctx.strokeRect(x+0.5,y+0.5,cardW-1,rowH-8*k-1);
-      ctx.fillStyle=col;ctx.fillRect(x+5*k,y+6*k,6*k,6*k);
-      // with two paths a card says whose it is: a stripe in the path's colour
-      {const cd=o.id&&(o.kind==='pas'?PASSIVES[o.id]:WEAPONS[o.id]),sid=cd&&cd.school;
-      if(sid&&p.school2){ctx.fillStyle=SCHOOLS[sid].col;ctx.fillRect(x+1,y+1,2*k,rowH-8*k-2);}}
-      // text column: right of the colour chip, with a margin before the border
-      const tx=x+15*k,availW=cardW-20*k;
-      let ns=F(7);
-      while(ns>4&&uiTextW(tr(name),ns)>availW)ns--;
-      text(ctx,name,tx,y+5*k,ns,col);
-      const lineH=Math.max(6,F(6)+1);
-      const maxLines=Math.max(1,Math.floor((rowH-8*k-15*k)/lineH));
-      {
-        const fit=fitText(tr(desc),availW,F(6),maxLines,5);
-        fit.lines.forEach((ln,li)=>text(ctx,ln,tx,y+15*k+li*lineH,fit.size,'#b3a184'));
-      }
-      if(pick.done&&selected)text(ctx,'OK!',x+cardW-22*k,y+5*k,F(7),'#57e86b');
-    });
+  if(secondPath){title='CHOOSE A SECOND PATH';tcol='#ffd23e';sub='IT JOINS THE FIRST: FROM NOW ON IT CHANGES EVERY HIT YOU LAND';}
+  else if(schoolPick){title='CHOOSE YOUR PATH';tcol='#c9a4ff';sub='ALL YOUR SPELLS COME FROM IT. A SECOND ONE OPENS WHEN THE FIRST BOSS FALLS';}
+  else if(firstSpell){title='PICK YOUR FIRST SPELL';tcol='#c9a4ff';sub='IT CASTS BY ITSELF. YOU WILL FIND THE OTHERS LATER';}
+  const ts=Math.min(13*k,(vw-16*k)/uiTextW(tr(title),1));
+  text(ctx,title,vw/2,8*k,ts,tcol,'center');
+  if(sub){const s=Math.min(8*k,(vw-16*k)/uiTextW(tr(sub),1));text(ctx,sub,vw/2,24*k,s,'#d8c9a3','center');}
+  const top=(sub?37:28)*k,foot=17*k,rows=picks.length,rowH=Math.min(up?1e9:290*k,(vh-top-foot)/rows);
+  picks.forEach((pick,ri)=>{
+    const p=pick.p,y=top+ri*rowH,h=rowH-6*k,x0=(rows>1?32:up?8:16)*k,W=vw-x0-(rows>1?8:up?8:16)*k;
+    if(rows>1){
+      text(ctx,'P'+(p.idx+1),8*k,y+h/2-8*k,11*k,PCOLORS[p.col]);
+      if(p.dead)text(ctx,'DOWN',5*k,y+h/2+5*k,7*k,'#ff4d6d');
+    }
+    for(const o of pick.offers)if(!o.card)o.card=cardFor(p,o); // phones show the same words (phones/tv.js)
+    if(pick.offers[0].kind==='school')renderPathRow(ctx,pick,x0,y,W,h,k,up&&rows===1);
+    else cardRow(ctx,pick,pick.offers,0,x0,y,W,h,k,up&&rows===1);
   });
-  text(ctx,'D-PAD/STICK/WASD: choose   (A)/SPACE or any button: confirm',vw/2,vh-14*k,F(7),'#b3a184','center');
+  const how=up?'(A): TAKE IT':'LEFT / RIGHT: CHOOSE      (A) OR SPACE: TAKE IT';
+  text(ctx,how,vw/2,vh-12*k,8*k,'#d8c9a3','center');
 }
-// one player's PATH row: every path as a tab, the highlighted one opened below
-// it with the mage who walks it, what you will DO, and its three starters
-function renderPathRow(ctx,pick,y,rowH,vw,k,F){
-  const p=pick.p,n=pick.offers.length,x0=34*k,W=vw-x0-10*k,tw=W/n,th=13*k,h=rowH-8*k;
-  pick.offers.forEach((o,i)=>{
-    const sd=SCHOOLS[o.id],on=pick.sel===i,x=x0+i*tw,nm=tr(sd.short);
-    ctx.fillStyle=on?sd.col:'rgba(255,255,255,0.06)';ctx.fillRect(x,y,tw-2*k,th);
-    ctx.fillStyle=sd.col;ctx.fillRect(x,y+th-2*k,tw-2*k,2*k);
-    let fs=F(6);while(fs>4&&uiTextW(nm,fs)>tw-6*k)fs--;
-    text(ctx,nm,x+(tw-2*k)/2,y+3*k,fs,on?'#120a18':(pick.done?'#5a5248':'#b3a184'),'center');
-  });
-  const sd=SCHOOLS[pick.offers[pick.sel].id],cy=y+th,ch=h-th;
-  ctx.fillStyle='rgba(255,255,255,0.05)';ctx.fillRect(x0,cy,W-2*k,ch);
-  ctx.strokeStyle=pick.done?'#57e86b':PCOLORS[p.col];ctx.lineWidth=2;ctx.strokeRect(x0+0.5,cy+0.5,W-2*k-1,ch-1);
-  const hero=(HERO_SCHOOL[pick.offers[pick.sel].id]||playerSprites)[p.col];
-  glow2d(ctx,x0+24*k,cy+ch/2,Math.min(22*k,ch*0.45),sd.col);
-  drawSpriteC(ctx,hero,x0+24*k,cy+ch/2,Math.min(3*k,ch/16));
-  const tx=x0+50*k,cw=W*0.5-50*k,lh=Math.max(6,F(6)+1);
-  text(ctx,sd.name,tx,cy+5*k,F(8),sd.col);
-  if(sd.tag)text(ctx,sd.tag,tx+uiTextW(tr(sd.name),F(8))+8*k,cy+6*k,F(5),'#ffd23e');
-  const fit=fitText(tr(p.school?sd.second:sd.how),cw,F(6),Math.max(1,Math.floor((ch-26*k)/lh)),5);
-  fit.lines.forEach((ln,li)=>text(ctx,ln,tx,cy+17*k+li*lh,fit.size,'#e8e0d0'));
-  // one line that always fits its box, drawn at the size it was fitted to
-  const line1=(str,x,y,w,size,col)=>{const f=fitText(tr(str),w,size,1,Math.ceil(size*0.8));text(ctx,f.lines[0]||'',x,y,f.size,col);};
-  const roomy=ch-14*k>=3*(F(6)+F(5)+2*k); // four players on one TV: names only, never a pile of small print
-  if(17*k+(fit.lines.length+1)*lh+F(5)<ch)line1(sd.desc,tx,cy+ch-F(5)-3*k,cw,F(5),'#7a7060');
-  const sx=x0+W*0.52;
-  text(ctx,'STARTS WITH',sx,cy+5*k,F(5),'#7a7060');
-  const top=5*k+F(5)+2*k,step=Math.min(F(6)+F(5)+5*k,(ch-top-2*k)/3);
-  sd.first.forEach((sid,i)=>{
-    const wd=WEAPONS[sid],yy=cy+top+i*step;
-    ctx.fillStyle=wd.col;ctx.fillRect(Math.round(sx),Math.round(yy+k),4*k,4*k);
-    text(ctx,wd.name,sx+7*k,yy,F(6),'#d8c9a3');
-    if(roomy)line1(wd.desc,sx+7*k,yy+F(6)+k,W*0.46-10*k,F(5),'#8a7f6c');
-  });
-  if(pick.done)text(ctx,'OK!',x0+W-24*k,cy+5*k,F(8),'#57e86b');
+// up to three cards of one player, side by side, or stacked on an upright phone
+function cardRow(g,pick,L,from,x,y,W,H,k,stack){
+  const gap=7*k,n=L.length,w=stack?W:Math.min(210*k,(W-gap*(n-1))/n),h=stack?(H-gap*(n-1))/n:H,x0=stack?x:x+(W-w*n-gap*(n-1))/2;
+  let S=9;for(const o of L)S=Math.min(S,cardPlan(o.card,w,h,k).S); // one size of print for the whole row
+  L.forEach((o,i)=>drawCard(g,o.card,stack?x0:x0+i*(w+gap),stack?y+i*(h+gap):y,w,h,k,
+    {sel:pick.sel===from+i,done:pick.done,edge:PCOLORS[pick.p.col],hero:pick.p.col},S));
 }
-// a flat halo for UI art (the light layer only covers the world)
-function glow2d(ctx,x,y,r,col){
-  const rgb=hexRgb(col);
-  for(let i=0;i<3;i++){ctx.fillStyle='rgba('+rgb+',0.08)';ctx.beginPath();ctx.arc(x,y,r*(1-i*0.25),0,TAU);ctx.fill();}
+// the PATH row: the three easiest first, as cards. One step to the right (or
+// left) of them the others: a strip of tabs and the lit one opened below it.
+function renderPathRow(g,pick,x,y,W,H,k,stack){
+  const E=3,all=pick.offers,easy=all.slice(0,E),rest=all.slice(E),first=pick.sel<E;
+  const more=(label,arrow,X,Y,w,h)=>{
+    g.fillStyle='#17141f';g.fillRect(X,Y,w,h);g.strokeStyle='#5a5068';g.lineWidth=k;g.strokeRect(X+k/2,Y+k/2,w-k,h-k);
+    const u=stack?h:w,s=9*k;
+    if(w>h)text(g,tr(label)+'  '+arrow,X+w/2,Y+h/2-s/2,s,'#c9a4ff','center');
+    else{text(g,arrow,X+w/2,Y+h/2-u*0.55,u*0.4,'#c9a4ff','center');paintFit(g,label,X+3*k,Y+h/2,w-6*k,h/2-4*k,8*k,'#c9a4ff');}
+  };
+  if(first){
+    if(!rest.length){cardRow(g,pick,easy,0,x,y,W,H,k,stack);return;}
+    const label=say2(rest.length+' MORE PATHS',rest.length+' SENDAS MÁS');
+    if(stack){cardRow(g,pick,easy,0,x,y,W,H-26*k,k,true);more(label,'>',x,y+H-20*k,W,20*k);}
+    else{const mw=44*k;cardRow(g,pick,easy,0,x,y,W-mw-7*k,H,k);more(label,'>',x+W-mw,y,mw,H);}
+    return;
+  }
+  const th=15*k,cols=stack?3:rest.length+1,tw=W/cols,tabs=[null].concat(rest),lines=Math.ceil(tabs.length/cols);
+  tabs.forEach((o,i)=>{
+    const X=x+(i%cols)*tw,Y=y+((i/cols)|0)*(th+2*k),on=o&&all[pick.sel]===o,sd=o&&SCHOOLS[o.id],col=o?sd.col:'#c9a4ff',nm=o?tr(sd.short):'< '+tr('EASY ONES');
+    g.fillStyle=on?col:'#241f2e';g.fillRect(X,Y,tw-2*k,th);g.fillStyle=col;g.fillRect(X,Y+th-2*k,tw-2*k,2*k);
+    text(g,nm,X+(tw-2*k)/2,Y+3.5*k,Math.min(8*k,(tw-5*k)/uiTextW(nm,1)),on?'#120a18':'#d8c9a3','center');
+  });
+  const cy=y+lines*(th+2*k),h=Math.min(y+H-cy,(stack?330:200)*k),w=stack?W:Math.min(W,h*2.7);
+  drawCard(g,all[pick.sel].card,x+(W-w)/2,cy,w,h,k,{sel:1,done:pick.done,edge:PCOLORS[pick.p.col],hero:pick.p.col});
 }
 function runGrade(){
   let s=100-G.deaths*7-Math.max(0,(G.overSince-1000))/24;
@@ -16135,6 +16160,364 @@ function renderModeSelect(vw,vh){
   });
   text(ctx,'LEFT/RIGHT: choose   UP/DOWN: your color   (A)/SPACE: start   (B)/BACKSPACE: back',vw/2,vh*0.80,F(7),'#b3a184','center');
   text(ctx,'FRIENDS: PRESS (A) TO DROP IN  ('+G.players.length+'/4)',vw/2,vh*0.87,F(7),'#57e86b','center');
+}
+
+// ============================================================
+// THE BUILD BOOK — every word, number and picture on a card
+// Words: SAY. Numbers: worked out from the tables the spells are cast from,
+// never typed. Pictures: the spell itself, cast by the game in a small box.
+// ============================================================
+// SAY[id]: en/es what it does; n what its count counts (singular, plural, both
+// languages); a/b its two evolutions; m how the box's hero walks (stand, run,
+// ring); hp how many hits a foe in the box takes; s damage is per second; q it
+// is planted, so its pace says little; f what it adds when you have friends.
+const SAY={
+  blaster:{en:'Shoots straight at the nearest foe.',es:'Dispara recto al enemigo más cercano.',n:['bolt','bolts','proyectil','proyectiles'],
+    a:['Many more bolts.','Muchos más proyectiles.'],b:['Fewer bolts, each much heavier.','Menos proyectiles, cada uno mucho más pesado.']},
+  lavaray:{en:'A beam that burns a whole line of foes.',es:'Un rayo que quema a toda una fila.',w:'longer',
+    a:['A longer, thicker beam.','Un rayo más largo y grueso.'],b:['A second beam follows every beam.','Un segundo rayo sigue a cada rayo.']},
+  meteor:{en:'Throws burning rocks that burst among them.',es:'Lanza rocas ardientes que estallan entre ellos.',n:['rock','rocks','roca','rocas'],
+    a:['A storm of rocks.','Una tormenta de rocas.'],b:['Few rocks, each one huge.','Pocas rocas, cada una enorme.']},
+  cflame:{en:'Breathes fire at whoever is close in front.',es:'Echa fuego a quien esté cerca, delante de ti.',n:['flame','flames','llama','llamas'],w:'longer',
+    a:['A wide storm of fire.','Una ancha tormenta de fuego.'],b:['A long, narrow jet of fire.','Un chorro de fuego largo y estrecho.']},
+  evocation:{en:'For 5 seconds you leave burning lava where you walk.',es:'Durante 5 segundos dejas lava ardiente donde pisas.',s:1,m:'ring'},
+  arcmissile:{en:'Stars that chase foes on their own.',es:'Estrellas que persiguen solas a los enemigos.',n:['star','stars','estrella','estrellas'],
+    a:['A swarm of chasing stars.','Un enjambre de estrellas.'],b:['One huge chasing star.','Una sola estrella enorme.']},
+  eblast:{en:'Bursts of light go off in the thickest crowd.',es:'Estallidos de luz en el grupo más denso.',n:['burst','bursts','estallido','estallidos'],
+    a:['Many bursts, all over the crowd.','Muchos estallidos por todo el grupo.'],b:['One gigantic burst.','Un único estallido gigante.']},
+  shocking:{en:'Lightning that jumps from foe to foe.',es:'Un rayo que salta de enemigo en enemigo.',n:['foe hit','foes hit','enemigo alcanzado','enemigos alcanzados'],
+    a:['It jumps through many more foes.','Salta por muchos más enemigos.'],b:['Fewer jumps, twice as hard.','Menos saltos, el doble de fuerte.']},
+  mirage:{en:'A circle that stuns foes. Stunned foes take 30% more damage.',es:'Un círculo que aturde. Los aturdidos reciben un 30% más de daño.',
+    a:['A wider circle that stuns for longer.','Un círculo más ancho que aturde más tiempo.'],b:['A small circle that bites twice as hard.','Un círculo pequeño que muerde el doble.']},
+  assassin:{en:'A ghost copy of a foe hunts the others.',es:'Una copia fantasma de un enemigo caza a los demás.'},
+  shadowb:{en:'Slow, heavy bolts that drift after foes.',es:'Proyectiles lentos y pesados que siguen a los enemigos.',n:['bolt','bolts','proyectil','proyectiles'],
+    a:['More bolts in every volley.','Más proyectiles en cada andanada.'],b:['Two very heavy bolts.','Dos proyectiles muy pesados.']},
+  decay:{en:'Everything close to you rots, all the time.',es:'Todo lo que tienes cerca se pudre sin parar.',m:'ring',
+    a:['A wider circle of rot.','Un círculo de podredumbre más ancho.'],b:['A smaller circle, much stronger.','Un círculo más pequeño y mucho más fuerte.']},
+  plague:{en:'Infects one foe. When it dies, it bursts and infects others.',es:'Infecta a un enemigo. Al morir, estalla e infecta a otros.',hp:1,
+    a:['Stronger, wider bursts.','Estallidos más fuertes y anchos.'],b:['Every infection is thrown twice.','Cada infección se lanza dos veces.']},
+  inflict:{en:'Strikes the biggest foe, very hard.',es:'Golpea al enemigo más grande, muy fuerte.',
+    a:['Even harder.','Todavía más fuerte.'],b:['It strikes a second time.','Golpea una segunda vez.']},
+  souls:{en:'A hole that pulls foes in, eats them and heals the party.',es:'Un agujero que atrae enemigos, se los come y cura al grupo.',s:1},
+  icicle:{en:'A fan of ice that goes through foes and slows them.',es:'Un abanico de hielo que atraviesa y frena.',n:['icicle','icicles','carámbano','carámbanos'],
+    a:['A wall of ice.','Un muro de hielo.'],b:['Few icicles, but nothing stops them.','Pocos carámbanos, pero nada los detiene.']},
+  fnova:{en:'A burst of cold around you. Foes already cold freeze solid.',es:'Un estallido de frío a tu alrededor. Los que ya tienen frío se congelan.',m:'ring',
+    a:['It freezes them at first touch.','Congela al primer toque.'],b:['Every burst goes off twice.','Cada estallido ocurre dos veces.']},
+  blizzard:{en:'A snowstorm sits on the crowd, hurting and slowing it.',es:'Una nevada se posa sobre el grupo, lo daña y lo frena.',s:1,
+    a:['A storm as wide as the street.','Una nevada tan ancha como la calle.'],b:['The storm walks with you.','La nevada camina contigo.']},
+  glacier:{en:'A spike of ice under the biggest foe. Cold foes take half again.',es:'Una púa de hielo bajo el más grande. A los fríos, un 50% más.',n:['spike','spikes','púa','púas'],
+    a:['A much bigger spike.','Una púa mucho mayor.'],b:['Three smaller spikes, three foes.','Tres púas menores, tres enemigos.']},
+  abszero:{en:'Everything around you freezes, then breaks.',es:'Todo a tu alrededor se congela y se rompe.'},
+  stride:{en:'While you run, lightning strikes to your left and right.',es:'Mientras corres, caen rayos a tu izquierda y a tu derecha.',m:'run',n:['bolt each side','bolts each side','rayo por lado','rayos por lado'],
+    a:['The lightning jumps on, foe after foe.','El rayo sigue saltando de uno a otro.'],b:['One foe on each side, hit very hard.','Un enemigo a cada lado, golpeado muy fuerte.']},
+  tline:{en:'Run straight: the line you ran explodes behind you.',es:'Corre en línea recta: tu rastro explota detrás de ti.',m:'run',
+    a:['Longer lines, wider explosions.','Líneas más largas, explosiones más anchas.'],b:['The line stays and burns who crosses it.','La línea se queda y quema a quien la cruza.']},
+  clap:{en:'Run until charged, then run into them: everyone is blown away.',es:'Corre hasta cargarte y métete entre ellos: salen todos volando.',m:'run',
+    a:['A blast that clears the street.','Un estallido que vacía la calle.'],b:['Half a charge is enough.','Basta con media carga.']},
+  wire:{f:['Friends near it get a wire too.','Los amigos cercanos también llevan cable.'],en:'Plants a rod. The wire between it and you burns foes.',es:'Clava una vara. El cable entre ella y tú quema.',s:1,m:'ring',
+    a:['Two rods, with a wire between them.','Dos varas, con un cable entre ellas.'],b:['Run until the wire snaps: it explodes.','Corre hasta romper el cable: explota.']},
+  ride:{en:'For 4 seconds you are lightning: run through them.',es:'Durante 4 segundos eres un rayo: atraviésalos.',m:'run'},
+  wall:{f:['Friends behind it are shielded.','Protege a los amigos que están detrás.'],en:'A stone wall rises in front of you and holds them back.',es:'Un muro de piedra se alza ante ti y los frena.',w:'longer',
+    a:['A long wall that grinds who leans on it.','Un muro largo que muele a quien se apoya.'],b:['The wall walks forward and pushes them.','El muro avanza y los empuja.']},
+  boulder:{en:'Rolls a boulder through them.',es:'Lanza una gran piedra rodando entre ellos.',n:['boulder','boulders','piedra','piedras'],w:'bigger',
+    a:['A landslide of boulders.','Una avalancha de piedras.'],b:['One boulder as big as a house.','Una piedra grande como una casa.']},
+  swell:{en:'The ground shakes around you. Stand still and each shake is bigger.',es:'El suelo tiembla a tu alrededor. Quieto, cada temblor es mayor.',
+    a:['A wider quake.','Un temblor más ancho.'],b:['A small, brutal quake right around you.','Un temblor pequeño y brutal a tu alrededor.']},
+  guard:{f:['Friends near you are shielded too.','También protege a los amigos cercanos.'],q:1,en:'Slabs of rock shield you, then fly at a foe.',es:'Losas de roca te protegen y luego salen contra un enemigo.',
+    a:['Thicker shields, heavier slabs.','Escudos más gruesos, losas más pesadas.'],b:['When a slab breaks, it throws foes back.','Al romperse una losa, los echa atrás.']},
+  mountain:{f:['Friends inside are safe too.','Los amigos de dentro también.'],en:'A ring of peaks rises: they stay out, you stay safe.',es:'Se alza un anillo de picos: ellos fuera, tú a salvo.'},
+  rend:{en:'Claws tear whoever is close, and heal you.',es:'Garras que desgarran a quien esté cerca y te curan.',m:'ring',
+    a:['The claws go all the way round you.','Las garras dan la vuelta entera.'],b:['Far harder on wounded foes.','Mucho más fuerte con los heridos.']},
+  veinspear:{en:'A spear flies out and comes back to you, cutting both ways.',es:'Una lanza sale y vuelve a ti, cortando a la ida y a la vuelta.',m:'ring',n:['spear','spears','lanza','lanzas'],
+    a:['Two spears.','Dos lanzas.'],b:['One big spear that spins where it lands.','Una gran lanza que gira donde cae.']},
+  threads:{q:1,en:'Hooks foes near you. Run away and the hooks tear them.',es:'Engancha a los cercanos. Aléjate y los ganchos los desgarran.',m:'run',n:['hook','hooks','gancho','ganchos'],
+    a:['Many more hooks, from further away.','Muchos más ganchos, desde más lejos.'],b:['Fewer hooks, but each hurts the foes around it.','Menos ganchos, pero cada uno daña alrededor.']},
+  heartburst:{en:'You burst and hurt everyone near. The less health you have, the harder.',es:'Estallas y dañas a los cercanos. Cuanta menos vida, más fuerte.',m:'ring',
+    a:['A burst that fills the street.','Un estallido que llena la calle.'],b:['Every burst goes off twice.','Cada estallido ocurre dos veces.']},
+  redhour:{en:'For 4 seconds, walking through foes cuts them down.',es:'Durante 4 segundos, atravesar enemigos los corta.',m:'run'},
+  briar:{q:1,en:'Thorns grow where you walked. Lead foes over them.',es:'Crecen espinas donde has pisado. Llévalos por encima.',m:'ring',n:['patch','patches','mata','matas'],
+    a:['Wider thorns that last longer.','Espinas más anchas que duran más.'],b:['Every patch bursts when it withers.','Cada mata estalla al marchitarse.']},
+  snapdragon:{q:1,en:'Plants a flower that shoots at foes. It grows while you stay.',es:'Planta una flor que dispara. Crece si te quedas.',
+    a:['A fourth flower, and all shoot faster.','Una cuarta flor, y todas disparan más rápido.'],b:['Two giant flowers that bite.','Dos flores gigantes que muerden.']},
+  strangle:{q:1,en:'Leaves traps in your footprints that grab whoever steps on them.',es:'Deja trampas en tus huellas que atrapan a quien las pise.',m:'ring',n:['trap','traps','trampa','trampas'],
+    a:['Each trap grabs a whole group.','Cada trampa atrapa a un grupo entero.'],b:['The traps crawl towards foes.','Las trampas se arrastran hacia ellos.']},
+  lifebloom:{f:['Friends inside heal too.','También cura a los amigos de dentro.'],q:1,en:'A big flower: it heals you and hurts foes inside.',es:'Una gran flor: te cura y daña a los enemigos que entran.',
+    a:['A much wider flower.','Una flor mucho más ancha.'],b:['It also shields you inside it.','También te protege dentro.']},
+  oldoak:{en:'A giant tree rises and whips everyone near.',es:'Se alza un árbol gigante que azota a los cercanos.'},
+  sunthread:{f:['A friend works as a lantern, and is shielded.','Un amigo sirve de farol, y queda protegido.'],en:'A line of light from you to your lantern burns who touches it.',es:'Una línea de luz entre tú y tu farol quema a quien la toca.',m:'ring',
+    a:['Two lanterns.','Dos faroles.'],b:['The longer the line, the harder it burns.','Cuanto más larga la línea, más quema.']},
+  prism:{f:['A friend works as a lantern too.','Un amigo también sirve de farol.'],en:'A beam of light. Through your lantern it splits into more.',es:'Un rayo de luz. Al pasar por tu farol se divide.',m:'ring',
+    a:['It splits into five.','Se divide en cinco.'],b:['No split: one enormous beam.','Sin dividirse: un rayo enorme.']},
+  twindawn:{f:['A friend works as a lantern too.','Un amigo también sirve de farol.'],en:'Light bursts from you and from your lantern at once.',es:'La luz estalla en ti y en tu farol a la vez.',m:'ring',
+    a:['Bigger bursts that push foes back.','Estallidos mayores que empujan.'],b:['One hotter burst, between you both.','Un solo estallido más fuerte, entre los dos.']},
+  crosslight:{f:['Friends strike with you.','Los amigos golpean contigo.'],en:'You and your lantern strike the biggest foe. From two sides: double.',es:'Tú y tu farol golpeáis al más grande. Desde dos lados: el doble.',m:'ring',
+    a:['It strikes three foes.','Golpea a tres enemigos.'],b:['Slower, far heavier.','Más lento, mucho más fuerte.']},
+  sunrise:{f:['Friends are corners too, and are shielded.','Los amigos también son esquinas, y quedan protegidos.'],en:'Everything between you and your lantern burns, and you are shielded.',es:'Todo entre tú y tu farol arde, y quedas protegido.',s:1,m:'ring'}
+};
+// passives whose first wording assumed you knew the path
+const SAY_PAS={
+  tailwind:[[8,13,18].map(v=>'You run up to '+v+'% faster the more charged you are'),[8,13,18].map(v=>'Corres hasta un '+v+'% más rápido cuanta más carga llevas')],
+  overch:[[16,28,40].map(v=>'You hit up to '+v+'% harder the more charged you are'),[16,28,40].map(v=>'Pegas hasta un '+v+'% más cuanta más carga llevas')],
+  bedrock:[[18,24,30].map(v=>'Stand still: you and friends behind you take '+v+'% less damage'),[18,24,30].map(v=>'Quieto: tú y los amigos detrás de ti recibís un '+v+'% menos de daño')],
+  weight:[[16,28,40].map(v=>'Stand still: your spells hit '+v+'% harder'),[16,28,40].map(v=>'Quieto: tus hechizos pegan un '+v+'% más')],
+  answer:[['When you are hit, the ground hits back and throws them off','The ground hits back 50% harder','The ground hits back twice as hard'],['Cuando te golpean, el suelo responde y los echa atrás','El suelo responde un 50% más fuerte','El suelo responde el doble de fuerte']],
+  redmist:[[50,80,110].map(v=>'The less health you have, the harder you hit: up to '+v+'%'),[50,80,110].map(v=>'Cuanta menos vida tienes, más pegas: hasta un '+v+'%')],
+  stubborn:[['The less health you have, the less it hurts: up to 30%. Once a minute you survive a killing blow','Up to 50% less hurt at low health. Every 40s you survive a killing blow'],['Cuanta menos vida tienes, menos te duele: hasta un 30%. Una vez por minuto sobrevives a un golpe mortal','Hasta un 50% menos de daño con poca vida. Cada 40 s sobrevives a un golpe mortal']],
+  haven:[['1.3','2.3','3.4'].map(v=>'Standing among your plants heals '+v+' health a second'),['1.3','2.3','3.4'].map(v=>'Estar entre tus plantas cura '+v+' de vida por segundo')],
+  barkskin:[[12,22].map(v=>'Standing among your plants you take '+v+'% less damage'),[12,22].map(v=>'Entre tus plantas recibes un '+v+'% menos de daño')],
+  compost:[[15,27,40].map(v=>'Foes that die by your plants feed them: they grow and hit '+v+'% harder'),[15,27,40].map(v=>'Quien muere junto a tus plantas las alimenta: crecen y pegan un '+v+'% más')]
+};
+// how you MOVE with a path, in one breath, and the spell its picture shows
+const MOVES={
+  destro:['BACK AWAY SLOWLY. THEY BUNCH UP IN FRONT OF YOU AND BURN TOGETHER.','RETROCEDE DESPACIO. SE JUNTAN DELANTE DE TI Y ARDEN JUNTOS.','meteor'],
+  stone:['STAND STILL. THE LONGER YOU STAND, THE HARDER THE ROCKS HIT.','QUÉDATE QUIETO. CUANTO MÁS AGUANTES, MÁS FUERTE PEGAN LAS ROCAS.','boulder'],
+  storm:['NEVER STOP RUNNING. RUNNING IS WHAT MAKES THE LIGHTNING.','NO DEJES DE CORRER. CORRER ES LO QUE CREA LOS RAYOS.','stride'],
+  frost:['CIRCLE THEM. YOUR FIRST HIT SLOWS THEM, THE NEXT ONE FREEZES THEM.','RODÉALOS. EL PRIMER GOLPE LOS FRENA, EL SIGUIENTE LOS CONGELA.','fnova'],
+  illusion:['KEEP MOVING, ANYWHERE. YOUR STARS FIND THE FOES THEMSELVES.','MUÉVETE, POR DONDE SEA. TUS ESTRELLAS BUSCAN SOLAS.','arcmissile'],
+  necro:['WALK UP TO THEM AND STAY CLOSE. WHAT IS NEAR YOU ROTS.','ACÉRCATE Y QUÉDATE CERCA. LO QUE TE RODEA SE PUDRE.','decay'],
+  blood:['DIVE IN, THEN OUT. SPELLS COST YOUR HEALTH, CLOSE HITS GIVE IT BACK.','ENTRA Y SAL. TUS HECHIZOS CUESTAN VIDA, LOS GOLPES DE CERCA LA DEVUELVEN.','rend'],
+  grove:['LEAD THEM OVER YOUR FOOTSTEPS. PLANTS GROW WHERE YOU WALK.','LLÉVALOS SOBRE TUS HUELLAS. CRECEN PLANTAS DONDE PISAS.','briar'],
+  dawn:['WALK AWAY FROM YOUR LANTERN. THE LIGHT BETWEEN YOU TWO BURNS THEM.','ALÉJATE DE TU FAROL. LA LUZ ENTRE LOS DOS LOS QUEMA.','sunthread']
+};
+// a line made on the spot, in both languages: text() finds the Spanish by the English
+const say2=(en,es)=>{if(en!==es)ES[en]=es;return en;};
+for(const id in SAY){
+  const s=SAY[id],w=WEAPONS[id];w.desc=say2(s.en,s.es);
+  if(s.a)w.evoDesc=say2(s.a[0],s.a[1]);if(s.b&&w.alt)w.alt.desc=say2(s.b[0],s.b[1]);
+}
+for(const id in SAY_PAS)PASSIVES[id].desc=SAY_PAS[id][0].map((en,i)=>say2(en,SAY_PAS[id][1][i]));
+for(const id in MOVES)SCHOOLS[id].how=say2(MOVES[id][0],MOVES[id][1]);
+
+// -- numbers --
+// what a spell held as {lv,evo} really does, from the tables and functions the cast reads
+function spellFacts(id,w){
+  const d=spellDef(id),m=evoMod(id,w),lv=Math.min(w.lv,WEAPONS[id].max||6)+m.lv,hits=Math.max(1,spellHits(id,lv)+m.hits);
+  return {dmg:rawDmg(id,lv)*(id==='inflict'?painMul(lv):id==='stride'?STRIDE_FIRST:1)*m.dmg*evoPart(EVO_DMG,id,m),hits,cd:spellCd(id,lv,m),again:m.again||0,
+    size:(id==='lavaray'?lanceLen(hits):id==='cflame'?coneGeom(lv).len:RAD[id]?RAD[id](lv):0)*m.size*evoPart(EVO_SIZE,id,m)};
+}
+const num=v=>v>=10?String(Math.round(v)):v.toFixed(1).replace('.0','');
+const WIDER={wider:'más ancho',longer:'más largo',bigger:'más grande'};
+// what changes between two of them, biggest news first: [en,es] lines
+function spellNews(id,a,b){
+  const s=SAY[id]||{},A=spellFacts(id,a),B=spellFacts(id,b),out=[],pc=(x,y)=>Math.round((y/x-1)*100);
+  if(s.n&&A.hits!==B.hits)out.push([B.hits+' '+s.n[B.hits>1?1:0]+', was '+A.hits,B.hits+' '+s.n[B.hits>1?3:2]+', antes '+A.hits]);
+  if(B.again&&!A.again)out.push(['strikes twice','golpea dos veces']);
+  const d=pc(A.dmg,B.dmg),c=pc(B.cd,A.cd),z=A.size?pc(A.size,B.size):0;
+  if(d)out.push(['hits '+Math.abs(d)+'% '+(d>0?'harder':'softer'),'pega un '+Math.abs(d)+'% '+(d>0?'más':'menos')]);
+  if(z>1||z<-1){const k=s.w||'wider';out.push([Math.abs(z)+'% '+(z>0?k:k==='longer'?'shorter':'smaller'),Math.abs(z)+'% '+(z>0?WIDER[k]:k==='longer'?'más corto':'más pequeño')]);}
+  if(c)out.push([Math.abs(c)+'% '+(c>0?'more often':'less often'),Math.abs(c)+'% '+(c>0?'más a menudo':'menos a menudo')]);
+  return out;
+}
+// what it does, and in a party what it does for friends
+const sayWhat=(id,d)=>{const f=SAY[id]&&SAY[id].f;return f&&G.players.length>1?say2(d.desc+' '+f[0],esOf(d.desc)+' '+f[1]):d.desc;};
+const joinNews=L=>L.length?say2(L.map(l=>l[0]).join(', '),L.map(l=>l[1]).join(', ')):'';
+// a spell you do not own yet, in numbers: its count, its damage with your bonuses, its pace
+function spellSheet(p,id,w){
+  const s=SAY[id]||{},F=spellFacts(id,w),k=p.dmgMul*pathMul(p,'power',id)*(p.pas.ba?PASSIVES.ba.vals[p.pas.ba-1]:1),D=num(F.dmg*k),c=num(F.cd),L=[];
+  if(s.n&&F.hits>1)L.push([F.hits+' '+s.n[1],F.hits+' '+s.n[3]]);
+  L.push(s.s?[D+' damage a second',D+' de daño por segundo']:[D+' damage',D+' de daño']);
+  if(!s.q&&!(s.s&&F.cd<3))L.push(['every '+c+'s','cada '+c+' s']);
+  return L;
+}
+// the road to the evolution: pips, and how many more picks (0: it can evolve on the next draft)
+function spellRoad(id,w){
+  const d=WEAPONS[id];if(d.ult||!d.evoName)return null;
+  return {lv:Math.min(w.lv,d.max),max:d.max,left:d.max-Math.min(w.lv,d.max),names:[d.evoName].concat(d.alt?[d.alt.name]:[]),evo:w.evo||0};
+}
+// everything one card shows. name/desc/col are also what a phone shows.
+function cardFor(p,o){
+  const C={col:'#ffd23e',name:'',big:'',small:'',what:'',road:null,show:null};
+  if(o.kind==='school'){
+    const s=SCHOOLS[o.id],f=MOVES[o.id][2];
+    C.col=s.col;C.name=s.name;C.what=o.second&&s.second?s.second:s.how;C.tag=s.tag;
+    C.show=o.second?{id:f,lv:SECOND_LV,school:p.school,school2:o.id}:{id:f,lv:3,school:o.id};
+    C.desc=C.big=C.what;C.what='';
+    if(!o.second)C.kit={of:'YOU CAST',ids:s.first.map(id=>({id,lv:3,school:o.id})),names:s.first.map(id=>WEAPONS[id].name)};
+    return C;
+  }
+  if(o.kind==='gdmg'){C.name='GOLDEN SIGIL';C.big='+12% damage';}
+  else if(o.kind==='gspd'){C.name='GOLDEN GREAVES';C.big='+8% speed';}
+  else if(o.kind==='gmhp'){C.name='GOLDEN HEART';C.big='+40 max hp';}
+  else if(o.kind==='gheal'){C.name='GOLDEN CHALICE';C.big='full heal';}
+  else if(o.kind==='pas'){
+    const d=PASSIVES[o.id],r=p.pas[o.id]||0;let best='blaster',bl=0; // shown on the best spell of its path you own
+    for(const id in p.weapons)if(WEAPONS[id].school===d.school&&!WEAPONS[id].ult&&p.weapons[id].lv>bl){bl=p.weapons[id].lv;best=id;}
+    C.col=d.col;C.name=d.name+(d.ranks>1?' '+['I','II','III','IV'][r]:'');C.what=d.desc[Math.min(r,d.desc.length-1)];
+    C.show={id:best,lv:Math.max(1,bl),school:d.school,pas:o.id,rank:r+1};
+    const m=/\+?\d+(\.\d+)?%/.exec(C.what);C.badge=m?m[0]:null;
+  }else{
+    const id=o.id,d=WEAPONS[id],w=p.weapons[id],s=SAY[id];C.col=d.col;
+    if(o.kind==='new'){
+      const n={lv:joinLv(p,id),evo:false};
+      C.name=(d.ult?'ULTIMATE: ':'NEW: ')+d.name+(n.lv>1?' LV'+n.lv:'');C.what=sayWhat(id,d);C.road=spellRoad(id,n);C.show={id,lv:n.lv};
+      if(s){const L=spellSheet(p,id,n);C.small=joinNews(L);}
+    }else{
+      const up=o.kind==='up',b=up?{lv:w.lv+1,evo:w.evo}:{lv:w.lv,evo:o.kind==='evob'?2:true},L=s?spellNews(id,w,b):[];
+      if(up){C.name=d.name+' LV'+b.lv;C.what=d.desc;C.road=spellRoad(id,b);}
+      else{const e=o.kind==='evob'?d.alt:{name:d.evoName,desc:d.evoDesc};C.name='EVOLVE: '+e.name;C.what=d.desc;C.big=e.desc;C.small=joinNews(L);C.col='#ffd23e';}
+      if(!up){}else if(L.length){C.big=joinNews(L.slice(0,1));C.small=joinNews(L.slice(1));}else C.big='upgrade!';
+      C.show={id,lv:b.lv,evo:b.evo};
+    }
+    if(C.show)C.show.school=d.school||p.school;
+  }
+  if(!C.big){C.big=C.what;C.what='';}
+  // one line for a phone: the news first, then what the thing is
+  const parts=[C.big,C.what,C.small].filter(Boolean),es=parts.map(esOf);
+  C.desc=parts.length>1?say2(parts.map(dot).join(' '),es.map(dot).join(' ')):parts[0]||'';
+  return C;
+}
+const dot=s=>{s=s[0].toUpperCase()+s.slice(1);return /[.!?]$/.test(s)?s:s+'.';};
+function esOf(s){const l=LANG;LANG='es';try{return tr(s);}finally{LANG=l;}}
+
+// -- pictures --
+// A BOX is a tiny game of its own: one hero, a dozen foes that cannot hurt, one
+// spell. G is swapped for the box's state, the game's own update() and render()
+// run, and everything is put back. No sound, no camera, no waves.
+const BOX_W=128,BOX_H=72;
+let DEMO=null; // set while render() is drawing a box
+const G_BLANK=()=>{const o={};for(const k in G0){const v=G0[k];o[k]=Array.isArray(v)?[]:v instanceof Map?new Map():v instanceof Set?new Set():v&&typeof v==='object'?Object.assign({},v):v;}return o;};
+const G0=Object.assign({},G),rawUpdate=update,rawRender=render,rawFire=fireWeapon,rawRelic=fireRelic;
+const NO_TILES={get:()=>T_GRASS,set(){},has:()=>false,clear(){},size:0};
+function inBox(B,fn){
+  const keep=Object.assign({},G),f=[sfx,fireWeapon,fireRelic,slowT,ctx,view,lctx,lightC,lavaVisN];
+  for(const k in keep)G[k]=undefined;Object.assign(G,B.g);
+  sfx=()=>{};fireWeapon=rawFire;fireRelic=rawRelic; // phones and online play wrap these
+  try{fn();}
+  finally{
+    B.g=Object.assign({},G);for(const k in B.g)if(!(k in keep))delete G[k];Object.assign(G,keep);
+    [sfx,fireWeapon,fireRelic,slowT,ctx,view,lctx,lightC,lavaVisN]=f;
+  }
+}
+function makeBox(show,col){
+  const B={g:G_BLANK(),view:document.createElement('canvas'),light:document.createElement('canvas'),show,t:0,acc:0};
+  B.ctx=B.view.getContext('2d');B.lctx=B.light.getContext('2d');
+  Object.assign(B.g,{state:'play',mode:'box',box:1,wave:1,waveState:'fight',level:15,bossKills:1,tileOverride:NO_TILES,cam:{x:0,y:0,w:420,h:240,tw:420},
+    simPad:{index:'box',buttons:[],axes:[0,0]}});
+  inBox(B,()=>{
+    const p=makePlayer(0,'box',-34,0);p.col=col||0;p.magnet=0;p.invuln=0;p.school=show.school||null;p.school2=show.school2||null;
+    p.weapons={[show.id]:{lv:show.lv,evo:show.evo||false,t:0.15,ang:0}};if(show.pas)p.pas[show.pas]=show.rank;
+    G.players=[p];
+    for(let i=0;i<14;i++)boxFoe(B,i);
+  });
+  for(let i=0;i<50;i++)stepBox(B); // the first thing you see is the spell, not the wait for it
+  return B;
+}
+const boxGait=s=>s.school2==='stone'||s.school==='stone'&&!s.school2?'stand':SAY[s.id]&&SAY[s.id].m||'stand';
+function boxFoe(B,i){
+  const s=B.show,ring=boxGait(s)!=='stand',a=i*2.4,d=8+(i%7)*5.5; // a crowd ahead of a hero who stands, a crowd to run through for one who runs
+  const e=spawnEnemy('chaser',(ring?6:14)+Math.cos(a)*d*(ring?1.25:1),Math.sin(a)*d*0.8);if(!e)return;
+  const F=spellFacts(s.id,s);e.hp=e.maxhp=Math.max(12,F.dmg*((SAY[s.id]||{}).hp||4));e.sp*=ring?0.13:0.4;e.noTouch=true;e.dmg=0;e.xp=0;
+}
+function stepBox(B){
+  inBox(B,()=>{
+    const p=G.players[0],t=B.t+=1/60,m=boxGait(B.show),A=G.simPad.axes;let x=-30,y=0;
+    if(m==='ring'){x=6+Math.cos(t*1.5+3.1)*40;y=Math.sin(t*1.5+3.1)*22;}
+    else if(m==='run'){const q=(t*0.62)%2;x=q<1?-54+q*108:54-(q-1)*108;y=q<1?-9:9;}
+    const dx=x-p.x,dy=y-p.y,l=Math.hypot(dx,dy);A[0]=l>2.5?dx/l:0;A[1]=l>2.5?dy/l:0;
+    p.hp=p.maxhp*(B.show.school==='blood'?0.55:0.8);p.dead=false;p.invuln=0;G.xp=0;G.gems.length=G.pickups.length=G.crates.length=G.texts.length=0;G.shake=0;G.pflash=0;
+    if(!(p.faceX||p.faceY))p.faceX=1;
+    for(const id in p.weapons)p.weapons[id].t=Math.min(p.weapons[id].t,0.7); // a picture does not make you wait
+    if(p.weapons.clap)p.chg=1;
+    rawUpdate(1/60);
+    let n=0;for(const e of G.enemies)if(!e.dead){n++;if(Math.abs(e.x)>74||Math.abs(e.y)>46)e.dead=true;
+      if(m==='stand'){const ex=e.x-p.x,ey=e.y-p.y,q=Math.hypot(ex,ey)||1;if(q<24){e.x=p.x+ex/q*24;e.y=p.y+ey/q*24;}}} // nobody stands on the hero
+    if(n<13&&(B.i=(B.i||0)+1)%8===0)boxFoe(B,B.i/8);
+  });
+}
+function drawBox(B){
+  inBox(B,()=>{ctx=B.ctx;view=B.view;lctx=B.lctx;lightC=B.light;DEMO={x:0,y:0,w:BOX_W,h:BOX_H};try{rawRender();}finally{DEMO=null;}});
+  B.vw=B.view.width/DEN;B.vh=B.view.height/DEN;
+}
+// boxes are kept while their card is up; a few are advanced each frame, in turn
+const BOXES=new Map(),BOX_WAIT={dead:1};let boxTurn=0,boxAt=0,boxNew=2; // two new ones a frame: opening a draft never stutters
+function boxFor(show,col){
+  const k=[show.id,show.lv,show.evo||0,show.school||'',show.school2||'',show.pas||'',show.rank||0,col||0].join();
+  let B=BOXES.get(k);
+  if(!B&&boxNew<=0)return BOX_WAIT;
+  if(!B){boxNew--;try{B=makeBox(show,col);drawBox(B);}catch(e){B={dead:1};console.warn('[card picture]',show.id,e);}BOXES.set(k,B);}
+  B.used=boxAt;return B;
+}
+function tickBoxes(){ // once a frame, from the screens that show cards
+  const now=performance.now(),dt=Math.min(0.1,(now-boxAt)/1000)||0,live=[];
+  for(const [k,B] of BOXES)if(B.used<boxAt-500)BOXES.delete(k);else if(!B.dead)live.push(B);
+  boxAt=now;boxNew=2;
+  for(const B of live)B.acc=Math.min(0.1,B.acc+dt);
+  for(let i=0;i<Math.min(4,live.length);i++){
+    const B=live[(boxTurn+i)%live.length];if(B.acc<1/60)continue;
+    try{while(B.acc>=1/60){B.acc-=1/60;stepBox(B);}drawBox(B);}catch(e){B.dead=1;console.warn('[card picture]',B.show.id,e);}
+  }
+  boxTurn+=4;
+}
+function paintBox(g,show,col,x,y,w,h){
+  const B=boxFor(show,col);g.fillStyle='#16211a';g.fillRect(x,y,w,h);if(B.dead)return;
+  const s=Math.max(w/BOX_W,h/BOX_H),sw=w/s,sh=h/s,V=B.view,D=V.width/B.vw;
+  const off=boxGait(show)==='stand'?Math.min((BOX_W-sw)/2,18):0; // a narrow picture keeps the hero in it
+  g.drawImage(V,((B.vw-sw)/2-off)*D,(B.vh-sh)/2*D,sw*D,sh*D,x,y,w,h);
+}
+// -- drawing a card --
+// text that wraps and shrinks until it fits w by h; returns the height it used
+function paintFit(g,str,x,y,w,h,size,col,min){
+  if(!str)return 0;str=tr(str);min=min||size*0.6;
+  let L=wrapText(str,w,size);
+  while(size>min&&(L.length*size*1.18>h||L.some(l=>uiTextW(l,size)>w))){size*=0.94;L=wrapText(str,w,size);}
+  const n=Math.max(1,Math.floor(h/(size*1.18)+0.01));
+  if(L.length>n){L.length=n;const r=Math.max(1,Math.floor(w/(size*0.6))-1);L[n-1]=L[n-1].slice(0,r)+'…';}
+  g.font='bold '+size+'px "Courier New",monospace';g.fillStyle=col;g.textAlign='left';g.textBaseline='top';
+  L.forEach((l,i)=>g.fillText(l,x,y+i*size*1.18)); // not text(): its whole units are four pixels on a big screen, and lines of one sentence must sit evenly
+  return L.length*size*1.18;
+}
+function starMark(g,x,y,r,col){g.fillStyle=col;g.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i&1?r*0.45:r;g.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q);}g.closePath();g.fill();}
+// the road to the evolution: a pip a level, the new one blinking, then what waits at the end
+function paintRoad(g,C,x,y,w,h,k,hero){
+  const R=C.road,s=5.5*k,q=1.5*k,blink=Math.floor(performance.now()/350)&1;
+  for(let i=0;i<R.max;i++){g.fillStyle=i<R.lv-1?'#ffd23e':i<R.lv?(blink?'#ffffff':'#ffd23e'):'#4a4034';g.fillRect(x+i*(s+q),y,s,s);}
+  const sx=x+R.max*(s+q)+4*k;starMark(g,sx,y+s/2,4.5*k,R.left?'#8a7440':'#ffd23e');
+  const tx=sx+7*k,left=R.left?say2(R.left>1?R.left+' MORE TO EVOLVE':'1 MORE TO EVOLVE','EVOLUCIONA EN '+R.left+' MÁS'):'NEXT PICK: IT EVOLVES';
+  paintFit(g,left,tx,y-k,x+w-tx,9*k,7.5*k,R.left?'#d8c9a3':'#ffd23e',4*k);
+  if(h<16*k)return;
+  if(h<40*k){paintFit(g,R.names.length>1?say2('INTO '+R.names.join(' OR '),'EN '+R.names.map(esOf).join(' O ')):say2('INTO '+R.names[0],'EN '+esOf(R.names[0])),x,y+9*k,w,9*k,7.5*k,'#ffd23e',4*k);return;}
+  paintStrip(g,R.names.map((nm,i)=>({id:C.show.id,lv:R.max,evo:i?2:true,school:C.show.school})),R.names,x,y+10*k,w,h-10*k,k,hero,'#a8842a','#ffd23e');
+}
+function paintStrip(g,shows,names,x,y,w,h,k,hero,edge,col){
+  const n=shows.length,gw=(w-5*k*(n-1))/n,ih=h-9*k;
+  shows.forEach((sh,i)=>{
+    const X=x+i*(gw+5*k);paintBox(g,sh,hero,X,y,gw,ih);
+    g.strokeStyle=edge;g.lineWidth=k;g.strokeRect(X,y,gw,ih);
+    paintFit(g,names[i],X,y+ih+2*k,gw,9*k,7*k,col,4*k);
+  });
+}
+// where a card's parts go, and the largest its words can be there. The words are
+// in reading order: whose it is, the ONE thing that changes, what it is, the rest
+function cardPlan(C,w,h,k){
+  const pad=5*k,tall=h>w*0.8,P={pad,tall};
+  if(tall){P.pw=w-2*pad;P.ph=Math.min(P.pw*BOX_H/BOX_W,h*0.42);}
+  else{P.pw=Math.min((h-2*pad)*BOX_W/BOX_H,w*0.44);P.ph=Math.min(h-2*pad,P.pw*(w>300*k?0.72:1.15));}
+  P.tw=tall?P.pw:w-3*pad-P.pw;
+  const free=h-2*pad-(tall?P.ph+5*k:0);
+  P.road=C.kit?(free>118*k?Math.min(68*k,free*0.45):0):C.road?(free>118*k?Math.min(62*k,free*0.42):free>58*k?19*k:9*k):0;
+  P.room=free-(P.road?P.road+3*k:0);
+  P.body=[[C.name,8,C.col],[C.big,10.5,'#ffffff'],[C.what,7.5,'#c9bda0'],[C.small,6.5,'#8ef0a0']].filter(b=>b[0]);
+  for(P.S=tall?1.6:1.5;P.S>0.5;P.S*=0.95){
+    let q=0;for(const [t,z] of P.body){const Z=z*k*P.S;for(const l of wrapText(tr(t),P.tw,Z))q+=uiTextW(l,Z)>P.tw?1e9:Z*1.18;q+=2.5*k*P.S;}
+    if(q<=P.room)break;
+  }
+  return P;
+}
+function drawCard(g,C,x,y,w,h,k,o,S){
+  const P=cardPlan(C,w,h,k),{pad,tall,pw,ph,tw}=P,bot=y+h-pad;S=S||P.S;
+  g.fillStyle=o.sel?'#2c2836':'#17141f';g.fillRect(x,y,w,h);
+  const gilt=/^(EVOLVE|ULTIMATE)/.test(C.name);
+  g.strokeStyle=o.sel?(o.done?'#57e86b':o.edge):gilt?'#a8842a':'#3a3446';g.lineWidth=o.sel?2.5*k:k;g.strokeRect(x+k/2,y+k/2,w-k,h-k);
+  const px=x+pad,py=y+pad;
+  if(C.show)paintBox(g,C.show,o.hero,px,py,pw,ph);
+  else{g.fillStyle='#2a2110';g.fillRect(px,py,pw,ph);starMark(g,px+pw/2,py+ph/2,Math.min(pw,ph)*0.32,'#ffd23e');}
+  if(C.badge){const s=Math.min(ph*0.3,pw*0.2),bw=uiTextW(C.badge,s)+6*k;g.fillStyle='rgba(10,6,14,0.75)';g.fillRect(px+pw-bw,py+ph-s-4*k,bw,s+4*k);text(g,C.badge,px+pw-bw/2,py+ph-s-1.5*k,s,'#ffd23e','center');}
+  g.fillStyle=C.col;g.fillRect(px,py,pw,2*k); // whose spell it is
+  const tx=tall?px:px+pw+pad,end=bot-(P.road?P.road+3*k:0);let ty=tall?py+ph+5*k:py;
+  for(const [t,z,col] of P.body)if(end-ty>4*k)ty+=paintFit(g,t,tx,ty,tw,end-ty,z*k*S,col,4*k)+2.5*k*S;
+  if(C.kit&&P.road){text(g,C.kit.of,tx,bot-P.road+k,7.5*k,'#d8c9a3');paintStrip(g,C.kit.ids,C.kit.names,tx,bot-P.road+11*k,tw,P.road-11*k,k,o.hero,'#5a5068',C.col);}
+  if(C.road)paintRoad(g,C,tx,bot-P.road+k,tw,P.road,k,o.hero);
+  if(o.done&&o.sel){g.fillStyle='rgba(10,20,12,0.8)';g.fillRect(px,py,pw,ph);text(g,'OK!',px+pw/2,py+ph/2-9*k,18*k,'#57e86b','center');}
 }
 
 // ---------- main loop ----------

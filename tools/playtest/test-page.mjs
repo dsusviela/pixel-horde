@@ -1,0 +1,78 @@
+// Drives the built page the way it will be used: an iPhone-sized touch browser, the page inside a
+// sandboxed iframe under a strict content policy, real touch events for the thumb and the cards.
+//   NODE_PATH=/opt/node-tools/node_modules node tools/playtest/test-page.mjs page.html outdir [options]
+//   --size 390x844   --scene second|path|power|boss|full|duet   --seconds 60   --same (allow-same-origin)
+//   --cpu 4          --boss 5   --path frost   --mates 2   --tag name   --fast N (N game steps per frame)
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT||'/opt/node-tools/node_modules/playwright');
+const [,,PAGE,OUT,...rest]=process.argv,A={size:'390x844',scene:'second',seconds:60,cpu:1,mates:2,fast:1,seed:1};
+for(let i=0;i<rest.length;i++){const k=rest[i].slice(2);A[k]=rest[i+1]&&!rest[i+1].startsWith('--')?rest[++i]:true;}
+const [W,H]=A.size.split('x').map(Number),tag=A.tag||A.scene+'-'+A.size,html=fs.readFileSync(PAGE);
+fs.mkdirSync(OUT,{recursive:true});
+const CSP="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'";
+const srv=http.createServer((q,r)=>{
+  r.setHeader('content-type','text/html');
+  if(q.url.startsWith('/page')){r.setHeader('content-security-policy',CSP);r.end(html);}
+  else r.end('<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;overflow:hidden}iframe{border:0;width:100%;height:100%;display:block}</style><iframe src="/page" sandbox="allow-scripts'+(A.same?' allow-same-origin':'')+'"></iframe>');
+}).listen(0);
+const port=srv.address().port,br=await chromium.launch();
+const cx=await br.newContext({viewport:{width:W,height:H},deviceScaleFactor:3,isMobile:!A.desktop,hasTouch:!A.desktop,
+  userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1'});
+const pg=await cx.newPage(),errs=[],reqs=[];
+pg.on('pageerror',e=>errs.push(String(e.stack||e).slice(0,300)));
+pg.on('console',m=>{if(m.type()==='error')errs.push('console: '+m.text().slice(0,200));});
+pg.on('request',r=>{if(!/^(data|blob):/.test(r.url())&&!r.url().includes(':'+port+'/'))reqs.push(r.url());});
+await pg.goto('http://localhost:'+port+'/');
+const fr=pg.frames().find(f=>f.url().includes('/page')),ev=(f,a)=>fr.evaluate(f,a);
+await fr.waitForSelector('#ptPanel .card');
+const cdp=await cx.newCDPSession(pg);if(+A.cpu>1)await cdp.send('Emulation.setCPUThrottlingRate',{rate:+A.cpu});
+const shot=n=>pg.screenshot({path:path.join(OUT,tag+'-'+n+'.png')});
+const tapEl=async l=>{const b=await l.boundingBox();if(!b)throw new Error('nothing to tap');await pg.touchscreen.tap(b.x+b.width/2,b.y+Math.min(b.height/2,40));};
+await pg.waitForTimeout(400);await shot('0-menu');
+await tapEl(fr.locator('.row .seg button').nth(+A.mates-1));
+const NAMES={second:'Second path',path:'Try a path',power:'Try a path',boss:'Boss fight',full:'Full run',duet:'Two-player'};
+await tapEl(fr.locator('.card',{hasText:NAMES[A.scene]}));
+if(A.scene==='power')await tapEl(fr.locator('.seg button').nth(1));
+if(A.scene!=='full'){
+  await pg.waitForTimeout(200);await shot('1-pick');
+  const ids=await ev(()=>SCHOOL_IDS.slice()),pi=A.path?ids.indexOf(A.path):+A.seed%ids.length;
+  if(A.scene==='boss'){await fr.locator('.paths button').nth(pi).scrollIntoViewIfNeeded();await tapEl(fr.locator('.paths button').nth(pi));const b=fr.locator('.boss').nth((+A.boss||6)-1);await b.scrollIntoViewIfNeeded();await tapEl(b);}
+  else{const c=fr.locator('.card').nth(pi);await c.scrollIntoViewIfNeeded();await tapEl(c);}
+}
+// the thumb: CDP touches, so the stick sees what a finger sends
+let down=false,drafts=0,moved=0,last=null,ang=0,shots=0,res='ran';const ox=W*0.7,oy=H*0.78,log=[],states={};
+const touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y,id:1,force:1}]});
+if(+A.fast>1)await ev(n=>{const u=update;update=dt=>{for(let i=0;i<n&&!PT.frozen&&G.state!=='levelup';i++)u(1/60);if(G.state==='levelup'||PT.frozen)u(1/60);};},+A.fast);
+const t0=Date.now();let nextShot=2500,perf=[];
+while(Date.now()-t0<+A.seconds*1000){
+  const s=await ev(()=>({st:G.state,scr:PT.screen,wave:G.wave,ws:G.waveState,t:G.time,lv:G.level,gap:PT.gapMs,busy:PT.busyMs,draw:drawEma,q:PT.q,foes:G.enemies.length,
+    P:G.players.map(p=>({x:p.x,y:p.y,hp:p.hp/p.maxhp,dead:p.dead,k:p.kills,r:p.revives,s:p.school,s2:p.school2})),near:(()=>{const m=G.players[0];if(!m)return null;const e=nearestEnemy(m.x,m.y,70);const d=G.players.find(q=>q.dead&&q!==m);return d?{x:m.x-d.x,y:m.y-d.y,b:1}:e?{x:e.x-m.x,y:e.y-m.y}:null;})(),err:PT.errors.length}));
+  states[s.ws+'/'+s.st]=1;perf.push(s.gap);
+  if(s.scr==='draft'){
+    if(down){await touch('touchEnd');down=false;}
+    await pg.waitForTimeout(500);if(drafts<6)await shot('draft'+drafts);
+    const c=fr.locator('.cards .card'),n=await c.count();if(n){await tapEl(c.nth((drafts*7+ +A.seed)%Math.min(n,3))).catch(()=>{});drafts++;}
+    await pg.waitForTimeout(200);continue;
+  }
+  if(s.scr==='end'){res=s.st;await shot('end');break;}
+  if(s.st==='slot'){if(down){await touch('touchEnd');down=false;}if(!log.slot){await shot('slot');log.slot=1;}await pg.touchscreen.tap(W/2,H/2);await pg.waitForTimeout(300);continue;}
+  // a plain human: run from the closest foe, otherwise wander; go to a fallen friend
+  ang=s.near?Math.atan2(-s.near.y,-s.near.x)+(s.near.b?0:0.6):ang+0.12;
+  if(!down){await touch('touchStart',ox,oy);down=true;}
+  await touch('touchMove',ox+Math.cos(ang)*40,oy+Math.sin(ang)*40);
+  if(last&&s.P[0]&&!s.P[0].dead&&Math.hypot(s.P[0].x-last.x,s.P[0].y-last.y)>1)moved++;last=s.P[0];
+  if(Date.now()-t0>nextShot&&shots<8){await shot('play'+shots++);nextShot=nextShot*1.7+1500;}
+  await pg.waitForTimeout(110);
+}
+if(down)await touch('touchEnd');
+const f=await ev(()=>({wave:G.wave,ws:G.waveState,t:+G.time.toFixed(0),lv:G.level,kills:G.kills,deaths:G.deaths,gap:+PT.gapMs.toFixed(1),idle:+PT.idleMs.toFixed(1),upd:+PT.busyMs.toFixed(2),draw:+drawEma.toFixed(2),q:PT.q,DEN,errs:PT.errors,P:G.players.map(p=>[p.school,p.school2,'k'+p.kills,'r'+p.revives,p.dead?'dead':Math.round(p.hp)+'/'+Math.round(p.maxhp),'rng'+Math.round(Math.hypot(p.x-G.players[0].x,p.y-G.players[0].y))].join(' '))}));
+// and back to the start screen
+if(await ev(()=>PT.screen==='draft'))await ev(()=>{});
+if(await ev(()=>PT.screen===null)){await tapEl(fr.locator('#ptMenu'));await pg.waitForTimeout(250);await shot('pause');}
+const other=fr.locator('.btn',{hasText:'Try something else'});let home=false;
+if(await other.count()){await tapEl(other);await pg.waitForTimeout(250);home=await ev(()=>PT.screen==='start'&&G.players.length===0);}
+console.log(JSON.stringify({tag,res,same:!!A.same,cpu:+A.cpu,drafts,moved,home,...f,pageErrors:errs,outside:reqs}));
+await br.close();srv.close();

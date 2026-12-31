@@ -1,0 +1,669 @@
+'use strict';
+// ============================================================
+// PLAYTEST OVERLAY — one thumb, computer friends, ready-made starts.
+// Runs after the game script in the same page (see build.mjs) and reaches it only
+// through its own names: the thumb and the friends are ordinary gamepads returned
+// by pollPads(), every start goes through joinPlayer / startRun / nextWave /
+// grantLevels / applyOffer. Paths, bosses and spells are read from the game's
+// tables, so nothing here changes when more of them land.
+// ============================================================
+const PT={
+  view:{x:0,y:0,w:240,h:400}, zoomK:1, frozen:true, screen:'start', errors:[],
+  mates:2, muted:false, pulse:0, stick:{x:0,y:0,id:null,ox:0,oy:0}, plan:{}, last:null, feed:[],
+  myPath:null, power:0, q:0, idleMs:16.7, gapMs:16.7, busyMs:0
+};
+const ptL=(en,es)=>LANG==='es'?es:en;
+try{if(!localStorage.getItem('ph_lang')&&/^es/i.test(navigator.language||''))LANG='es';}catch(e){}
+
+// ---------- pads: the thumb, the keyboard and any real pad are ONE player ----------
+function ptPad(index){return {index,connected:true,mapping:'standard',axes:[0,0],buttons:Array.from({length:21},()=>({pressed:false}))};}
+const ptMe=ptPad('me'),ptBots=[0,1,2].map(i=>Object.assign(ptPad('bot'+i),{ai:{t:i*3,dir:i%2?1:-1,lx:0,ly:0,stuck:0,mx:0,my:0,slot:i}}));
+let ptMates=[],ptEsc=false;
+pollPads=function(){
+  const b=ptMe.buttons,k=keyboardPad();let x=PT.stick.x,y=PT.stick.y,start=k.buttons[9].pressed;
+  for(let i=0;i<21;i++)b[i].pressed=k.buttons[i].pressed;
+  let real=[];try{real=navigator.getGamepads?navigator.getGamepads():[];}catch(e){}
+  for(const p of real){
+    if(!p||!p.connected)continue;
+    for(let i=0;i<p.buttons.length&&i<17;i++)if(p.buttons[i].pressed)b[i].pressed=true;
+    if(p.buttons[9]&&p.buttons[9].pressed)start=true;
+    if(!x&&!y&&Math.hypot(p.axes[0]||0,p.axes[1]||0)>0.25){x=p.axes[0];y=p.axes[1];}
+  }
+  b[8].pressed=b[9].pressed=b[20].pressed=false; // pause and language live in the overlay's own menu
+  if(PT.pulse>0)b[0].pressed=true;
+  if(start&&!ptEsc)ptToggleMenu();
+  ptEsc=start;
+  ptMe.axes[0]=x;ptMe.axes[1]=y;
+  return [ptMe,...ptMates];
+};
+
+// ---------- the window on the world ----------
+// The game's own camera stays TV-shaped (SIM_ASPECT): it owns the leash, the spawns and
+// the arenas. What the phone shows is a second camera that follows you, and that one is
+// put in place only while drawing.
+function ptMode(){return isCampaign()&&(G.arena||G.camLock)?'arena':'open';}
+function ptViewTick(dt){
+  const W=innerWidth,H=innerHeight,v=PT.view,arena=ptMode()==='arena';
+  // world units across the short side of the screen
+  const want=arena?240:205;
+  PT.zoomK+=(want-PT.zoomK)*Math.min(1,PT.zoomK<100?1:dt*2.5);
+  let s=Math.min(W,H)/PT.zoomK; // css px per world unit
+  s=Math.min(s,3.4);
+  v.w=W/s;v.h=H/s;v.s=s;
+  const me=G.players[0];if(!me)return;
+  let t=me;if(me.dead){const a=G.players.filter(p=>!p.dead);if(a.length)t=a.reduce((m,p)=>dist2(p.x,p.y,me.x,me.y)<dist2(m.x,m.y,me.x,me.y)?p:m);}
+  let x=t.x,y=t.y;
+  const A=G.arena||G.camLock,B=G.boss&&!G.boss.dead?G.boss:null;
+  if(arena&&A){
+    if(B){ // lean toward the boss, never so far that you leave your own screen
+      x+=clamp((B.x-x)*0.45,-v.w*0.27,v.w*0.27);y+=clamp((B.y-y)*0.45,-v.h*0.2,v.h*0.2);
+    }
+    const mx=Math.max(0,A.w/2-v.w/2+24),my=Math.max(0,A.h/2-v.h/2+24);
+    // the bars at the top cover part of an upright screen: let the view rise past the arena's edge
+    const pad=(H>W?150+ptInset.t:64)/s;
+    x=clamp(x,A.x-mx,A.x+mx);y=clamp(y-pad*0.4,A.y-my-pad,A.y+my);
+  }
+  const k=PT.snap?1:Math.min(1,dt*(arena?4:7));PT.snap=false;
+  v.x+=(x-v.x)*k;v.y+=(y-v.y)*k;
+}
+const ptRender0=render;
+render=function(){
+  if(PT.screen==='start'||PT.screen==='path'||PT.screen==='boss'){if(PT.still++%40)return;} // a still picture behind the menu
+  if((PT.screen==='pause'||PT.screen==='end')&&PT.still++%15)return;
+  const c=G.cam,all=G.particles,thin=PT.q>1&&all.length>220;G.cam=PT.view;
+  if(thin)G.particles=all.filter((p,i)=>i&1);
+  const n=G.particles.length;
+  try{ptRender0();}finally{G.cam=c;if(thin){for(let i=n;i<G.particles.length;i++)all.push(G.particles[i]);G.particles=all;}}
+};
+// foes walk in from outside BOTH cameras, or a tall phone would see them appear
+const ptSpawn0=spawnPoint;
+spawnPoint=function(){
+  const c=G.cam,v=PT.view;if(G.arena)return ptSpawn0();
+  G.cam={x:c.x,y:c.y,w:2*Math.max(c.w/2,Math.abs(v.x-c.x)+v.w/2-14),h:2*Math.max(c.h/2,Math.abs(v.y-c.y)+v.h/2-14)};
+  try{return ptSpawn0();}finally{G.cam=c;}
+};
+// The game's rule is that spells only reach what is on the screen (0.55 of the TV frame's
+// height). A phone held upright is narrower than that, so in the open the same rule reads its window
+const ptNearest0=nearestEnemy;
+nearestEnemy=function(x,y,maxR){return ptNearest0(x,y,G.aimScale&&!G.arena?Math.min(maxR,0.62*Math.min(PT.view.w,PT.view.h)/G.aimScale):maxR);};
+// screen buffer: css px times PT.res, lowered by the frame governor
+PT.res=Math.min(window.devicePixelRatio||1,2);
+resize=function(){
+  screenC.width=Math.max(1,Math.floor(innerWidth*PT.res));screenC.height=Math.max(1,Math.floor(innerHeight*PT.res));PT.still=0;
+};
+addEventListener('resize',()=>resize());addEventListener('orientationchange',()=>setTimeout(()=>resize(),250));resize();
+// If the picture cannot keep up, drop quality in steps, the dearest thing first (measured: the
+// light layer is up to half the drawing). A phone that caps ALL pages at 30 (low power mode)
+// shows the same gap on the idle menu, and then there is nothing to win.
+const PT_STEPS=[()=>{LIGHT_ON=false;},()=>{PT.res=Math.min(PT.res,1.5);resize();},()=>{PT.res=1;DEN=1;autoDropped=true;chunkCanvases.clear();resize();}];
+let ptHot=0,ptPrev=0;
+function ptGovern(){
+  const now=performance.now(),gap=now-ptPrev;ptPrev=now;
+  if(gap>200||gap<=0)return;
+  if(PT.frozen){PT.idleMs+=(gap-PT.idleMs)*0.05;ptHot=0;return;}
+  PT.gapMs+=(gap-PT.gapMs)*0.04;
+  ptHot=PT.gapMs>Math.max(24,PT.idleMs*1.35)?ptHot+gap:Math.max(0,ptHot-gap);
+  if(ptHot>2200&&PT.q<PT_STEPS.length){PT_STEPS[PT.q++]();ptHot=-1500;}
+}
+
+// ---------- HUD in screen pixels (the TV one is 4 px tall on a phone) ----------
+let ptInset={t:0,r:0,b:0,l:0};
+function ptReadInset(){
+  const d=document.createElement('div');d.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+  document.body.appendChild(d);const c=getComputedStyle(d);ptInset={t:parseFloat(c.paddingTop)||0,r:parseFloat(c.paddingRight)||0,b:parseFloat(c.paddingBottom)||0,l:parseFloat(c.paddingLeft)||0};d.remove();
+}
+addEventListener('resize',ptReadInset);ptReadInset();
+const ptFeed=(str,col)=>{PT.feed.push({str,col,t:5});if(PT.feed.length>4)PT.feed.shift();};
+function ptLine(g,str,x,y,size,col,maxW,align){ // one shadowed line that always fits its width
+  str=tr(String(str));let s=size;while(s>9&&uiTextW(str,s)>maxW)s--;
+  g.font='bold '+s+'px "Courier New",monospace';g.textAlign=align||'center';g.textBaseline='top';
+  g.fillStyle='rgba(0,0,0,0.75)';g.fillText(str,x+1,y+1);g.fillStyle=col;g.fillText(str,x,y);return s;
+}
+function ptWrap(g,str,x,y,size,col,maxW,lines,back){
+  const f=fitText(tr(String(str)),maxW,size,lines||2,10);
+  if(back){const w=Math.max(...f.lines.map(l=>uiTextW(l,f.size)))+12;g.fillStyle='rgba(18,12,24,0.55)';g.fillRect(x-w/2,y-2,w,f.lines.length*(f.size+3)+1);}
+  f.lines.forEach((l,i)=>ptLine(g,l,x,y+i*(f.size+3),f.size,col,maxW));return f.lines.length*(f.size+3);
+}
+const ptWhere=()=>G.mode==='endless'?ptL('HORDE','HORDA'):tr((G.mode==='rush'?'BOSS ':'WAVE ')+G.wave+'/'+waveCount());
+renderHUD=function(){
+  const g=sctx,W=innerWidth,H=innerHeight,I=ptInset,tall=H>W;
+  g.save();g.setTransform(screenC.width/W,0,0,screenC.height/H,0,0);
+  const cx=W/2,barW=Math.min(300,W-124-I.l-I.r);let y=I.t+8;
+  g.fillStyle='rgba(18,12,24,0.62)';g.fillRect(cx-barW/2-6,y-2,barW+12,40);
+  // wave and clock
+  const boss=isBossWave(G.wave);
+  const label=ptWhere();
+  text(g,label,cx-barW/2,y+1,14,boss?'#ff5a5a':'#ffe94a');text(g,fmtTime(G.time),cx+barW/2,y+1,14,'#fff','right');
+  // level bar
+  const bk=bankedLevels(),lv=tr('LV '+G.level),lw=uiTextW(lv,12)+6;
+  g.fillStyle='#2a1b42';g.fillRect(cx-barW/2,y+22,barW-lw,8);
+  g.fillStyle=bk.banked?'#ffd23e':'#a76bff';g.fillRect(cx-barW/2,y+22,(barW-lw)*bk.frac,8);
+  text(g,lv,cx+barW/2,y+20,12,'#c9a4ff','right');
+  y+=42;
+  if(bk.banked>0&&G.mode==='classic')y+=ptWrap(g,ptL('+'+bk.banked+' LEVEL-UP'+(bk.banked>1?'S':'')+' AFTER THE WAVE','+'+bk.banked+' MEJORA'+(bk.banked>1?'S':'')+' TRAS LA OLEADA'),cx,y,12,'#ffd23e',W-24,1,1);
+  if(isCampaign()&&G.waveState==='fight'){
+    if(G.objective)y+=ptWrap(g,G.objective,cx,y,12,G.objectiveCol||'#57e86b',Math.min(420,W-24),2,1);
+    y+=ptWrap(g,((G.waveQuota-G.waveSpawned)+G.enemies.length)+' LEFT',cx,y,12,'#d8c9a3',W-24,1,1);
+  }else if(G.waveState==='inter'){
+    const nd=G.wave<waveCount()?waveDef(G.wave+1):null,ek=nd&&(nd.pattern||nd.event);
+    y+=ptWrap(g,tr((G.mode==='rush'?'NEXT BOSS IN ':'NEXT WAVE IN ')+Math.max(0,Math.ceil(G.interLen-G.waveT))),cx,y,13,'#57e86b',W-24,1,1);
+    if(ek&&G.mode==='classic')y+=ptWrap(g,PATTERN_NAMES[ek],cx,y,13,'#39d5ff',W-24,1,1);
+  }else if(G.waveState==='descent')y+=ptWrap(g,G.descent&&G.descent.dir==='up'?'ASCENDING...':'DESCENDING...',cx,y,13,'#ff9a4a',W-24,1,1);
+  const b=G.boss&&!G.boss.dead?G.boss:null;
+  if(b){
+    const bw=Math.min(420,W-(tall?32:360)),x0=cx-bw/2,col=b.barCol||'#e33';y+=4;
+    ptLine(g,b.name||'BOSS',cx,y,13,col,bw);y+=16;
+    g.fillStyle='rgba(0,0,0,0.6)';g.fillRect(x0-1,y-1,bw+2,11);g.fillStyle='#4d1220';g.fillRect(x0,y,bw,9);
+    g.fillStyle=col;g.fillRect(x0,y,bw*clamp(b.hp/b.maxhp,0,1),9);
+    if(b.gates)for(const q of b.gates){g.fillStyle='#fff';g.fillRect(Math.round(x0+bw*q),y,1.5,9);}
+    y+=14;
+    if(b.castName&&!(b.def&&b.def.silent)){ // silent bosses tell it with their body, exactly as on the TV
+      ptLine(g,b.castName,cx,y,12,'#ffe94a',bw);
+      g.fillStyle='rgba(0,0,0,0.6)';g.fillRect(cx-60,y+15,120,5);g.fillStyle='#ffe94a';g.fillRect(cx-60,y+15,120*clamp(b.castP,0,1),5);y+=24;
+    }
+  }
+  // the party: you first and largest
+  let py=tall?Math.max(I.t+62,y+4):I.t+60;const px=I.l+8;
+  G.players.forEach((p,i)=>{
+    const me=i===0,w=me?96:62,h=me?11:7;
+    g.fillStyle='rgba(18,12,24,0.5)';g.fillRect(px-3,py-3,w+46,me?25:20);
+    text(g,me?ptL('YOU','TÚ'):'P'+(p.idx+1),px,py,me?13:12,PCOLORS[p.col]);
+    const bx=px+32;
+    if(p.dead)text(g,'DOWN',bx,py,12,'#ff6d80');
+    else{
+      g.fillStyle='#3a1218';g.fillRect(bx,py+1,w,h);
+      g.fillStyle=p.hp/p.maxhp<0.3?'#ff2d4d':'#ff4d6d';g.fillRect(bx,py+1,Math.max(0,w*p.hp/p.maxhp),h);
+      if(p.shield>0){g.fillStyle='#e8f0ff';g.fillRect(bx,py,Math.min(w,w*p.shield/p.maxhp),2);}
+    }
+    pathsOf(p).forEach((sid,j)=>{g.fillStyle=SCHOOLS[sid].col;g.fillRect(bx+j*17,py+h+4,14,4);});
+    py+=me?29:22;
+  });
+  for(const f of PT.feed){g.globalAlpha=Math.min(1,f.t);text(g,f.str,px,py+2,11,f.col);py+=14;}
+  g.globalAlpha=1;
+  // what is off your screen: fallen friends, friends, the boss, the lucky chest
+  const v=PT.view,edge=(x,yw,col,r,lab)=>{
+    const sx=(x-v.x)*v.s+W/2,sy=(yw-v.y)*v.s+H/2;
+    if(sx>0&&sy>0&&sx<W&&sy<H)return;
+    const ax=clamp(sx,I.l+20,W-I.r-20),ay=clamp(sy,I.t+(tall?150:64),H-I.b-22),an=Math.atan2(sy-ay,sx-ax);
+    g.save();g.translate(ax,ay);g.rotate(an);g.fillStyle=col;g.strokeStyle='rgba(0,0,0,0.7)';g.lineWidth=2;
+    g.beginPath();g.moveTo(r,0);g.lineTo(-r*0.7,-r*0.8);g.lineTo(-r*0.7,r*0.8);g.closePath();g.stroke();g.fill();g.restore();
+    if(lab)ptLine(g,lab,ax-Math.sign(ax-W/2)*r,ay+r,12,col,90,ax<W/2?'left':'right');
+  };
+  // a small chevron over your own hero: four bright mages in a crowd look alike at this size
+  const me0=G.players[0];if(me0&&!me0.dead){const mx=(me0.x-v.x)*v.s+W/2,my=(me0.y-15-v.y)*v.s+H/2+Math.sin(G.time*5)*1.5;
+    g.fillStyle=PCOLORS[me0.col];g.strokeStyle='#0b0910';g.lineWidth=3;g.beginPath();g.moveTo(mx-7,my-8);g.lineTo(mx+7,my-8);g.lineTo(mx,my);g.closePath();g.stroke();g.fill();}
+  G.players.forEach((p,i)=>{if(i)edge(p.x,p.y,PCOLORS[p.col],p.dead?11+2*Math.sin(G.time*8):8,p.dead?tr('DOWN'):null);});
+  if(b)edge(b.x,b.y,b.barCol||'#e33',14);
+  if(G.slotChest)edge(G.slotChest.x,G.slotChest.y,'#ffd23e',11);
+  // banners
+  const fy=Math.max(H*0.27,y+8,tall?py+6:0);
+  if(isCampaign()&&(G.waveState==='pre'||G.waveState==='clear')){
+    const by=fy;
+    if(G.waveState==='pre'){
+      ptLine(g,(G.mode==='rush'?'BOSS ':'WAVE ')+G.wave+' / '+waveCount(),cx,by,28,boss?'#ff5a5a':'#ffe94a',W-30);
+      const wk=boss?bossRoster()[waveDef(G.wave).boss].name+' AWAKENS':PATTERN_NAMES[waveDef(G.wave).pattern||waveDef(G.wave).event];
+      if(wk)ptLine(g,wk,cx,by+34,16,boss?'#ff5a5a':'#39d5ff',W-30);
+    }else ptLine(g,G.mode==='rush'?'BOSS '+G.wave+' DOWN':'WAVE '+G.wave+' CLEAR',cx,by,26,'#ffd23e',W-30);
+  }else if(G.flashT>0&&G.flashMsg){g.globalAlpha=Math.min(1,G.flashT);ptWrap(g,G.flashMsg,cx,fy,18,'#ffe94a',Math.min(520,W-30),2);g.globalAlpha=1;}
+  if(G.subFlashT>0&&G.subFlash){g.globalAlpha=Math.min(1,G.subFlashT);ptWrap(g,G.subFlash,cx,fy+(G.flashT>0||G.waveState==='pre'?58:0),14,'#57e86b',Math.min(520,W-40),3);g.globalAlpha=1;}
+  if(PT.hint>0&&G.state==='play'){g.globalAlpha=Math.min(1,PT.hint);ptWrap(g,PT.hintMsg,cx,H-I.b-120,15,'#ffffff',Math.min(420,W-50),3);g.globalAlpha=1;}
+  g.restore();
+};
+renderPadRoster=renderSoundHint=renderTitle=renderModeSelect=renderLevelup=renderGameover=renderVictory=function(){};
+const ptSlot0=renderSlot; // the lucky chest, brought up to phone size
+renderSlot=function(w,h){
+  const k=Math.max(1,Math.min(2.1,h/w*1.3));
+  sctx.fillStyle='rgba(12,7,18,0.82)';sctx.fillRect(0,0,w,h);
+  sctx.save();sctx.translate(w/2,h/2);sctx.scale(k,k);sctx.translate(-w/2,-h/2);ptSlot0(w,h);sctx.restore();
+};
+
+// ---------- the friends ----------
+// Ported from the 'team' policy of the co-op probe: score 17 directions by how much danger
+// the next 0.7 s holds there, then lean toward a goal. The goals are about OTHER people:
+// raise the fallen, break tombs, share soaks, carry motes, stay near you. They react late
+// on purpose (a tell must be 0.25 s old) and leave whatever you are already doing to you.
+const PT_BAD={tel:1,met:1,pool:1,line:1,strip:1,cone:1,sweep:1,wander:1,defile:1,edge:1,ring:1,mark:1};
+function ptDanger(f,x,y,pr,p){
+  const dx=x-f.x,dy=y-f.y,d=Math.hypot(dx,dy);
+  switch(f.kind){
+    case'tel':case'met':return d<f.r+7?1:0;
+    case'pool':return d<f.r+4?0.7:0;
+    case'line':{const c=Math.cos(-f.ang),s=Math.sin(-f.ang),lx=dx*c-dy*s,ly=dx*s+dy*c;return lx>-12&&lx<f.len+4&&Math.abs(ly)<f.w*0.5+7?1:0;}
+    case'strip':return Math.abs((f.axis==='v'?x:y)-f.coord)<f.w*0.5+7?1:0;
+    case'cone':{if(d>f.len+6)return 0;let a=Math.atan2(dy,dx)-f.ang;a=Math.atan2(Math.sin(a),Math.cos(a));return Math.abs(a)<f.half+0.08?1:0;}
+    case'sweep':{if(d>f.len)return 0;for(const k of[0,0.3,0.6]){let a=Math.atan2(dy,dx)-(f.a+f.spd*k);a=Math.atan2(Math.sin(a),Math.cos(a));if(Math.abs(a)<f.half+0.1)return 1;}return 0;}
+    case'wander':return d<f.r+pr+16?1:0;
+    case'defile':return d<f.r+pr+8?1:0;
+    case'edge':return d>f.r-14?1:0;
+    case'mark':{ // spread marks: keep the disc off everybody else
+      if(f.mode==='stack'||!f.p)return 0;
+      if(f.p===p){let v=0;for(const q of G.players)if(q!==p&&!q.dead&&dist2(x,y,q.x,q.y)<(f.r+8)*(f.r+8))v=0.8;return v;}
+      return dist2(x,y,f.p.x,f.p.y)<(f.r+8)*(f.r+8)?0.8:0;}
+    case'ring':{
+      if(f.pct<=0)return 0;const tr=f.spd*(f.dur-f.t),r=f.dir<0?f.rmax-tr:tr,eta=(f.dir<0?r-d:d-r)/f.spd;
+      if(eta<-0.15||eta>1.2||d>f.rmax)return 0;
+      if(f.gaps>0){const sg=TAU/f.gaps;let a=Math.atan2(dy,dx)-f.gapA;a-=Math.round(a/sg)*sg;return Math.abs(a)<f.gapW*0.5-0.05?0:0.9;}return 0;}
+  }return 0;
+}
+const ptNear=(list,x,y)=>{let b=null,bd=1e18;for(const o of list){const d=dist2(o.x,o.y,x,y);if(d<bd){bd=d;b=o;}}return b;};
+// [x, y, how close is close enough, how badly] for one friend, or null
+function ptGoal(p,ai){
+  const me=G.players[0],al=G.players.filter(q=>!q.dead),B=G.enemies.find(e=>e.boss&&!e.dead),mine=al.indexOf(p);
+  const far=Math.sqrt(dist2(p.x,p.y,me.x,me.y));
+  // raise the fallen, unless a living player is already on the body
+  let body=null,bd=1e18;
+  for(const q of G.players)if(q.dead){
+    const helper=ptNear(al.filter(o=>o!==me||dist2(o.x,o.y,q.x,q.y)<45*45),q.x,q.y);
+    const d=dist2(p.x,p.y,q.x,q.y);if(helper===p&&d<bd){bd=d;body=q;}
+  }
+  if(body)return [body.x,body.y,12,2];
+  for(const q of G.players)if(q!==p&&q.prison&&!q.prison.dead)return [q.prison.x,q.prison.y,34,1.6];
+  if(p.hp<p.maxhp*0.45){const h=ptNear(G.pickups.filter(k=>k.type==='heart'&&!k.dead),p.x,p.y);if(h&&dist2(h.x,h.y,p.x,p.y)<240*240&&!(me.hp<p.hp&&dist2(h.x,h.y,me.x,me.y)<120*120))return [h.x,h.y,3,1.3];}
+  if(B){
+    const soak=G.fx.filter(f=>f.t>0&&(f.kind==='stack'||(f.kind==='safe'&&(B.castName==='DEADSTAR'||B.castName==='PRISMATIC SPLIT'))||(f.kind==='mark'&&f.mode==='stack')));
+    if(soak.length){const f=soak[soak.length>1?mine%soak.length:0],q=f.p||f;return [q.x,q.y,20,1.5];}
+    const job=G.enemies.filter(e=>!e.dead&&(e.type==='pylon'||e.type==='channeler'||e.type==='heartcore'||e.type==='valkyr'||e.offering||e.shard));
+    if(job.length){const e=job[mine%job.length];return [e.x,e.y,e.offering||e.shard?6:50,1.3];}
+    const mote=ptNear(G.pickups.filter(k=>k.type==='spark'&&!k.dead),p.x,p.y);
+    if(mote&&ptNear(al,mote.x,mote.y)===p)return [mote.x,mote.y,4,1.3];
+    const safe=G.fx.filter(f=>f.kind==='safe'&&f.t>0);
+    if(safe.length&&B.castName==='RISING TALLY'){const f=safe[mine%safe.length];return [f.x,f.y,20,1.4];}
+    if(B.castName==='BLISTERING COLD')return [B.x,B.y,60,1.4];
+    if(safe.length&&B.def&&B.def.id!=='star'){
+      const f=ptNear(safe,p.x,p.y);
+      if(B.def.id==='prism'||(B.def.id==='tallyman'&&(B.ai.marks[p.idx]||0)>1)||B.ai&&B.ai.cast==='ring')return [f.x,f.y,f.r*0.5,1.5];
+    }
+    // otherwise circle the boss at spell range, on your side of it when you need company
+    let dx=p.x-B.x,dy=p.y-B.y,d=Math.hypot(dx,dy)||1;
+    if(dist2(p.x,p.y,ai.lx,ai.ly)<0.3){if(++ai.stuck>4){ai.dir=-ai.dir;ai.stuck=0;}}else ai.stuck=0;ai.lx=p.x;ai.ly=p.y;
+    const need=me.dead?false:me.hp<me.maxhp*0.35&&far>90;
+    if(need)return [me.x,me.y,40,1.2];
+    const R=({hulk:138,star:165,blade:155}[B.def&&B.def.id]||90)+ai.slot*8,rad=(R-d)/40,ux=-dy/d*ai.dir+dx/d*rad,uy=dx/d*ai.dir+dy/d*rad,l=Math.hypot(ux,uy)||1;
+    return [p.x+ux/l*60,p.y+uy/l*60,1,1];
+  }
+  if(!me.dead&&far>(me.hp<me.maxhp*0.4?50:100))return [me.x,me.y,44,1.6];
+  const prize=ptNear(G.pickups.filter(k=>k.type!=='heart'&&!k.dead&&dist2(k.x,k.y,me.x,me.y)<170*170),p.x,p.y);
+  if(prize&&ptNear(al,prize.x,prize.y)===p)return [prize.x,prize.y,3,1.2];
+  const job=G.enemies.filter(e=>!e.dead&&(e.forgeTarget&&e.vulnMul!==0||e.augurTarget||e.shed));
+  if(job.length){const e=ptNear(job,p.x,p.y);if(dist2(e.x,e.y,me.x,me.y)<260*260)return [e.x,e.y,e.r+44,1.1];}
+  // a loose escort: a slot round you, pulled toward gems nobody is standing on.
+  // Two-player spells need company, so once the game has them the escort walks closer.
+  const pack=typeof DUETS!=='undefined'?34:50,a=ai.slot*TAU/Math.max(1,ptMates.length)+G.time*0.12+0.8;
+  const gem=ptNear(G.gems.filter((q,i)=>(i&3)===(ai.slot&3)&&dist2(q.x,q.y,me.x,me.y)<120*120),p.x,p.y);
+  if(gem&&typeof DUETS==='undefined')return [gem.x,gem.y,p.magnet*0.7,1];
+  return [me.x+Math.cos(a)*pack,me.y+Math.sin(a)*pack,14,1];
+}
+const ptBox=[];
+function ptThink(p,ai){
+  const goal=ptGoal(p,ai);let ux=0,uy=0,w=1;
+  if(goal){const gx=goal[0]-p.x,gy=goal[1]-p.y,d=Math.hypot(gx,gy);w=goal[3];if(d>goal[2]){ux=gx/d;uy=gy/d;}}
+  const spd=p.speed*p.speedMul,A=G.arena||G.camLock,C=G.cam;
+  const fx=G.fx.filter(f=>f.t>0&&PT_BAD[f.kind]&&(f.dur===undefined||f.dur-f.t>0.25||f.kind==='pool'));
+  const foes=ptBox;foes.length=0;for(const e of G.enemies)if(!e.dead&&!e.noTouch&&!(e.iceT>0)&&Math.abs(e.x-p.x)<110&&Math.abs(e.y-p.y)<110)foes.push(e);
+  const shots=G.ebullets.filter(b=>Math.abs(b.x-p.x)<140&&Math.abs(b.y-p.y)<140);
+  let best=-1e9,mx=0,my=0;
+  for(let c=0;c<17;c++){
+    const an=c*TAU/16,vx=c<16?Math.cos(an):0,vy=c<16?Math.sin(an):0;
+    let v=(vx*ux+vy*uy)*w+(vx*ai.mx+vy*ai.my)*0.12;
+    for(const T of[0.12,0.35,0.7]){
+      const x=p.x+vx*spd*T,y=p.y+vy*spd*T;
+      for(const f of fx)v-=3*ptDanger(f,x,y,p.r,p);
+      if(A){if(Math.abs(x-A.x)>A.w/2-14||Math.abs(y-A.y)>A.h/2-14)v-=1.5;}
+      else if(Math.abs(x-C.x)>C.w/2-12||Math.abs(y-C.y)>C.h/2-14)v-=0.6;
+      if(T<0.5){const hz=hazardAt(x,y);if(hz&&hz!=='mud')v-=2;else if(hz)v-=0.4;if(solidAt(x,y))v-=1.2;
+        if(G.lava&&G.lava.has(Math.floor(x/TILE)+','+Math.floor(y/TILE)))v-=2;}
+      for(const e of foes){const q=e.boss?e.r+22:e.r+13,dx=e.x-x,dy=e.y-y,d2=dx*dx+dy*dy;
+        if(d2<q*q)v-=(e.boss?3:1.2)*(1.3-Math.sqrt(d2)/q);
+        else if(e.fuse>=0&&d2<56*56)v-=1.5;}
+      for(const b of shots){const ex=b.x+b.vx*T-x,ey=b.y+b.vy*T-y;if(ex*ex+ey*ey<15*15)v-=1.4;}
+    }
+    if(v>best){best=v;mx=vx;my=vy;}
+  }
+  ai.mx=mx;ai.my=my;
+}
+function ptDrive(dt){
+  for(const b of ptMates){
+    const p=G.players.find(q=>q.padIndex===b.index),ai=b.ai;if(!p)continue;
+    if(p.dead){b.axes[0]=b.axes[1]=0;continue;}
+    ai.t-=dt;
+    if(ai.t<=0){ai.t=0.11+ai.slot*0.004;ptThink(p,ai);}
+    b.axes[0]=ai.mx;b.axes[1]=ai.my;
+  }
+}
+// what a friend (or a ready-made build) takes from an honest hand of cards
+function ptScore(p,o){
+  const j=Math.random()*14,own=Object.keys(p.weapons).length;
+  switch(o.kind){
+    case'evo':case'evob':return 100+j;
+    case'new':return (WEAPONS[o.id].ult?95:own<4+(p.school2?2:0)?84:62)+j;
+    case'up':return (o.id==='blaster'?38:76)+j;
+    case'pas':return 72+j;
+    case'gheal':return (p.hp<p.maxhp*0.4?60:5)+j;
+    case'gdmg':return 34+j;
+  }return 20+j;
+}
+function ptAutoSel(pk){
+  const O=pk.offers;
+  if(O[0]&&O[0].kind==='school'){const w=ptWish(pk.p),i=O.findIndex(o=>o.id===w);pk.sel=i>=0?i:(Math.random()*O.length)|0;return;}
+  let bi=0,bs=-1;O.forEach((o,i)=>{const s=ptScore(pk.p,o);if(s>bs){bs=s;bi=i;}});pk.sel=bi;
+}
+// friends walk paths nobody in the party has yet, so the mix is worth seeing
+function ptWish(p){
+  const pl=PT.plan[p.idx]||(PT.plan[p.idx]=[]),i=p.school?1:0;
+  if(pl[i]&&pl[i]!==p.school&&SCHOOL_IDS.indexOf(pl[i])>=0)return pl[i];
+  const n=id=>G.players.reduce((s,q)=>s+(q.school===id?2:0)+(q.school2===id?1:0),0)+Object.keys(PT.plan).reduce((s,k)=>s+(+k!==p.idx&&PT.plan[k][0]===id&&!(G.players[k]&&G.players[k].school)?2:0),0);
+  const open=shuffle(SCHOOL_IDS.filter(id=>id!==p.school));let b=open[0];for(const id of open)if(n(id)<n(b))b=id;
+  return pl[i]=b;
+}
+const ptName=o=>{
+  if(o.kind==='school')return SCHOOLS[o.id].name;
+  if(o.kind==='pas')return PASSIVES[o.id].name;
+  if(o.kind==='evo')return WEAPONS[o.id].evoName;
+  if(o.kind==='evob')return WEAPONS[o.id].alt.name;
+  if(o.id)return WEAPONS[o.id].name;
+  return {gdmg:'GOLDEN SIGIL',gspd:'GOLDEN GREAVES',gmhp:'GOLDEN HEART',gheal:'GOLDEN CHALICE'}[o.kind]||'';
+};
+let ptBotPick=0;
+function ptDraftTick(dt){
+  const P=G.levelupPicks;if(!P)return;
+  const mine=P.find(k=>k.p.idx===0);
+  if(mine&&!mine.done)return; // friends choose after you: nobody starts a clock on your choice
+  ptBotPick-=dt;if(ptBotPick>0)return;ptBotPick=0.12;
+  const pk=P.find(k=>!k.done);if(!pk)return;
+  ptAutoSel(pk);const o=pk.offers[pk.sel];
+  ptFeed('P'+(pk.p.idx+1)+' '+tr(ptName(o)),PCOLORS[pk.p.col]);takeOffer(pk,false);
+}
+
+// ---------- starts ----------
+function ptJoin(n){
+  G.state='title';G.players=[];ptMates=ptBots.slice(0,n);
+  for(const k in padState)delete padState[k];
+  joinPlayer('me',0);for(const b of ptMates)joinPlayer(b.index,0);
+}
+// play `n` honest hands for one player, the way a level-up would
+function ptDeal(p,n){
+  while(n-->0){
+    const pk={p,offers:buildOffers(p),sel:0};
+    if(pk.offers[0]&&pk.offers[0].kind==='school'){
+      ptAutoSel(pk);if(applyOffer(p,pk.offers[pk.sel])==='chain')applyOffer(p,{kind:'new',id:shuffle(SCHOOLS[p.school2||p.school].first.slice())[0]});
+    }else{ptAutoSel(pk);applyOffer(p,pk.offers[pk.sel]);}
+  }
+  p.hp=p.maxhp;
+}
+// the endless horde, entered `t` seconds in: the crowd never stops and level-ups come at once
+function ptHorde(t,level,opt){
+  startRun('endless');G.time=t;G.level=level;G.bossKills=opt.bossKills||0;G.path2=!!opt.path2;G.spawnT=0;G.surgeT=opt.surge||12;G.bossT=170;
+  for(const p of G.players)ptDeal(p,level-1);
+  const bt=['speed','regen','maxhp','damage','magnet'];
+  for(let i=0;i<(opt.charms||0);i++){const k=bt[i%5];G.buffTally[k]=(G.buffTally[k]||0)+1;for(const p of G.players)applyBuff(p,k);}
+  // health a party this deep carries: the game's own rule for a late joiner
+  for(const p of G.players){p.maxhp=Math.max(p.maxhp,Math.min(280,100+15*(level-1)));p.hp=p.maxhp;}
+  if(opt.volcano)setBiome('volcano');
+  ptHands=0;ptWait=t+12;ptQuiet();
+}
+// Entered this late, the endless horde pays a level every seven seconds and the cards would
+// never leave the screen. The xp stays banked; it is dealt two hands at a time.
+let ptHands=0,ptWait=0;
+const ptLevel0=startLevelup;
+startLevelup=function(free){
+  if(!free&&G.mode==='endless'){if(G.time<ptWait)return;if(++ptHands>=2){ptHands=0;ptWait=G.time+22;}}
+  ptLevel0(free);
+};
+function ptQuiet(){G.texts.length=0;G.particles.length=0;G.flashMsg=null;G.flashT=0;G.subFlash=null;G.subFlashT=0;G.subQueue=[];}
+const PT_SCENES=[
+  // Two-player spells: shows itself the day the game has a DUETS table. The start is the
+  // boss-tested one (two grown paths each, friends staying close); change `go` freely.
+  {id:'duet',need:()=>typeof DUETS!=='undefined',name:['Two-player spells','Hechizos a dúo'],
+    d:['Spells that only fire when two of you stand together. Your friends stay close.','Hechizos que solo saltan cuando dos estáis juntos. Tus amigos se quedan cerca.'],soon:['Coming next','Próximamente'],
+    ask:'path',askT:['Pick your path','Elige tu camino'],
+    go(){ptHorde(330,18,{bossKills:1,path2:1,charms:3});}},
+  {id:'second',first:1,name:['Second path','Segundo camino'],d:['The first boss just fell. You have a grown build. Choose a second path and see what the pair does.','El primer jefe acaba de caer. Ya tienes un buen equipo. Elige un segundo camino y mira qué hace la pareja.'],
+    ask:'path',askT:['Which path did you walk first?','¿Qué camino llevabas?'],
+    go(){
+      ptHorde(300,13,{bossKills:1,charms:3});
+      G.path2=true;grantLevels(1);  // the draft the first boss pays: a path, then its first spell
+      grantLevels(3);               // and the hands of a boss break (the game deals 3)
+    }},
+  {id:'path',name:['Try a path','Probar un camino'],d:['Pick any path and start with its spells, in the thick of the horde.','Elige un camino y empieza con sus hechizos, en plena horda.'],
+    ask:'path',askT:['Pick a path','Elige un camino'],power:1,
+    go(){
+      if(PT.power)ptHorde(600,26,{bossKills:1,charms:5});
+      else ptHorde(160,8,{charms:1,volcano:1});
+    }},
+  {id:'boss',name:['Boss fight','Contra un jefe'],d:['Pick a boss. You and your friends arrive ready for it.','Elige un jefe. Tú y tus amigos llegáis preparados.'],ask:'boss',
+    go(){
+      G.rushStart=PT.boss+1;startRun('rush');
+      // the run pays a deep start in hands and pods: play them all now, with the game's own clock
+      for(let i=0;i<600&&(G.freeLevels>0||G.podDebt>0||G.state==='levelup');i++){
+        if(G.state==='levelup'){for(const pk of G.levelupPicks)while(!pk.done){ptAutoSel(pk);takeOffer(pk,false);}finishLevelup();}
+        else ptUpdate0(1/60);
+      }
+      for(const p of G.players)p.hp=p.maxhp;
+      ptQuiet();G.waveT=Math.max(G.waveT,0.6);
+    }},
+  {id:'full',name:['Full run','Partida completa'],d:['The whole game from the first wave: 20 waves, 3 bosses.','El juego entero desde la primera oleada: 20 oleadas, 3 jefes.'],go(){startRun('classic');}}
+];
+function ptStart(sc){
+  PT.last={sc,path:PT.myPath,boss:PT.boss,power:PT.power};
+  PT.plan={0:sc.ask?[PT.myPath]:[]};PT.feed.length=0;PT.err=null;
+  resize();ptJoin(PT.mates);sc.go();
+  PT.snap=true;PT.zoomK=1;G.cam.x=G.cam.y=0;ptViewTick(0.016);
+  PT.hint=7;PT.hintMsg=ptL('PUT YOUR THUMB ANYWHERE AND SLIDE. SPELLS CAST THEMSELVES.','PON EL PULGAR DONDE QUIERAS Y DESLIZA. LOS HECHIZOS SALTAN SOLOS.');
+  ptStickEnd();ptShow(null);
+}
+
+// ---------- one tick of the page ----------
+const ptUpdate0=update;
+update=function(dt){
+  const t0=performance.now();ptGovern();
+  if(PT.pulse>0)PT.pulse--;
+  if(PT.frozen){ptMenuPad(pollPads());return;}
+  try{
+    if(G.state==='levelup')ptDraftTick(dt);
+    else if(G.state==='play')ptDrive(dt);
+    ptUpdate0(dt);
+  }catch(e){ // one bad frame must not end the session: note it, show it in the menu, go on
+    PT.err=String(e&&e.message||e);if(PT.errors.length<50)PT.errors.push(String(e&&e.stack||e).slice(0,400));
+  }
+  if(PT.hint>0){PT.hint-=dt;if(PT.stick.id!==null)PT.hint=Math.min(PT.hint,1.2);}
+  for(const f of PT.feed)f.t-=G.state==='play'?dt:0;PT.feed=PT.feed.filter(f=>f.t>0);
+  ptViewTick(dt);ptSync();
+  PT.busyMs+=(performance.now()-t0-PT.busyMs)*0.05;
+};
+// in the menus a pad or the arrow keys walk the buttons
+let ptNav={};
+function ptMenuPad(pads){
+  const p=pads[0],st={x:navX(p),y:navY(p),a:pressed(p,0)};storePadStates(pads);
+  const step=st.y||st.x;
+  if(step){const L=[...ptPanel.querySelectorAll('button:not([disabled])')],i=L.indexOf(document.activeElement);const n=L[i<0?0:(i+step+L.length)%L.length];if(n)n.focus({focusVisible:true});}
+  if(st.a&&document.activeElement&&ptPanel.contains(document.activeElement))document.activeElement.click();
+}
+function ptToggleMenu(){
+  if(PT.screen==='pause')ptShow(null);
+  else if(!PT.frozen||PT.screen==='draft')ptShow('pause');
+}
+
+// ---------- screens ----------
+const ptRoot=document.createElement('div');ptRoot.id='pt';
+ptRoot.innerHTML='<div id="ptBase"></div><div id="ptKnob"></div>'+
+  '<button id="ptMenu" class="hudbtn" aria-label="Menu"><svg viewBox="0 0 22 22" fill="#e8e0d0"><rect x="2" y="4" width="18" height="2.6"/><rect x="2" y="9.7" width="18" height="2.6"/><rect x="2" y="15.4" width="18" height="2.6"/></svg></button>'+
+  '<button id="ptSnd" class="hudbtn" aria-label="Sound"></button><div id="ptPanel"></div>';
+document.body.appendChild(ptRoot);
+const ptPanel=document.getElementById('ptPanel'),ptBase=document.getElementById('ptBase'),ptKnob=document.getElementById('ptKnob');
+const ptEl=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;};
+function ptPic(spr,size){ // a sprite as a crisp dom picture, whole multiples where they fit
+  const c=document.createElement('canvas');c.width=spr.width;c.height=spr.height;try{c.getContext('2d').drawImage(spr,0,0);}catch(e){}
+  const k=size/Math.max(spr.width,spr.height),q=k>=1?Math.floor(k*2)/2:k;c.style.width=spr.width*q+'px';c.style.height=spr.height*q+'px';return c;
+}
+const ptHero=(sid,col)=>((sid&&HERO_SCHOOL[sid])||playerSprites)[col||0];
+const ptTap=(b,fn)=>{b.addEventListener('click',e=>{e.preventDefault();sfx('select');fn();});return b;};
+function ptSndIcon(){
+  document.getElementById('ptSnd').innerHTML='<svg viewBox="0 0 22 22" fill="none" stroke="#e8e0d0" stroke-width="2"><path d="M3 8h3l5-4v14l-5-4H3z" fill="#e8e0d0"/>'+(PT.muted?'<path d="M14 8l6 6M20 8l-6 6"/>':'<path d="M14 8q2 3 0 6M17 5.5q4 5.5 0 11"/>')+'</svg>';
+}
+function ptMute(m){PT.muted=m;if(masterGain)masterGain.gain.value=m?0:0.32;ptSndIcon();}
+const ptInitAudio0=initAudio;
+initAudio=function(){ptInitAudio0();if(masterGain)masterGain.gain.value=PT.muted?0:0.32;};
+addEventListener('pointerdown',()=>{try{if(AC&&AC.state!=='running')AC.resume();}catch(e){}}); // iOS calls it 'interrupted' after a phone call
+
+function ptShow(id){
+  PT.screen=id;PT.frozen=id!==null&&id!=='draft';PT.still=0;
+  ptPanel.className=(id?'on ':'')+(id==='draft'?'draft':id==='pause'?'mid pause':id==='end'?'mid':'');
+  ptRoot.classList.toggle('playing',id===null||id==='draft');
+  ptPanel.textContent='';ptPanel.scrollTop=0;
+  if(id){ptStickEnd();const box=ptEl('div','in');ptPanel.appendChild(box);PT_UI[id](box);}
+}
+function ptSync(){ // follow the game's own state
+  if(G.state==='levelup'){
+    const pk=G.levelupPicks&&G.levelupPicks.find(k=>k.p.idx===0);
+    if(pk&&!pk.done){if(PT.screen!=='draft'||PT.hand!==pk.offers)ptShow('draft');else ptMark(pk);return;}
+  }
+  if(G.state==='gameover'||G.state==='victory'){if(PT.screen!=='end')ptShow('end');return;}
+  if(PT.screen==='draft'||PT.screen==='end')ptShow(null);
+}
+function ptMates2(box){ // how many friends
+  const r=ptEl('div','row');r.appendChild(ptEl('span',null,ptL('Computer friends with you','Amigos del ordenador contigo')));
+  const s=ptEl('div','seg');[1,2,3].forEach(n=>{const b=ptEl('button',PT.mates===n?'on':'',n);b.setAttribute('aria-pressed',PT.mates===n);ptTap(b,()=>{PT.mates=n;[...s.children].forEach((c,i)=>{c.className=i+1===n?'on':'';c.setAttribute('aria-pressed',i+1===n);});});s.appendChild(b);});
+  r.appendChild(s);box.appendChild(r);
+}
+function ptTop(box,title,back){
+  const t=ptEl('div','top');t.appendChild(ptEl('h2',null,title));
+  if(back)t.appendChild(ptTap(ptEl('button','back',ptL('Back','Atrás')),back));box.appendChild(t);
+}
+function ptPathCard(sid,col,fn){
+  const s=SCHOOLS[sid],b=ptEl('button','card'),pic=ptEl('span','pic'),tx=ptEl('span','tx');
+  pic.appendChild(ptPic(ptHero(sid,col),52));b.append(pic,tx);
+  const n=ptEl('b',null,tr(s.name));n.style.color=s.col;tx.append(n,ptEl('span','d',ptSentence(tr(s.how))));
+  return ptTap(b,fn);
+}
+const ptSentence=s=>String(s).toLowerCase().replace(/(^|[.!?]\s+|: )([a-zà-ÿ¡¿])/g,(m,a,c)=>a+c.toUpperCase());
+const PT_UI={
+  start(box){
+    const top=ptEl('div','top');top.appendChild(ptEl('h1',null,'PIXEL HORDE'));
+    const lg=ptEl('div','seg');['en','es'].forEach(l=>lg.appendChild(ptTap(ptEl('button',LANG===l?'on':'',l.toUpperCase()),()=>{setLang(l);ptShow('start');})));top.appendChild(lg);box.appendChild(top);
+    box.appendChild(ptEl('p',null,ptL('One thumb moves you. Spells cast themselves. Pick what you want to see:','Un pulgar te mueve. Los hechizos saltan solos. Elige qué quieres ver:')));
+    const cs=ptEl('div','cards menu');
+    for(const sc of PT_SCENES){
+      const ready=!sc.need||sc.need(),b=ptEl('button','card'+(sc.first&&!PT_SCENES[0].need()||sc.id==='duet'&&ready?' first':'')),tx=ptEl('span','tx');
+      tx.append(ptEl('b',null,ptL(...sc.name)),ptEl('span','d',ready?ptL(...sc.d):ptL(...sc.soon)));b.appendChild(tx);
+      if(ready)ptTap(b,()=>{PT.scene=sc;if(sc.ask)ptShow(sc.ask);else{PT.myPath=null;ptStart(sc);}});else b.disabled=true;
+      ready?cs.appendChild(b):PT.late=b;
+    }
+    if(PT.late){cs.appendChild(PT.late);PT.late=null;}
+    box.appendChild(cs);ptMates2(box);
+  },
+  path(box){
+    const sc=PT.scene;ptTop(box,ptL(...sc.askT),()=>ptShow('start'));
+    if(sc.power){
+      const s=ptEl('div','seg');s.style.alignSelf='flex-start';
+      [ptL('First spells','Primeros hechizos'),ptL('Full power','Todo el poder')].forEach((t,i)=>s.appendChild(ptTap(ptEl('button',PT.power===i?'on':'',t),()=>{PT.power=i;ptShow('path');})));box.appendChild(s);
+    }
+    const cs=ptEl('div','cards'+(SCHOOL_IDS.length>4?' paths9':''));for(const id of SCHOOL_IDS)cs.appendChild(ptPathCard(id,0,()=>{PT.myPath=id;ptStart(sc);}));
+    box.appendChild(cs);
+  },
+  boss(box){
+    ptTop(box,ptL('Pick a boss','Elige un jefe'),()=>ptShow('start'));
+    if(SCHOOL_IDS.indexOf(PT.myPath)<0)PT.myPath=SCHOOL_IDS[0];
+    box.appendChild(ptEl('span','small',ptL('Your path (a second one is chosen for you after the first boss)','Tu camino (pasado el primer jefe llevas además un segundo)')));
+    const ps=ptEl('div','paths');for(const id of SCHOOL_IDS){const b=ptEl('button',PT.myPath===id?'on':'');b.appendChild(ptPic(ptHero(id,0),40));const n=ptEl('span',null,tr(SCHOOLS[id].short));n.style.color=SCHOOLS[id].col;b.appendChild(n);ptTap(b,()=>{PT.myPath=id;[...ps.children].forEach(c=>c.classList.toggle('on',c===b));});ps.appendChild(b);}
+    box.appendChild(ps);
+    const g=ptEl('div','grid3');
+    RUSH_ROSTER.forEach((d,i)=>{const b=ptEl('button','boss'+(d.id==='slagmaw'?' gold':'')),pic=ptEl('span','pic');if(d.spr)pic.appendChild(ptPic(d.spr,54));b.append(pic,ptEl('span',null,(i+1)+'. '+tr(d.name)));if(d.id==='slagmaw')b.append(ptEl('span','k',ptL('Start here','Empieza aquí')));ptTap(b,()=>{PT.boss=i;ptStart(PT.scene);});g.appendChild(b);});
+    box.appendChild(g);
+  },
+  draft(box){
+    const pk=G.levelupPicks.find(k=>k.p.idx===0),p=pk.p,O=pk.offers,school=O[0].kind==='school';PT.hand=O;PT.armAt=performance.now()+420;
+    box.appendChild(ptEl('h2',null,school?(p.school?ptL('Choose a second path','Elige un segundo camino'):ptL('Choose your path','Elige tu camino')):pk.chain?ptL('Pick its first spell','Elige su primer hechizo'):ptL('Level up: pick one','Subes de nivel: elige una')));
+    const mates=G.players.filter(q=>q.idx&&q.school);
+    if(school&&mates.length){
+      const m=ptEl('div','mates');m.appendChild(ptEl('span','small',ptL('With you:','Contigo:')));
+      for(const q of mates){const s=ptEl('span',null,'P'+(q.idx+1)+' '+pathsOf(q).map(id=>tr(SCHOOLS[id].short)).join(' + '));s.style.color=PCOLORS[q.col];m.appendChild(s);}box.appendChild(m);
+    }
+    const cs=ptEl('div','cards'+(school?(O.length>4?' paths9':''):' three'));
+    O.forEach((o,i)=>{const take=()=>{if(performance.now()<PT.armAt||pk.done||G.levelupPicks===null||pk.offers!==O)return;pk.sel=i;sfx('pickup');takeOffer(pk,false);ptSync();};
+      cs.appendChild(school?ptPathCard(o.id,p.col,take):ptSpellCard(p,o,take));});
+    box.appendChild(cs);
+    if(p.school){ // what you already hold, so the choice can be about the mix
+      const c=ptEl('div','chips');for(const id in p.weapons){const w=p.weapons[id],s=ptEl('span'),d=ptEl('i');d.style.background=WEAPONS[id].col;s.append(d,document.createTextNode(tr(w.evo?(w.evo===2?WEAPONS[id].alt.name:WEAPONS[id].evoName):WEAPONS[id].name)+' '+w.lv));c.appendChild(s);}
+      for(const id in p.pas){const s=ptEl('span'),d=ptEl('i');d.style.background=PASSIVES[id].col;d.style.borderRadius='50%';s.append(d,document.createTextNode(tr(PASSIVES[id].name)+' '+p.pas[id]));c.appendChild(s);}
+      if(school||pk.chain||O.length<4)box.appendChild(c);
+    }
+    ptMark(pk);
+  },
+  pause(box){
+    box.appendChild(ptEl('h2',null,ptL('Paused','En pausa')));
+    box.appendChild(ptTap(ptEl('button','btn go',ptL('Keep playing','Seguir jugando')),()=>ptShow(null)));
+    box.appendChild(ptTap(ptEl('button','btn',ptL('Try something else','Probar otra cosa')),ptHome));
+    box.appendChild(ptTap(ptEl('button','btn',ptL('Start this one again','Empezar de nuevo')),ptAgain));
+    if(!isBossWave(G.wave)&&G.state==='play'){
+      box.appendChild(ptTap(ptEl('button','btn',ptL('Give everyone 3 level-ups now','Dar 3 mejoras a todos ahora')),()=>{grantLevels(3);ptShow(null);}));
+      box.appendChild(ptEl('p','small',ptL('Test shortcut, not in the real game.','Atajo de prueba, no existe en el juego.')));
+    }
+    if(PT.err)box.appendChild(ptEl('p','small',ptL('Something broke: ','Algo falló: ')+PT.err));
+  },
+  end(box){
+    const win=G.state==='victory';
+    box.appendChild(ptEl('h2',null,win?ptL('You won','Habéis ganado'):ptL('The party fell','El grupo ha caído')));
+    box.appendChild(ptEl('p',null,ptWhere()+' · '+ptL('level ','nivel ')+G.level+' · '+fmtTime(G.time)));
+    const l=ptEl('div','mates');for(const p of G.players){const s=ptEl('span',null,(p.idx?'P'+(p.idx+1):ptL('You','Tú'))+': '+p.kills+ptL(' kills, ',' bajas, ')+p.revives+ptL(' revives',' reanimaciones'));s.style.color=PCOLORS[p.col];l.appendChild(s);}box.appendChild(l);
+    box.appendChild(ptTap(ptEl('button','btn go',ptL('Play it again','Otra vez')),ptAgain));
+    box.appendChild(ptTap(ptEl('button','btn',ptL('Try something else','Probar otra cosa')),ptHome));
+  }
+};
+function ptMark(pk){if(PT.sel===pk.sel&&PT.selHand===pk.offers)return;PT.sel=pk.sel;PT.selHand=pk.offers;[...ptPanel.querySelectorAll('.cards .card')].forEach((c,i)=>c.classList.toggle('sel',ptKeys&&i===pk.sel));}
+let ptKeys=false;addEventListener('keydown',()=>{ptKeys=true;PT.sel=-1;});
+function ptAgain(){const L=PT.last;if(!L)return ptHome();PT.myPath=L.path;PT.boss=L.boss;PT.power=L.power;ptStart(L.sc);}
+function ptHome(){G.state='title';G.players=[];G.enemies=[];G.fx=[];G.bullets=[];G.ebullets=[];G.particles=[];G.texts=[];G.boss=null;G.arena=null;ptMates=[];setBiome('surface');ptShow('start');}
+// numbers a level buys, from the spell's own formula
+function ptGain(p,id){
+  const d=spellDef(id),w=p.weapons[id];if(!d||!w)return '';
+  const a=w.lv,b=a+1,D=l=>d.a+d.b*l,C=l=>d.c*Math.pow(d.r,l-1),out=[];
+  const dp=Math.round((D(b)/D(a)-1)*100),cp=Math.round((C(a)/C(b)-1)*100),h=spellHits(id,b)-spellHits(id,a);
+  if(dp>0)out.push('+'+dp+ptL('% damage','% de daño'));if(cp>0)out.push('+'+cp+ptL('% faster','% más rápido'));if(h>0)out.push('+'+h+ptL(h>1?' more hits':' more hit',h>1?' golpes más':' golpe más'));
+  return out.join(', ');
+}
+function ptSpellCard(p,o,fn){
+  const gold=o.kind[0]==='g',evo=o.kind==='evo'||o.kind==='evob',wd=o.id&&(o.kind==='pas'?PASSIVES[o.id]:WEAPONS[o.id]);
+  const b=ptEl('button','card spell'+(evo||gold||wd&&wd.ult?' gold':'')),tx=ptEl('span','tx');b.appendChild(tx);
+  const roman=['I','II','III','IV'];let kind,desc,note='';
+  if(o.kind==='new'){kind=wd.ult?ptL('ULTIMATE SPELL','HECHIZO SUPREMO'):ptL('NEW SPELL','HECHIZO NUEVO');desc=tr(wd.desc);}
+  else if(o.kind==='up'){kind=ptL('LEVEL ','NIVEL ')+p.weapons[o.id].lv+' → '+(p.weapons[o.id].lv+1);desc=tr(wd.desc);note=ptGain(p,o.id);}
+  else if(o.kind==='pas'){const c=p.pas[o.id]||0;kind=ptL('PASSIVE','PASIVA')+(wd.ranks>1?' '+roman[c]:'');desc=tr(wd.desc[c]);}
+  else if(evo){kind=ptL('EVOLVES ','EVOLUCIONA ')+tr(wd.name);desc=tr(o.kind==='evob'?wd.alt.desc:wd.evoDesc);}
+  else{kind=ptL('BOON','DON');desc=tr({gdmg:'+12% damage',gspd:'+8% speed',gmhp:'+40 max hp',gheal:'full heal'}[o.kind]);}
+  const sid=wd&&wd.school,k=ptEl('span','k',kind+(sid&&p.school2?' · '+tr(SCHOOLS[sid].short):''));k.style.color=sid?SCHOOLS[sid].col:'#ffd23e';
+  const n=ptEl('b',null,tr(ptName(o)));n.style.color=evo||gold?'#ffd23e':wd.col;
+  tx.append(k,n,ptEl('span','d',ptSentence(desc)));if(note)tx.appendChild(ptEl('span','n',note));
+  return ptTap(b,fn);
+}
+ptTap(document.getElementById('ptMenu'),()=>ptToggleMenu());
+ptTap(document.getElementById('ptSnd'),()=>ptMute(!PT.muted));
+ptSndIcon();
+
+// ---------- the thumb ----------
+const PT_R=46; // px of travel for full speed; the base trails a thumb that goes further
+function ptStickEnd(){const s=PT.stick;s.id=null;s.x=s.y=0;ptRoot.classList.remove('stick');}
+function ptStickDraw(px,py){const s=PT.stick;ptBase.style.transform='translate('+s.ox+'px,'+s.oy+'px)';ptKnob.style.transform='translate('+px+'px,'+py+'px)';}
+screenC.addEventListener('pointerdown',e=>{
+  if(G.state==='slot'){PT.pulse=3;return;}
+  if(PT.stick.id!==null)return;
+  const s=PT.stick;s.id=e.pointerId;s.ox=e.clientX;s.oy=e.clientY;s.x=s.y=0;
+  try{screenC.setPointerCapture(e.pointerId);}catch(err){}
+  ptStickDraw(s.ox,s.oy);ptRoot.classList.add('stick');
+});
+addEventListener('pointermove',e=>{
+  const s=PT.stick;if(s.id!==e.pointerId)return;
+  let dx=e.clientX-s.ox,dy=e.clientY-s.oy,d=Math.hypot(dx,dy);
+  if(d>PT_R){s.ox+=dx*(1-PT_R/d);s.oy+=dy*(1-PT_R/d);dx*=PT_R/d;dy*=PT_R/d;d=PT_R;}
+  s.x=d<5?0:dx/PT_R;s.y=d<5?0:dy/PT_R;ptStickDraw(s.ox+dx,s.oy+dy);
+});
+for(const n of['pointerup','pointercancel','lostpointercapture'])addEventListener(n,e=>{if(PT.stick.id===e.pointerId)ptStickEnd();});
+addEventListener('blur',ptStickEnd);
+// no page scroll, pinch, double-tap zoom, selection or callout
+screenC.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1||!(e.target.closest&&e.target.closest('#ptPanel')))e.preventDefault();},{passive:false});
+for(const n of['gesturestart','gesturechange','contextmenu','selectstart','dragstart'])document.addEventListener(n,e=>e.preventDefault(),{passive:false});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){if(!PT.frozen&&(PT.screen===null||PT.screen==='draft'))ptShow('pause');try{if(AC)AC.suspend();}catch(e){}}
+  else try{if(AC)AC.resume();}catch(e){}
+});
+ptShow('start');

@@ -6371,8 +6371,8 @@ duetDo('trail',(p,q,d)=>({t:4.4,_L:[],_P:[p.x,p.y,q.x,q.y],_k:0.25}),{
       const T={kind:'du_track',own:f.own,p:f.p,ground:1,n:f.n,x:a,y:b,x1:o.x,y1:o.y,seed:f._L.length,a:0,t:f.t+0.1,dur:f.t+0.1};f._L.push(T);G.fx.push(T);});
     const boom=!f.hit&&f.t<0.3;f._k-=dt;if(f._k>0&&!boom)return;f._k=0.25;if(boom)f.hit=1;
     const seen=new Set();
-    for(const T of f._L){if(boom)T.a=1;queryEnemies((T.x+T.x1)/2,(T.y+T.y1)/2,60,e=>{if(e.dead||seen.has(e)||duOff(e.x,e.y,T)>e.r+(boom?34:13))return;seen.add(e);
-      duHit(f,e,(boom?1:0.3)*(e.boss?D.boss||1:1));if(!e.dead){if(boom)duTouch(D.of[1],e,T.x,T.y);else chillFoe(e,0.6,0.5);}});}
+    for(const T of f._L){if(boom)T.a=1;queryEnemies((T.x+T.x1)/2,(T.y+T.y1)/2,76,e=>{if(e.dead||seen.has(e)||duOff(e.x,e.y,T)>e.r+(boom?50:20))return;seen.add(e);
+      duHit(f,e,(boom?1:e.boss?0.3:0.5)*(e.boss?D.boss||1:1));if(!e.dead){if(boom)duTouch(D.of[1],e,T.x,T.y);else chillFoe(e,0.6,0.5);}});}
     if(boom&&f._L.length){G.shake=Math.max(G.shake,5);sfx(D.hitSnd||'boom');for(let i=0;i<f._L.length;i+=2)duBits(f,f._L[i].x,f._L[i].y,4,130);}
   },
   draw(g,f,x,y,k,W2V){ // the pens
@@ -6532,7 +6532,8 @@ duetDo('mantle',(p,q,d)=>({t:6,r:d.r||54,_k:0.2}),{
     const D=DUET_LIST[f.n];f.x=f.own.x;f.y=f.own.y;f._k-=dt;if(f._k>0)return;f._k+=0.3;
     const seen=new Set();let n=0;
     for(const o of [f.own,f.p]){if(o.dead)continue;
-      foesIn(o.x,o.y,f.r,e=>{if(seen.has(e))return;seen.add(e);n++;duHit(f,e,e.boss?D.boss||1:1);if(D.shove)knockFoe(e,Math.atan2(e.y-o.y,e.x-o.x),D.shove);});
+      foesIn(o.x,o.y,f.r,e=>{if(seen.has(e))return;seen.add(e);n++;if(e.boss&&(f._b=(f._b||0)+1)>8)return;duHit(f,e,e.boss?D.boss||1:1); // a boss is too big to miss: it is burned eight times, no more
+        if(D.shove)knockFoe(e,Math.atan2(e.y-o.y,e.x-o.x),D.shove);});
       friendsIn(o.x,o.y,f.r+10,q=>{if(D.ward)giveShield(q,q.maxhp*D.ward,1);if(D.mend)healPlayer(q,q.maxhp*D.mend);});}
     if(D.heal&&n)duHeal(f,D.heal*Math.min(n,5));if(n)sfx('hit');
   },
@@ -6668,42 +6669,42 @@ PATH_FX.gr_root={draw(g,f,x,y,k,W2V){const b=W2V(f.x1,f.y1),dx=b[0]-x,dy=b[1]-y,
     if(u1>=1)duMark(g,grandOf(f)[0],b[0],b[1]-6,10*k,0);g.globalAlpha=1;}};
 
 // ---- the table: every pair of paths, once ----
-defDuet('destro','illusion',{name:'COMET PARADE',es:'DESFILE DE COMETAS',does:'rain',w:4.8,boss:0.51,snd:'arcbolt'});
+defDuet('destro','illusion',{name:'COMET PARADE',es:'DESFILE DE COMETAS',does:'rain',w:4.8,boss:.42,snd:'arcbolt'});
 defDuet('destro','necro',{name:'PYRE GIANT',es:'GIGANTE DE LA PIRA',does:'giant',w:5.28,boss:0.26,snd:'evocation'});
-defDuet('destro','frost',{name:'FROSTFIRE',es:'FUEGO HELADO',does:'shock',w:0.825,boss:7.2,snd:'icenova'});
-defDuet('illusion','necro',{name:'VEIL OF SOULS',es:'VELO DE ALMAS',does:'cord',w:3.96,boss:0.12,snd:'souls'});
-defDuet('illusion','frost',{name:'ICE PRISM',es:'PRISMA DE HIELO',does:'prism',w:0.495,boss:0.49,snd:'mirage'});
-defDuet('necro','frost',{name:'THE COLD DEAD RISE',es:'SE ALZAN LOS MUERTOS HELADOS',does:'march',w:6.6,boss:1.2,look:'hand',snd:'icespike',hitSnd:'icebreak'});
-defDuet('destro','storm',{name:'LIGHTNING FUSE',es:'MECHA DE RAYOS',does:'trail',w:9.35,boss:0.26,snd:'arcbolt'});
+defDuet('destro','frost',{name:'FROSTFIRE',es:'FUEGO HELADO',does:'shock',w:.62,boss:13.5,snd:'icenova'});
+defDuet('illusion','necro',{name:'VEIL OF SOULS',es:'VELO DE ALMAS',does:'cord',w:5.2,boss:.095,snd:'souls'});
+defDuet('illusion','frost',{name:'ICE PRISM',es:'PRISMA DE HIELO',does:'prism',w:.42,boss:1,snd:'mirage'});
+defDuet('necro','frost',{name:'THE COLD DEAD RISE',es:'SE ALZAN LOS MUERTOS HELADOS',does:'march',w:7.6,boss:1.5,look:'hand',snd:'icespike',hitSnd:'icebreak'});
+defDuet('destro','storm',{name:'LIGHTNING FUSE',es:'MECHA DE RAYOS',does:'trail',w:9.35,boss:.28,snd:'arcbolt'});
 defDuet('destro','stone',{name:'FALLING MOUNTAIN',es:'MONTAÑA QUE CAE',does:'rain',w:5.06,boss:0.52,n:8,r:72,snd:'slam',hitSnd:'slam'});
-defDuet('destro','blood',{name:'BOILING BLOOD',es:'SANGRE HIRVIENTE',does:'mark',w:1.98,boss:5.7,leap:2,snd:'evocation'});
+defDuet('destro','blood',{name:'BOILING BLOOD',es:'SANGRE HIRVIENTE',does:'mark',w:1.5,boss:8.6,leap:2,snd:'evocation'});
 defDuet('destro','grove',{name:'ASH ORCHARD',es:'HUERTO DE CENIZA',does:'garden',w:6.02,boss:0.36,pod:1,snd:'evocation'});
-defDuet('destro','dawn',{name:'TWIN SUNS',es:'SOLES GEMELOS',does:'mantle',w:1.71,boss:1.4,snd:'evocation'});
+defDuet('destro','dawn',{name:'TWIN SUNS',es:'SOLES GEMELOS',does:'mantle',w:2.3,boss:.75,snd:'evocation'});
 defDuet('illusion','storm',{name:'FALSE THUNDER',es:'TRUENO FALSO',does:'arc',w:2.04,boss:0.62,snd:'arcbolt'});
 defDuet('illusion','stone',{name:'HALL OF MIRRORS',es:'SALA DE ESPEJOS',does:'wall',w:12.8,boss:0.26,shine:1,snd:'mirage'});
 defDuet('illusion','blood',{name:'RED MOTHS',es:'POLILLAS ROJAS',does:'hunt',w:2.01,boss:0.16,heal:0.01,snd:'mirage'});
 defDuet('illusion','grove',{name:'DREAM MEADOW',es:'PRADERA DE SUEÑOS',does:'garden',w:6.5,boss:0.63,lull:'illusion',snd:'mirage'});
-defDuet('illusion','dawn',{name:'BREAK OF DAY',es:'ALBA ROTA',does:'prism',w:0.374,boss:0.65,len:240,ray:'#fff0b0',snd:'mirage'});
-defDuet('necro','storm',{name:'STORM CROWS',es:'CUERVOS DE TORMENTA',does:'hunt',w:2.1,boss:0.2,n:7,hits:8,snd:'souls'});
+defDuet('illusion','dawn',{name:'BREAK OF DAY',es:'ALBA ROTA',does:'prism',w:.28,boss:1.5,len:240,ray:'#fff0b0',snd:'mirage'});
+defDuet('necro','storm',{name:'STORM CROWS',es:'CUERVOS DE TORMENTA',does:'hunt',w:2.1,boss:.14,n:7,hits:8,snd:'souls'});
 defDuet('necro','stone',{name:'TOMB KEEPER',es:'GUARDIÁN DE TUMBAS',does:'giant',w:5.28,boss:0.26,kind:1,snd:'souls'});
-defDuet('necro','blood',{name:'THE OPEN VEIN',es:'LA VENA ABIERTA',does:'well',w:9.35,boss:0.39,heal:0.012,snd:'souls'});
+defDuet('necro','blood',{name:'THE OPEN VEIN',es:'LA VENA ABIERTA',does:'well',w:12,boss:.36,heal:0.012,snd:'souls'});
 defDuet('necro','grove',{name:'GRAVE BLOOM',es:'FLOR DE TUMBA',does:'garden',w:3.68,boss:1,feed:1,snd:'souls'});
 defDuet('necro','dawn',{name:'LAST RITES',es:'ÚLTIMOS RITOS',does:'mark',w:3.74,boss:3.4,beam:'dawn',leap:1,snd:'souls'});
 defDuet('frost','storm',{name:'BLACK ICE',es:'HIELO NEGRO',does:'trail',w:9.35,boss:0.26,snd:'icespike',hitSnd:'icebreak'});
-defDuet('frost','stone',{name:'GLACIER',es:'GLACIAR',does:'march',w:6.16,boss:1.3,shove:24,wide:70,snd:'icespike',hitSnd:'slam'});
-defDuet('frost','blood',{name:'FROZEN HEART',es:'CORAZÓN HELADO',does:'shock',w:0.825,boss:7.2,snd:'icenova'});
+defDuet('frost','stone',{name:'GLACIER',es:'GLACIAR',does:'march',w:6,boss:1.7,shove:24,wide:70,snd:'icespike',hitSnd:'slam'});
+defDuet('frost','blood',{name:'FROZEN HEART',es:'CORAZÓN HELADO',does:'shock',w:.6,boss:13.5,snd:'icenova'});
 defDuet('frost','grove',{name:'WINTER ROSES',es:'ROSAS DE INVIERNO',does:'garden',w:6.48,boss:0.63,lull:'frost',snd:'icenova'});
 defDuet('frost','dawn',{name:'NORTHERN LIGHTS',es:'AURORA BOREAL',does:'cord',w:4.18,boss:0.11,look:'veil',touch:'dawn',snd:'icenova'});
-defDuet('storm','stone',{name:'EYE OF THE MOUNTAIN',es:'OJO DE LA MONTAÑA',does:'well',w:7.7,boss:0.49,r:145,snd:'arcbolt',hitSnd:'slam'});
+defDuet('storm','stone',{name:'EYE OF THE MOUNTAIN',es:'OJO DE LA MONTAÑA',does:'well',w:6.5,boss:.65,r:145,snd:'arcbolt',hitSnd:'slam'});
 defDuet('storm','blood',{name:'HEARTBEAT',es:'LATIDO',does:'arc',w:2.04,boss:0.62,heal:0.012,snd:'arcbolt'});
 defDuet('storm','grove',{name:'LIVING FENCE',es:'CERCA VIVA',does:'trail',w:9.35,boss:0.26,snd:'arcbolt'});
-defDuet('storm','dawn',{name:'SKYFALL',es:'CAE EL CIELO',does:'rain',w:5.28,boss:0.47,n:15,r:48,snd:'arcbolt',hitSnd:'arcbolt'});
-defDuet('stone','blood',{name:'IRON HEARTS',es:'CORAZONES DE HIERRO',does:'mantle',w:1.71,boss:1.4,heal:0.003,shove:10,snd:'slam'});
-defDuet('stone','grove',{name:'OLD FOREST',es:'BOSQUE VIEJO',does:'wall',w:16,boss:1,mend:1,reach:130,snd:'slam'});
+defDuet('storm','dawn',{name:'SKYFALL',es:'CAE EL CIELO',does:'rain',w:5.28,boss:.37,n:15,r:48,snd:'arcbolt',hitSnd:'arcbolt'});
+defDuet('stone','blood',{name:'IRON HEARTS',es:'CORAZONES DE HIERRO',does:'mantle',w:2.1,boss:.85,heal:0.003,shove:10,snd:'slam'});
+defDuet('stone','grove',{name:'OLD FOREST',es:'BOSQUE VIEJO',does:'wall',w:13,boss:.85,mend:1,reach:130,snd:'slam'});
 defDuet('stone','dawn',{name:'SUN TITAN',es:'TITÁN DEL SOL',does:'giant',w:5.28,boss:0.26,kind:1,snd:'slam'});
 defDuet('blood','grove',{name:'BRIAR ROPE',es:'SOGA DE ZARZAS',does:'cord',w:4.18,boss:0.11,heal:1,touch:'grove',snd:'souls'});
 defDuet('blood','dawn',{name:'JUDGEMENT',es:'JUICIO',does:'mark',w:4.4,boss:2.7,beam:'dawn',heal:0.004,leap:1,snd:'evocation'});
-defDuet('grove','dawn',{name:'FIRST LIGHT',es:'PRIMERA LUZ',does:'mantle',w:1.71,boss:1.4,ward:0.1,mend:0.008,snd:'icenova'});
+defDuet('grove','dawn',{name:'FIRST LIGHT',es:'PRIMERA LUZ',does:'mantle',w:2.05,boss:.82,ward:0.1,mend:0.008,snd:'icenova'});
 defGrand('sun',{name:'THE SUN FALLS',es:'CAE EL SOL',does:'sun',of:['destro','storm','dawn'],w:14,boss:2,snd:'evocation'});
 defGrand('host',{name:'THE LONG MARCH',es:'LA LARGA MARCHA',does:'host',of:['necro','stone','blood'],w:9,boss:2.4,snd:'souls'});
 defGrand('hour',{name:'THE STILL HOUR',es:'LA HORA QUIETA',does:'hour',of:['frost','illusion'],w:9,boss:4,snd:'icenova'});

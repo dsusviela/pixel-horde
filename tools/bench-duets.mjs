@@ -33,7 +33,19 @@ if(MODE==='curve'){
 // one duet alone: damage it adds a second, dancing, against the same steps with the
 // duet muted. Everybody carries the same two drafted kits, so the figures compare
 // duets and nothing else (and paths not written yet can be measured).
-//   node tools/bench-duets.mjs pairs [part of a key, or a behaviour] [--tune]
+//   node tools/bench-duets.mjs pairs [part of a key, or a behaviour] [--tune] [--real]
+// --real: each couple with its own two drafted kits instead (gain as a share of THEIR damage)
+if(MODE==='pairs'&&argv.indexOf('--real')>=0){
+  const want=argv.slice(1).filter((a,i)=>a.slice(0,2)!=='--'&&(argv[i]||'').slice(0,2)!=='--'),R=[];
+  for(const d of g0.ev('DUET_LIST').filter(d=>!want.length||want.some(w=>d.key.indexOf(w)>=0||d.does===w))){
+    const v=[100,207].slice(0,+opt('seeds',1)).map(seed=>{const k=d.of.map((id,i)=>draftBuild(id,PICKS,seed+i*13)),o={seconds:SEC,level:PICKS+1,seed,only:d.key};
+      return [benchHorde(k,{...o,duets:false}).dps,benchHorde(k,o).dps,benchTeam(k,{...o,single:true,duets:false}).dps,benchTeam(k,{...o,single:true}).dps];}),m=[0,1,2,3].map(j=>mean(v.map(x=>x[j])));
+    R.push({d,m,c:m[1]/m[0]-1,s:m[3]/m[2]-1,cd:m[1]-m[0],sd:m[3]-m[2]});}
+  const mc=median(R.map(r=>r.cd)),ms=median(R.map(r=>r.sd)),P=x=>(x>=0?'+':'')+(x*100).toFixed(0)+'%';
+  console.log('duet                       horde alone  with   gain  x median | one body alone  with   gain  x median | both');
+  for(const r of R)console.log(r.d.key.padEnd(17),r.d.does.padEnd(7),pad(r.m[0].toFixed(0),12),pad(r.m[1].toFixed(0),6),pad(P(r.c),6),pad((r.cd/mc).toFixed(2),8),pad(r.m[2].toFixed(0),14),pad(r.m[3].toFixed(0),7),pad(P(r.s),6),pad((r.sd/ms).toFixed(2),8),pad(((r.cd/mc+r.sd/ms)/2).toFixed(2),8));
+  console.log('median gain: horde '+P(median(R.map(r=>r.c)))+', one body '+P(median(R.map(r=>r.s))));process.exit(0);
+}
 if(MODE==='pairs'){
   const want=argv.slice(1).filter((a,i)=>a.slice(0,2)!=='--'&&(argv[i]||'').slice(0,2)!=='--'),list=g0.ev('DUET_LIST').filter(d=>d.of.length===2&&(!want.length||want.some(w=>d.key.indexOf(w)>=0||d.does===w)));
   const SEEDS=[100,207,311],LV=PICKS+1,o={seconds:SEC,level:LV},base=[[],[]],R=[];

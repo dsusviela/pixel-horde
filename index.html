@@ -4660,10 +4660,11 @@ duetDo('wall',(p,q,d)=>({t:5.6,len:DU_WALL,_k:0.3,_put:0}),{
   tick(f,dt){
     const D=DUET_LIST[f.n],c=Math.cos(f.ang),s=Math.sin(f.ang);if(!f._put){f._put=1;f.x+=c*36;f.y+=s*36;}
     const hit=(f._k-=dt)<=0;if(hit)f._k+=0.4;let near=null;
-    if(!f.hit&&f.t<0.4){f.hit=1;f.a=1;queryEnemies(f.x+c*45,f.y+s*45,DU_WALL+60,e=>{const u=(e.x-f.x)*c+(e.y-f.y)*s,v=Math.abs((e.y-f.y)*c-(e.x-f.x)*s);if(e.dead||u<-e.r-8||u>(D.reach||92)+e.r||v>DU_WALL+e.r)return;
+    if(!f.hit&&f.t<0.4){f.hit=1;f.a=1;queryEnemies(f.x+c*45,f.y+s*45,DU_WALL+60,e=>{const u=(e.x-f.x)*c+(e.y-f.y)*s,v=Math.abs((e.y-f.y)*c-(e.x-f.x)*s);if(e.dead||u<-e.r-(e.boss?40:8)||u>(D.reach||92)+e.r||v>DU_WALL+e.r)return;
         duHit(f,e,e.boss?D.boss||1:1);if(!e.dead)knockFoe(e,f.ang,26);});for(let i=-2;i<=2;i++)duBits(f,f.x+c*50-s*i*30,f.y+s*50+c*i*30,6,130);G.shake=Math.max(G.shake,7);sfx('slam');}
     if(f.a)return;
     queryEnemies(f.x,f.y,DU_WALL+40,e=>{if(e.dead)return;const u=(e.x-f.x)*c+(e.y-f.y)*s,v=Math.abs((e.y-f.y)*c-(e.x-f.x)*s);if(v>DU_WALL+e.r)return;
+      if(hit&&D.mend&&Math.abs(u)<e.r+46){duHit(f,e,0.3*(e.boss?0.1:1));chillFoe(e,0.5,0.6);} // its roots run out on both sides
       if(Math.abs(u)<e.r+9){knockFoe(e,u>=0?f.ang:f.ang+Math.PI,7);if(hit)duHit(f,e,(e.boss?0.05:D.shine?0.15:0.45)*(e.boss?D.boss||1:1));}});
     if(!(G.boss&&!G.boss.dead))for(const b of G.ebullets){if(b.boss||b.dead)continue;const u=(b.x-f.x)*c+(b.y-f.y)*s,v=Math.abs((b.y-f.y)*c-(b.x-f.x)*s);if(v<DU_WALL&&Math.abs(u)<10){b.dead=true;duBurst(f,b.x,b.y,12);}}
     if(hit&&D.shine){queryEnemies(f.x,f.y,150,e=>{if(!e.dead&&e.vulnMul!==0&&(!near||e.boss||(!near.boss&&h2(e.x|0,G.time*9|0,2)>0.7)))near=e;}); // glass throws their faces back at them

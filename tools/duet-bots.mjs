@@ -34,10 +34,13 @@ export function party(g,kits,mode='classic',level=13){
   for(let i=0;i<kits.length;i++)g.addPad();
   const G=g.G;G.state='title';for(let i=0;i<kits.length;i++)g.ev('joinPlayer')(i,0);
   g.ev('startRun')(mode);
+  if(kits.some(k=>k.school&&!g.ev('SCHOOLS')[k.school]))stubPaths(g);
   kits.forEach((k,i)=>dress(G.players[i],k));
   G.level=level;G.freeLevels=0;
   return G;
 }
+// a path nobody has written yet still has a colour and a name, so its duets can be tried
+export function stubPaths(g){const S=g.ev('SCHOOLS'),P=g.ev('DUET_PAL');for(const id in P)if(!S[id])S[id]={...S.destro,name:id,short:id,col:P[id][1],actives:[],first:[]};}
 export function dress(p,k){
   p.weapons={};p.pas={...(k.pas||{})};p.school=k.school||null;p.school2=k.school2||null;p.dmgMul=k.dmgMul||1;
   for(const id in k.w)p.weapons[id]={lv:k.w[id].lv,t:0,ang:0,evo:k.w[id].evo};

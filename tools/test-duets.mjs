@@ -36,7 +36,7 @@ if(!only.length){
   say(need.every(k=>have.indexOf(k)>=0),'every pair of ready paths has its duet ('+need.length+' pairs, '+have.length+' in the table)');
   say(have.every(k=>want.indexOf(k)>=0),'keys follow the path order');
   say(new Set(LIST.map(d=>d.name)).size===LIST.length,'every name is its own');
-  const ES=T.ev('ES');say(LIST.every(d=>d.es&&ES[d.name]===d.es),'every name has its Spanish');
+  const ES=T.ev('ES');say(T.ev('GRANDS').length===4&&T.ev('GRANDS').every(d=>ES[d.name]===d.es)&&LIST.every(d=>d.es&&ES[d.name]===d.es),'every name has its Spanish');
 }
 // ---- every pair, by movement alone, drawn all the way through ----
 for(const d of LIST.filter(d=>d.of.length===2&&(!only.length||only.indexOf(d.key)>=0))){
@@ -47,7 +47,7 @@ for(const d of LIST.filter(d=>d.of.length===2&&(!only.length||only.indexOf(d.key
     s.run(9,t=>{worst=Math.max(worst,G.fx.length);return t<2.6?MEET:[[-90+t*3,-20+t*8],[90,20-t*8]];},true);
     hurt=hp0-G.enemies.reduce((a,e)=>a+e.hp,0);
   }catch(e){err=e;}
-  say(!err&&s.log()[d.key]===1&&hurt>0&&worst<40,d.key+' '+d.name+' ('+d.does+'): fires once on meeting, deals '+Math.round(hurt)+', '+worst+' fx at most'+(err?' :: '+err.stack:''));
+  say(!err&&s.log()[d.key]===1&&hurt>0&&worst<40,d.key+' '+d.name+' ('+d.does+'): fires once on meeting, deals '+Math.round(hurt)+', '+worst+' fx at most'+(err?' :: '+err.stack.split('\n').slice(0,3).join(' '):''));
 }
 if(!only.length){
   // ---- meet, release, part ----
@@ -64,6 +64,18 @@ if(!only.length){
   {const s=scene(['frost']);s.run(5,()=>MEET);say(s.n()===0&&!s.G.fx.some(f=>/^du_/.test(f.kind)),'alone, nothing changes');}
   {const s=scene(['destro','frost'],{foes:0});s.put(0,-80,0);s.put(1,80,0);s.run(5,()=>MEET);const held=s.n()===0&&s.G.fx.some(f=>f.kind==='du_thread');
     const e=s.g.ev('spawnEnemy')('chaser',s.A.x+90,s.A.y);e.hp=e.maxhp=1e6;s.run(0.3,()=>MEET);say(held&&s.n()===1,'with nobody to hit the note is held, and let go when a foe comes');}
+  // ---- grand spells: a full party ----
+  const RING=(n,r)=>[0,1,2,3].map(i=>[Math.cos(i*6.283/n)*r,Math.sin(i*6.283/n)*r]);
+  for(const d of T.ev('GRANDS'))for(const n of [3,4]){
+    const kit=[...d.of,...ORDER.filter(o=>d.of.indexOf(o)<0)].slice(0,n),s=scene(kit);let err=null,worst=0;
+    const cfg=s.g.ev('DUET_CFG');cfg.only=d.key;RING(n,130).forEach((q,i)=>{if(i<n)s.put(i,q[0],q[1]);});const h0=s.G.enemies.reduce((a,e)=>a+e.hp,0);
+    try{s.run(14.5,()=>RING(n,130));const none=s.n();s.run(3.5,()=>RING(n,20),true);const one=s.n();s.run(9,()=>{worst=Math.max(worst,s.G.fx.length);return RING(n,130);},true);s.run(4,()=>RING(n,20));
+      const hurt=h0-s.G.enemies.reduce((a,e)=>a+e.hp,0);say(none===0&&one===1&&s.log()[d.key]===1&&hurt>0&&worst<40,d.key+' '+d.name+', '+n+' players: once on meeting, not again within its rest, deals '+Math.round(hurt)+', '+worst+' fx at most');}
+    catch(e){say(false,d.key+' '+e.stack.split('\n').slice(0,3).join(' '));}
+  }
+  {const s=scene(['destro','destro','frost']);s.run(14,()=>RING(3,130));s.run(5,()=>RING(3,15));say(!Object.keys(s.log()).some(k=>/^grand/.test(k)),'two paths among three players: no grand spell');}
+  {const s=scene(['destro','necro','frost']);s.run(14,()=>RING(3,130));s.g.ev('killPlayer')(s.G.players[2]);s.run(5,()=>RING(3,15));say(!Object.keys(s.log()).some(k=>/^grand/.test(k)),'nor with one of the three down');}
+  {const s=scene(['destro','necro','frost']);s.run(14,()=>RING(3,130));s.run(2.6,()=>RING(3,15));say(Object.keys(s.log())[0]&&/^grand/.test(Object.keys(s.log())[0]),'three who arrive together: the grand spell goes before the duets ('+Object.keys(s.log()).join(' ')+')');}
   // ---- the fallen ----
   {const s=scene(['destro','frost','necro']);s.put(0,-80,0);s.put(1,80,0);s.g.ev('killPlayer')(s.G.players[1]);s.run(0.1,()=>MEET);
     s.G.players[1].x=s.A.x+40;s.run(2.5,()=>[[0,0],[40,0],[-160,120]]);say(s.n()===0,'a downed player does not sing');

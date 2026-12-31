@@ -29,22 +29,23 @@ if(MODE==='curve'){
   }
 }
 
-// one duet alone in the hands of the two who sing it: damage it adds a second
-// (a live wave-11 horde of 70, one boss-sized body), as a share of what the couple deals without it
+// one duet alone: damage it adds a second, dancing, against the same steps with the
+// duet muted. Everybody carries the same two drafted kits, so the figures compare
+// duets and nothing else (and paths not written yet can be measured).
+//   node tools/bench-duets.mjs pairs [part of a key, or a behaviour] [--tune]
 if(MODE==='pairs'){
-  const only=opt('only',''),list=g0.ev('DUET_LIST').map(d=>d.key).filter(k=>!only||k.indexOf(only)>=0).filter(k=>argv.indexOf('--stub')>=0||k.split('+').every(i=>IDS.indexOf(i)>=0));
-  // --tune: print the w and boss that would land each duet on its behaviour's share
-  // (T = added crowd dps, boss dps at 12 picks; SHARE = what the shape is good at)
-  const T=[1000,270],SHARE={rain:[1,1],giant:[0.85,1.25],shock:[1.25,0.7],cord:[1,1],prism:[0.95,1.15],march:[1.2,0.75],trail:[1.15,0.8],well:[1.1,0.9],hunt:[0.9,1.15],arc:[1,1],garden:[1.05,0.9],wall:[1,0.9],mark:[1,1],mantle:[1,0.95]};
-  const R=[];
-  for(const key of list){
-    const c=[],s=[];let n=0;
-    for(const seed of [100,207,311]){const t=key.split('+').map((id,i)=>draftBuild(IDS.indexOf(id)>=0?id:IDS[i],PICKS,seed+i*13));key.split('+').forEach((id,i)=>{t[i]={...t[i],school:id};});
-      for(const [single,out] of [[false,c],[true,s]]){const B=single?benchTeam:benchHorde,o={only:key,single,seconds:SEC,seed,level:PICKS+1},a=B(t,{...o,duets:true}),b=B(t,{...o,duets:false});out.push([a.dps-b.dps,b.dps]);n=a.fired;}}
-    R.push({key,n,c:mean(c.map(x=>x[0])),cb:mean(c.map(x=>x[1])),s:mean(s.map(x=>x[0])),sb:mean(s.map(x=>x[1]))});
-  }
-  const mc=median(R.map(r=>r.c)),ms=median(R.map(r=>r.s));
-  console.log('duet                    fired   crowd dps  gain  x median   single dps  gain  x median   both');
-  for(const r of R)console.log(r.key.padEnd(18),g0.ev('DUETS')[r.key].does.padEnd(7),pad(r.n,3),pad(r.c.toFixed(0),10),pad(pct(r.c+r.cb,r.cb),6),pad((r.c/mc).toFixed(2),8),pad(r.s.toFixed(0),11),pad(pct(r.s+r.sb,r.sb),6),pad((r.s/ms).toFixed(2),8),pad(((r.c/mc+r.s/ms)/2).toFixed(2),7));
-  if(argv.indexOf('--tune')>=0)for(const r of R){const d=g0.ev('DUETS')[r.key],S=SHARE[d.does],w=d.w*T[0]*S[0]/r.c,b=(d.boss||1)*(d.w/w)*T[1]*S[1]/r.s;console.log(r.key,'w:'+w.toFixed(2)+',boss:'+b.toFixed(2));}
+  const want=argv.slice(1).filter((a,i)=>a.slice(0,2)!=='--'&&(argv[i]||'').slice(0,2)!=='--'),list=g0.ev('DUET_LIST').filter(d=>d.of.length===2&&(!want.length||want.some(w=>d.key.indexOf(w)>=0||d.does===w)));
+  const SEEDS=[100,207,311],LV=PICKS+1,o={seconds:SEC,level:LV},base=[[],[]],R=[];
+  const kits=(key,seed)=>key.split('+').map((id,i)=>({...draftBuild(['destro','necro'][i],PICKS,seed+i*13),school:id}));
+  for(const seed of SEEDS)for(const s of [0,1])base[s].push((s?benchTeam:benchHorde)(kits('destro+necro',seed),{...o,seed,single:!!s,only:'none',duets:false}).dps);
+  const cb=mean(base[0]),sb=mean(base[1]);
+  for(const d of list){const v=[[],[]];let n=0;
+    SEEDS.forEach((seed,k)=>{for(const s of [0,1]){const a=(s?benchTeam:benchHorde)(kits(d.key,seed),{...o,seed,single:!!s,only:d.key});v[s].push(a.dps-base[s][k]);n=a.fired;}});
+    R.push({d,n,c:mean(v[0]),s:mean(v[1])});}
+  // where a duet should land: the couple's own damage x 0.6 in a crowd, x 0.45 on one body,
+  // tilted by what its shape is good at
+  const T=[cb*0.6,sb*0.45],SHARE={rain:[0.95,1.1],giant:[1,1.1],shock:[1.25,0.7],cord:[0.95,1.05],prism:[0.95,1.15],march:[1.2,0.75],trail:[1.15,0.8],well:[1.15,0.85],hunt:[0.9,1.15],arc:[1,1],garden:[1,0.9],wall:[1,0.85],mark:[1,1.05],mantle:[0.95,0.95]};
+  console.log('couple alone: crowd '+cb.toFixed(0)+', one body '+sb.toFixed(0)+'\nduet                    fired  crowd+  one body+  against target');
+  for(const r of R)console.log(r.d.key.padEnd(18),r.d.does.padEnd(7),pad(r.n,2),pad(pct(r.c+cb,cb),7),pad(pct(r.s+sb,sb),8),pad((r.c/T[0]).toFixed(2),8),pad((r.s/T[1]).toFixed(2),6),
+    argv.indexOf('--tune')<0?'':(()=>{const S=SHARE[r.d.does],w=r.d.w*T[0]*S[0]/r.c,b=(r.d.boss||1)*(r.d.w/w)*T[1]*S[1]/r.s;return '   w:'+w.toFixed(2)+',boss:'+b.toFixed(2);})());
 }

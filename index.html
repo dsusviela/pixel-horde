@@ -2547,7 +2547,7 @@ function startRun(mode){
   const live=pollPads().map(p=>p.index);
   let pads=G.players.map(p=>p.padIndex).filter(i=>live.indexOf(i)>=0);
   if(!pads.length)pads=live.slice(0,4);
-  G.players=[];G.enemies=[];G.bullets=[];G.ebullets=[];G.gems=[];G.pickups=[];
+  G.players=[];G.enemies=[];G.bullets=[];G.ebullets=[];G.gems=[];G.pickups=[];G.grand=null;G.duetLog=null;
   G.crates=[];G.particles=[];G.texts=[];G.fx=[];G.timers=[];G.hitRef=0;G.dpsT=0;
   G.xp=0;G.level=1;G.kills=0;G.time=0;G.shake=0;
   G.spawnT=1;G.surgeT=45;G.bossT=150;G.bossIdx=0;G.boss=null;G.bossTint='#e33';
@@ -4208,6 +4208,7 @@ const DUET_PAL={destro:['#fff2c0','#ff7a2e','#a8321a'],illusion:['#ffffff','#d9b
 // one unit of duet damage: fitted to what a drafted kit deals at that level
 // (bench-duets.mjs curve: about 3.6 x level^2 a second per player in a crowd)
 const duetPow=(p,q)=>{const L=Math.max(1,G.level);return L*(L+2.5)*(p.dmgMul+q.dmgMul)/2*DUET_CFG.k;};
+const DU_FLAT=new Set(['shock','rain','drop','giant','cord','prism','march','trail','track','well','garden','wall','mantle','burst','flash'].map(k=>'du_'+k).concat(['gr_sun','gr_host','gr_hour','gr_tree','gr_root'])); // everything but the small signs worn overhead
 let inDuet=0; // read by damageEnemy: duet damage prices no boss and no wave
 function duHit(f,e,mul){
   if(e.dead||e.vulnMul===0)return;
@@ -4234,7 +4235,11 @@ function duetHeading(p,q,x,y){
 }
 function tickDuets(dt){
   if(!DUET_CFG.on||G.players.length<2||G.descent)return;
-  const P=G.players,busy=new Set(),want=[];
+  // with a boss up a duet is painted on the floor, under every tell and every body:
+  // whatever the two of you raise, the boss's warnings are drawn on top of it
+  const low=!!(G.boss&&!G.boss.dead);
+  for(const f of G.fx)if(DU_FLAT.has(f.kind))f.ground=low||f.kind==='du_garden'||f.kind==='du_well'||f.kind==='du_track';
+  const P=G.players,busy=new Set(tickGrand(dt)||[]),want=[],solo=!busy.size; // a grand spell winding up holds every hand in it
   for(const p of P)if(p.duBreath>0)p.duBreath-=dt;
   for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++){
     const p=P[i],q=P[j];if(!p.school||!q.school)continue;
@@ -4249,6 +4254,7 @@ function tickDuets(dt){
     if(!was){s.pop=0.5;sfx('duready');addSparkles(p.x,p.y-4,DUET_PAL[s.next.of[0]][1],3,40);addSparkles(q.x,q.y-4,DUET_PAL[s.next.of[1]][1],3,40);}
     if(!s.f||s.f.t<=0){s.f={kind:'du_ready',own:p,p:q,x:p.x,y:p.y,t:0.2,dur:0.2};G.fx.push(s.f);}
     s.f.t=0.2;s.f.n=s.next.id;s.f.a=s.pop>0?1:0;s.f.x=p.x;s.f.y=p.y;
+    if(!solo&&(busy.has(p)&&G.grand.k>0||busy.has(q)&&G.grand.k>0)){s.k=0;s.f.t=0.01;continue;}
     if(p.duBreath>0||q.duBreath>0){s.k=0;s.f.t=0.01;continue;} // out of breath: no spark either
     if(s.k>0){busy.add(p);busy.add(q);want.push([-1,p,q,s,d]);}else if(d<DUET_NEAR)want.push([(s.at||0)+d*0.001,p,q,s,d]);
   }
@@ -4292,7 +4298,7 @@ function duMark(g,id,x,y,s,i){
     default:R(1,-0.5,-s*1.3,1,s*2.6);R(1,-s*0.7,-0.5,s*1.4,1);R(0,-1,-1,2,2); // a shaft of light
   }
 }
-function duBits(f,x,y,n,sp){const d=DUET_LIST[f.n];if(G.particles.length>740)return;
+function duBits(f,x,y,n,sp){const d=DUET_LIST[f.n];if(G.particles.length>740)return;if(G.boss&&!G.boss.dead)n>>=1; // the boss needs the air
   for(let i=0;i<n;i++){const a=Math.random()*TAU,v=sp*(0.4+Math.random()*0.7),c=DUET_PAL[d.of[i&1]];
     G.particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-18,t:0.3+Math.random()*0.35,col:c[i%3?1:0],size:1+(i&1),drag:3});}}
 const duSide=(f,i)=>DUET_LIST[f.n].of[i&1];
@@ -4391,10 +4397,13 @@ PATH_FX.du_drop={
 };
 
 // GIANT: a body made of both paths gets up and walks the way you were walking,
-// stamping on everything. Play: point it, then use it as a wall.
+// drawing the horde onto itself, treading on it, and falls on what is left. Play: point
+// it at the thick of them and walk off the other way: they follow the giant.
 duetDo('giant',(p,q,d)=>({t:5.5,_s:0.5}),{
   tick(f,dt){
     const D=DUET_LIST[f.n];if(f.dur-f.t<0.5)return; // it is still getting up
+    if(!f.hit&&f.t<0.35){f.hit=1;duBurst(f,f.x,f.y,90);duBits(f,f.x,f.y,26,190);G.shake=Math.max(G.shake,8);sfx('boom');foesIn(f.x,f.y,90,e=>{duHit(f,e,(D.fall||4)*(e.boss?D.boss||1:1));duTouch(D.of[1],e,f.x,f.y);});} // and it comes down on them
+    if(f.hit)return;
     let hold=null,near=null,bd=150*150;
     foesIn(f.x,f.y,34,e=>{if(e.boss)hold=e;});
     queryEnemies(f.x,f.y,150,e=>{if(e.dead||e.vulnMul===0)return;const a=Math.atan2(e.y-f.y,e.x-f.x)-f.ang,o=Math.abs(Math.atan2(Math.sin(a),Math.cos(a)));if(o>1.1&&!e.boss)return;const d=dist2(f.x,f.y,e.x,e.y)*(e.boss?0.2:1);if(d<bd){bd=d;near=e;}});
@@ -4402,7 +4411,7 @@ duetDo('giant',(p,q,d)=>({t:5.5,_s:0.5}),{
     f.a=hold?0:1;
     if(!hold){f.x+=Math.cos(f.ang)*48*dt;f.y+=Math.sin(f.ang)*48*dt;}
     f._s-=dt;
-    if(f._s<=0){f._s=0.55;f.w=1;foesIn(f.x,f.y,46,e=>{duHit(f,e,e.boss?D.boss||1:1);if(!e.dead)knockFoe(e,Math.atan2(e.y-f.y,e.x-f.x),16);duTouch(D.of[1],e,f.x,f.y);});
+    if(f._s<=0){f._s=0.55;f.w=1;foesIn(f.x,f.y,130,e=>{const d=Math.hypot(e.x-f.x,e.y-f.y);if(d>58+e.r){knockFoe(e,Math.atan2(f.y-e.y,f.x-e.x),20);return;}duHit(f,e,e.boss?D.boss||1:1);if(!e.boss)chillFoe(e,0.4,0.6);}); // the horde comes at IT, not at you
       duBits(f,f.x,f.y+12,8,110);G.shake=Math.max(G.shake,2.5);sfx('slam');}
     f.w=Math.max(0,f.w-dt*4);
     if(D.kind&&(f._g=(f._g||0)-dt)<=0){f._g=0.5;friendsIn(f.x,f.y,60,q=>{giveShield(q,q.maxhp*0.12,1.5);});}
@@ -4440,7 +4449,8 @@ duetDo('cord',(p,q,d)=>({t:6,_k:0}),{
     for(let s=0;s<2;s++){const c=DUET_PAL[D.of[s]]; // two strands, crossing
       for(let i=0;i<=n*3;i++){const u=i/(n*3),v=Math.sin(u*Math.PI),o=Math.sin(u*L*0.09+G.time*6+s*Math.PI)*3*v,X=a[0]+dx*u,Y=a[1]+dy*u+o+v*4;
         g.fillStyle=c[2];g.fillRect(X-2,Y-1.5,4.5,4);g.fillStyle=c[1];g.fillRect(X-1.5,Y-1,3,2);}}
-    for(let i=1;i<n;i++){const u=(i+((G.time*0.5)%1))/n;if(u>=1)continue;const v=Math.sin(u*Math.PI),h=(11+7*Math.sin(G.time*3+i*1.7))*v,X=a[0]+dx*u,Y=a[1]+dy*u+v*4; // what hangs from it, straining upward
+    for(let i=1;i<n;i++){const u=(i+((G.time*0.5)%1))/n;if(u>=1)continue;const v=Math.sin(u*Math.PI),h=(D.look==='veil'?26+9*Math.sin(G.time*2+i*0.9):11+7*Math.sin(G.time*3+i*1.7))*v,X=a[0]+dx*u,Y=a[1]+dy*u+v*4; // what hangs from it, straining upward
+      if(D.look==='veil')for(let j=-3;j<4;j++){g.globalAlpha=A*0.45;g.fillStyle=DUET_PAL[D.of[(i+j)&1]][1];g.fillRect(X+j*2,Y-h+Math.abs(j)*3+Math.sin(G.time*4+i+j)*2,2,Math.max(0,h-Math.abs(j)*3));g.globalAlpha=A;} // curtains of light
       g.fillStyle=DUET_PAL[D.of[i&1]][2];g.fillRect(X-0.5,Y-h,1,h);duMark(g,D.of[i&1],X,Y-h,6.5*v+0.6,i);}
     g.globalAlpha=1;
   },
@@ -4515,19 +4525,370 @@ function duRank(g,D,x,y,h,i){
   }else{g.fillStyle=DUET_PAL[D.of[1]][2];g.fillRect(x-3,y-12*h,7,12*h);duMark(g,D.of[1],x,y-12*h,6*h+1,i);duMark(g,D.of[0],x+1,y-15*h-2,4*h,i+1);}
 }
 
+// BURST and BOLT: the small change of the behaviours below. Both only draw.
+PATH_FX.du_burst={draw(g,f,x,y){const D=DUET_LIST[f.n],u=1-f.t/f.dur;g.globalAlpha=1-u*0.6;
+    for(let i=0;i<8;i++){const a=i*TAU/8+f.seed,d=f.r*(0.25+0.75*u);duMark(g,duSide(f,i),x+Math.cos(a)*d,y+Math.sin(a)*d*0.8,7*(1-u*0.5),i);}
+    if(D.beam){g.fillStyle=DUET_PAL[D.beam][1];g.fillRect(x-4*(1-u),y-150,8*(1-u),150);g.fillStyle='#ffffff';g.fillRect(x-1.5*(1-u),y-150,3*(1-u),150);} // it came from above
+    g.globalAlpha=1;},
+  glow(f,x,y){glow(x,y,f.r,DUET_PAL[duSide(f,0)][1],f.t/f.dur*0.4);}};
+PATH_FX.du_bolt={draw(g,f,x,y,k,W2V){const b=W2V(f.x1,f.y1),dx=b[0]-x,dy=b[1]-y,L=Math.hypot(dx,dy)||1,n=Math.max(2,Math.ceil(L/13));
+    for(let s=0;s<2;s++){const c=DUET_PAL[duSide(f,s)];let X=x,Y=y;
+      for(let i=1;i<=n;i++){const o=i===n?0:(h2(i,Math.floor(G.time*20)+s*7,f.seed)-0.5)*15,U=x+dx*i/n-dy/L*o,V=y+dy*i/n+dx/L*o;
+        g.strokeStyle=c[2];g.lineWidth=4*k+1;g.beginPath();g.moveTo(X,Y);g.lineTo(U,V);g.stroke();g.strokeStyle=s?c[1]:c[0];g.lineWidth=2*k+0.5;g.stroke();X=U;Y=V;}}},
+  glow(f,x,y,k,W2V){const b=W2V(f.x1,f.y1);glowLine(x,y,b[0],b[1],14,DUET_PAL[duSide(f,1)][1],0.22*k);}};
+const duBolt=(f,x,y,x1,y1,t)=>G.fx.push({kind:'du_bolt',own:f.own,p:f.p,n:f.n,x,y,x1,y1,seed:Math.random()*50|0,t:t||0.25,dur:t||0.25});
+const duBurst=(f,x,y,r)=>G.fx.push({kind:'du_burst',own:f.own,p:f.p,n:f.n,x,y,r,seed:Math.random()*6,t:0.35,dur:0.35});
+const duHeal=(f,frac)=>{for(const q of [f.own,f.p])healPlayer(q,q.maxhp*frac);};
+// how far a point is from a stretch of ground
+const duOff=(x,y,f)=>{const dx=f.x1-f.x,dy=f.y1-f.y,u=clamp(((x-f.x)*dx+(y-f.y)*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(x-f.x-dx*u,y-f.y-dy*u);};
+
+// TRAIL: both of you draw a line wherever you run; at the end the whole drawing goes
+// off at once. Play: split, and ring the horde in.
+duetDo('trail',(p,q,d)=>({t:4.4,_L:[],_P:[p.x,p.y,q.x,q.y],_k:0.25}),{
+  tick(f,dt){
+    const D=DUET_LIST[f.n];
+    [f.own,f.p].forEach((o,i)=>{const a=f._P[i*2],b=f._P[i*2+1],m=Math.hypot(o.x-a,o.y-b);
+      if(o.dead||f.t<0.6||m<24)return;f._P[i*2]=o.x;f._P[i*2+1]=o.y;if(m>90||f._L.length>25)return; // blown or carried off: lift the pen
+      const T={kind:'du_track',own:f.own,p:f.p,ground:1,n:f.n,x:a,y:b,x1:o.x,y1:o.y,seed:f._L.length,a:0,t:f.t+0.1,dur:f.t+0.1};f._L.push(T);G.fx.push(T);});
+    const boom=!f.hit&&f.t<0.3;f._k-=dt;if(f._k>0&&!boom)return;f._k=0.25;if(boom)f.hit=1;
+    const seen=new Set();
+    for(const T of f._L){if(boom)T.a=1;queryEnemies((T.x+T.x1)/2,(T.y+T.y1)/2,60,e=>{if(e.dead||seen.has(e)||duOff(e.x,e.y,T)>e.r+(boom?30:9))return;seen.add(e);
+      duHit(f,e,(boom?1:0.12)*(e.boss?D.boss||1:1));if(!e.dead){if(boom)duTouch(D.of[1],e,T.x,T.y);else chillFoe(e,0.6,0.5);}});}
+    if(boom&&f._L.length){G.shake=Math.max(G.shake,5);sfx(D.hitSnd||'boom');for(let i=0;i<f._L.length;i+=2)duBits(f,f._L[i].x,f._L[i].y,4,130);}
+  },
+  draw(g,f,x,y,k,W2V){ // the pens
+    if(f.t>0.6)for(const o of [f.own,f.p])if(o&&!o.dead){const q=W2V(o.x,o.y+4);duMark(g,duSide(f,o===f.p?1:0),q[0],q[1],6,1);}}
+});
+PATH_FX.du_track={draw(g,f,x,y,k,W2V){const b=W2V(f.x1,f.y1),up=f.a?1-f.t/0.4:0;
+    for(let i=0;i<4;i++){const u=i/4,X=x+(b[0]-x)*u,Y=y+(b[1]-y)*u,j=(h2(i,f.seed,3)-0.5)*5;
+      if(f.a){g.fillStyle=DUET_PAL[duSide(f,i)][1];g.fillRect(X-1.5,Y-34*up,3,34*up);duMark(g,duSide(f,i+1),X,Y-34*up,10*(1-up*0.5),i);}
+      else duMark(g,duSide(f,i+f.seed),X-j,Y+j,i&1?4.5:3,i+f.seed);}},
+  glow(f,x,y,k,W2V){const b=W2V(f.x1,f.y1);glowLine(x,y,b[0],b[1],f.a?34:12,DUET_PAL[duSide(f,f.seed)][1],f.a?0.4:0.13);}};
+
+// WELL: a whirl opens and drifts on, dragging the horde into a heap; then the other
+// path comes down on the heap. Play: open it in the crowd and stand back.
+duetDo('well',(p,q,d)=>({t:3.4,r:d.r||125,ground:1,_k:0}),{
+  tick(f,dt){
+    const D=DUET_LIST[f.n];if(f.t>0.5){f.x+=Math.cos(f.ang)*16*dt;f.y+=Math.sin(f.ang)*16*dt;}
+    if(!f.hit&&f.t<0.5){f.hit=1;f.a=1;let n=0;foesIn(f.x,f.y,68,e=>{duHit(f,e,e.boss?D.boss||1:1);n++;duTouch(D.of[1],e,f.x,f.y);});
+      if(D.heal)duHeal(f,D.heal*Math.min(n,8));duBurst(f,f.x,f.y,68);duBits(f,f.x,f.y,24,170);G.shake=Math.max(G.shake,7);sfx(D.hitSnd||'slam');return;}
+    f._k-=dt;if(f.hit||f._k>0)return;f._k=0.2;
+    foesIn(f.x,f.y,f.r,e=>{const d=Math.hypot(f.x-e.x,f.y-e.y);if(d>16)knockFoe(e,Math.atan2(f.y-e.y,f.x-e.x)+0.5,Math.min(13,d*0.3));if(d<60)duHit(f,e,0.05*(e.boss?D.boss||1:1));});
+  },
+  draw(g,f,x,y){
+    const D=DUET_LIST[f.n],A=Math.min(1,(f.dur-f.t)*3);
+    if(f.a){const u=1-f.t/0.5;for(let i=0;i<9;i++){const a=i*TAU/9,d=12+26*h2(i,f.seed,1),h=60*(1-u);g.fillStyle=DUET_PAL[D.of[1]][i&1];g.fillRect(x+Math.cos(a)*d-2,y+Math.sin(a)*d*0.6-h,4,h);duMark(g,D.of[1],x+Math.cos(a)*d,y+Math.sin(a)*d*0.6-h,8*(1-u*0.6),i);}return;}
+    g.globalAlpha=0.55*A;g.fillStyle='#08060e';g.beginPath();g.ellipse(x,y,38*A,24*A,0,0,TAU);g.fill();g.globalAlpha=A;
+    for(let i=0;i<42;i++){const u=(i/42+G.time*0.55)%1,a=(i%3)*TAU/3-u*4.4+G.time,d=f.r*(1-u)*0.95+6;duMark(g,D.of[i%3===1?1:0],x+Math.cos(a)*d,y+Math.sin(a)*d*0.72,1.5+4*u*(1-u)*2.4,i);} // three arms, winding in
+    g.globalAlpha=1;
+  },
+  glow(f,x,y){const D=DUET_LIST[f.n];glow(x,y,f.a?90:60,DUET_PAL[D.of[f.a?1:0]][1],f.a?f.t:0.2);}
+});
+
+// HUNT: a flock bursts out of the two of you, goes from foe to foe and comes home.
+// Play: a duet for a scattered horde; you are free to run the other way.
+duetDo('hunt',(p,q,d)=>({t:0.1}),{
+  tick(f){if(f._1)return;f._1=1;const D=DUET_LIST[f.n],n=D.n||9;
+    for(let i=0;i<n;i++)G.fx.push({kind:'du_bird',own:f.own,p:f.p,n:f.n,x:f.x,y:f.y,ang:f.ang+(i/(n-1)-0.5)*4,dmg:f.dmg,seed:i,_h:0,_q:i*0.03,t:7,dur:7});}
+});
+PATH_FX.du_bird={
+  tick(f,dt){
+    const D=DUET_LIST[f.n],home=f._h>=(D.hits||6)||f.t<1.8;let T=f._e;
+    if(home)T=[f.own,f.p].filter(o=>!o.dead).sort((a,b)=>dist2(a.x,a.y,f.x,f.y)-dist2(b.x,b.y,f.x,f.y))[0];
+    else if((f._q-=dt)<=0||!T||T.dead){f._q=0.3;T=null;let bd=1e9;
+      queryEnemies(f.x,f.y,230,e=>{if(e.dead||e.vulnMul===0||(e===f._last&&!e.boss))return;const d=dist2(f.x,f.y,e.x,e.y)*(e.boss?0.3:1)*(1+((e.x*7+f.seed*13)&3)*0.4);if(d<bd){bd=d;T=e;}});f._e=T;}
+    if(T){const a=Math.atan2(T.y-f.y,T.x-f.x)-f.ang;f.ang+=clamp(Math.atan2(Math.sin(a),Math.cos(a)),-7*dt,7*dt);}
+    if(f._c>0)f._c-=dt;f.x+=Math.cos(f.ang)*170*dt;f.y+=Math.sin(f.ang)*170*dt;
+    if(!T||dist2(f.x,f.y,T.x,T.y)>(T.r+8)*(T.r+8))return;
+    if(home){if(D.heal)healPlayer(T,T.maxhp*D.heal);addSparkles(T.x,T.y,DUET_PAL[D.of[1]][1],3,40);f.t=0;return;}
+    if(f._c>0)return;f._c=0.35;f._h++;f._last=T;f._e=null;f._q=0;duHit(f,T,T.boss?D.boss||1:1);duTouch(D.of[1],T,f.x,f.y);duBits(f,f.x,f.y,2,60);sfx('hit');
+  },
+  draw(g,f,x,y){const D=DUET_LIST[f.n],a=DUET_PAL[D.of[0]],b=DUET_PAL[D.of[1]],w=Math.sin(G.time*22+f.seed)*7,c=Math.cos(f.ang),s=Math.sin(f.ang),z=1.25;
+    y-=10;for(let i=1;i<4;i++){g.fillStyle=b[i===1?0:1];g.fillRect(x-c*i*7-1,y-s*i*7-1,3-i*0.6,3-i*0.6);}
+    for(const k of [-1,1]){const X=x-s*k*9*z,Y=y+c*k*4-w; // two wings, beating
+      g.fillStyle='#0c0a12';g.beginPath();g.moveTo(x+c*6,y+s*6);g.lineTo(X-c*1,Y-1);g.lineTo(X-c*9,Y+2);g.lineTo(x-c*6,y-s*6+2);g.closePath();g.fill();
+      g.fillStyle=k>0?a[1]:b[1];g.beginPath();g.moveTo(x+c*4,y+s*4);g.lineTo(X-c*2,Y);g.lineTo(X-c*7,Y+1.5);g.lineTo(x-c*4,y-s*4+1);g.closePath();g.fill();}
+    g.fillStyle=a[2];g.fillRect(x-2.5,y-2,5,4);g.fillStyle=a[0];g.fillRect(x+c*3-1,y+s*3-1,2,2);},
+  glow(f,x,y){glow(x,y-10,12,DUET_PAL[duSide(f,f.seed)][1],0.28);}
+};
+
+// ARC: the two of you throw a charge back and forth. On its way it leaps through
+// every foe it can find. Play: keep the horde between you, at any distance.
+duetDo('arc',(p,q,d)=>({t:5.2,a:0,_k:0.25}),{
+  tick(f,dt){
+    const D=DUET_LIST[f.n];if(f.own.dead||f.p.dead){f.t=Math.min(f.t,0.1);return;}
+    const H=f.a?f.p:f.own;f.x=H.x;f.y=H.y;f._k-=dt;if(f._k>0)return;f._k+=0.5;
+    const to=f.a?f.own:f.p,hit=new Set();let x=H.x,y=H.y-4;
+    for(let j=0;j<(D.hops||6);j++){let b=null,bd=1e9;
+      queryEnemies(x,y,115,e=>{if(e.dead||e.vulnMul===0||hit.has(e))return;const d=(Math.hypot(e.x-x,e.y-y)+0.6*Math.hypot(e.x-to.x,e.y-to.y))*(e.boss?0.4:1);if(d<bd){bd=d;b=e;}});
+      if(!b)break;hit.add(b);duBolt(f,x,y,b.x,b.y);duHit(f,b,b.boss?D.boss||1:1);duTouch(D.of[1]==='blood'?'storm':D.of[0],b,x,y);x=b.x;y=b.y;}
+    duBolt(f,x,y,to.x,to.y-4);f.a=f.a?0:1;if(D.heal&&hit.size)healPlayer(to,to.maxhp*D.heal);sfx(D.hitSnd||'arcbolt');
+  },
+  draw(g,f,x,y,k,W2V){const H=f.a?f.p:f.own;if(!H)return;const q=W2V(H.x,H.y-22),r=6+Math.sin(G.time*18)*1.5; // whoever has it holds it up
+    for(let i=0;i<5;i++){const a=G.time*7+i*TAU/5;duMark(g,duSide(f,i),q[0]+Math.cos(a)*r*1.7,q[1]+Math.sin(a)*r*1.7,4,i);}
+    g.fillStyle=DUET_PAL[duSide(f,1)][1];g.beginPath();g.arc(q[0],q[1],r,0,TAU);g.fill();g.fillStyle='#ffffff';g.beginPath();g.arc(q[0],q[1],r*0.55,0,TAU);g.fill();glow(q[0],q[1],26,DUET_PAL[duSide(f,1)][1],0.4);}
+});
+
+// GARDEN: something is sown where you met and grows. Friends mend in it; what the
+// horde gets depends on the other path. Play: choose the ground, then lure them over it.
+duetDo('garden',(p,q,d)=>({t:8,r:d.r||82,ground:1,_k:0.6,_i:0}),{
+  tick(f,dt){
+    const D=DUET_LIST[f.n];f._k-=dt;if(f._k>0)return;f._k+=0.5;f._i++;let n=0,best=null,bd=1e9;
+    foesIn(f.x,f.y,f.r,e=>{duHit(f,e,(D.pod?0.12:0.25)*(e.boss?D.boss||1:1));if(e.dead){n++;return;}chillFoe(e,0.55,0.7);
+      if(D.lull&&f._i%4===1)duTouch(D.lull,e,f.x,f.y);const d=dist2(e.x,e.y,f.x,f.y)*(e.boss?0:0.3+h2(f._i,e.x|0,1));if(d<bd){bd=d;best=e;}});
+    if(D.pod&&f._i%2===0&&best){duBurst(f,best.x,best.y,46);foesIn(best.x,best.y,46,e=>{duHit(f,e,0.8*(e.boss?D.boss||1:1));});duBits(f,best.x,best.y,8,120);sfx('boom');}
+    friendsIn(f.x,f.y,f.r,q=>{healPlayer(q,q.maxhp*(0.008+(D.feed?0.01*Math.min(n,4):0)));});
+    if(D.feed&&n){for(let i=0;i<Math.min(n,3);i++)duBolt(f,f.x+(i-1)*20,f.y,f.x+(i-1)*34,f.y-60,0.3);foesIn(f.x,f.y,f.r+30,e=>{duHit(f,e,0.2*Math.min(n,3)*(e.boss?D.boss||1:1));});} // the dead feed it
+  },
+  draw(g,f,x,y){
+    const D=DUET_LIST[f.n],age=f.dur-f.t,A=Math.min(1,f.t*2),G0=DUET_PAL.grove;g.globalAlpha=A;
+    for(let i=0;i<26;i++){const u=Math.sqrt((i+0.6)/26),a=i*2.39996+f.seed,d=f.r*u,up=clamp(age*2.2-u*1.4,0,1),X=x+Math.cos(a)*d,Y=y+Math.sin(a)*d*0.85;if(up<=0)continue;
+      const h=(9+7*h2(i,f.seed,2))*up,s=Math.sin(G.time*2.4+i)*1.5; // stem, two leaves, and the other path for a flower
+      g.fillStyle='#0c0a12';g.fillRect(X-1.5,Y-h,3.5,h);g.fillStyle=G0[2];g.fillRect(X-0.5,Y-h,1.5,h);g.fillStyle=G0[1];g.fillRect(X-5*up,Y-h*0.45,4*up,2);g.fillRect(X+1,Y-h*0.7,4*up,2);
+      if(i%4===3)duMark(g,'grove',X+s,Y-h,5*up,i);else duMark(g,D.of[0],X+s,Y-h-2,(5.5+(i%3))*up,i);}
+    g.globalAlpha=1;
+  },
+  glow(f,x,y){const D=DUET_LIST[f.n];glow(x,y,f.r,DUET_PAL.grove[1],0.16*Math.min(1,f.t));glow(x,y,f.r*0.6,DUET_PAL[D.of[0]][1],0.2*Math.min(1,f.t));}
+});
+
+// WALL: raised across your path, ahead of you. It holds the horde and eats their shots
+// (never while a boss is up), then falls on them. Play: face what is coming, meet, step back.
+const DU_WALL=78;
+duetDo('wall',(p,q,d)=>({t:5.6,len:DU_WALL,_k:0.3,_put:0}),{
+  tick(f,dt){
+    const D=DUET_LIST[f.n],c=Math.cos(f.ang),s=Math.sin(f.ang);if(!f._put){f._put=1;f.x+=c*36;f.y+=s*36;}
+    const hit=(f._k-=dt)<=0;if(hit)f._k+=0.4;let near=null;
+    if(!f.hit&&f.t<0.4){f.hit=1;f.a=1;queryEnemies(f.x+c*45,f.y+s*45,DU_WALL+60,e=>{const u=(e.x-f.x)*c+(e.y-f.y)*s,v=Math.abs((e.y-f.y)*c-(e.x-f.x)*s);if(e.dead||u<-e.r-8||u>92+e.r||v>DU_WALL+e.r)return;
+        duHit(f,e,e.boss?D.boss||1:1);if(!e.dead)knockFoe(e,f.ang,26);});for(let i=-2;i<=2;i++)duBits(f,f.x+c*50-s*i*30,f.y+s*50+c*i*30,6,130);G.shake=Math.max(G.shake,7);sfx('slam');}
+    if(f.a)return;
+    queryEnemies(f.x,f.y,DU_WALL+40,e=>{if(e.dead)return;const u=(e.x-f.x)*c+(e.y-f.y)*s,v=Math.abs((e.y-f.y)*c-(e.x-f.x)*s);if(v>DU_WALL+e.r)return;
+      if(Math.abs(u)<e.r+9){knockFoe(e,u>=0?f.ang:f.ang+Math.PI,7);if(hit)duHit(f,e,0.15*(e.boss?D.boss||1:1));}});
+    if(!(G.boss&&!G.boss.dead))for(const b of G.ebullets){if(b.boss||b.dead)continue;const u=(b.x-f.x)*c+(b.y-f.y)*s,v=Math.abs((b.y-f.y)*c-(b.x-f.x)*s);if(v<DU_WALL&&Math.abs(u)<10){b.dead=true;duBurst(f,b.x,b.y,12);}}
+    if(hit&&D.shine){queryEnemies(f.x,f.y,150,e=>{if(!e.dead&&e.vulnMul!==0&&(!near||e.boss||(!near.boss&&h2(e.x|0,G.time*9|0,2)>0.7)))near=e;}); // glass throws their faces back at them
+      if(near){const v=(h2(G.time*7|0,1,f.seed)-0.5)*DU_WALL*1.6;duBolt(f,f.x-s*v,f.y+c*v-14,near.x,near.y,0.3);duHit(f,near,0.35*(near.boss?D.boss||1:1));duTouch('illusion',near,f.x,f.y);}}
+    if(hit&&D.mend)friendsIn(f.x-c*30,f.y-s*30,DU_WALL,q=>{if((q.x-f.x)*c+(q.y-f.y)*s<0){giveShield(q,q.maxhp*0.12,1);healPlayer(q,q.maxhp*0.006);}}); // shelter behind it
+  },
+  draw(g,f,x,y){
+    const D=DUET_LIST[f.n],c=Math.cos(f.ang),s=Math.sin(f.ang),up=Math.min(1,(f.dur-f.t)*3),u=f.a?1-f.t/0.4:0,n=11,P=DUET_PAL.stone,O=D.of[0]==='stone'?D.of[1]:D.of[0],q=DUET_PAL[O],L=[];
+    for(let i=0;i<n;i++)L.push([(i/(n-1)*2-1)*DU_WALL,i]);L.sort((a,b)=>a[0]*c-b[0]*c); // far ones first
+    g.globalAlpha=f.a?Math.min(1,f.t*5):1;
+    for(const [v,i] of L){const H=(24+8*h2(i,f.seed,1))*up*(1-u),F=u*78*(0.7+0.3*h2(i,3,f.seed)),X=x-s*v+c*F,Y=y+c*v+s*F;
+      g.fillStyle='#0c0a12';g.fillRect(X-8.5,Y-H-1,17,H+6);
+      g.fillStyle=O==='illusion'?q[2]:P[2];g.fillRect(X-7.5,Y-H,15,H+4);g.fillStyle=O==='illusion'?'#dff0ff':P[1];g.fillRect(X-7.5,Y-H,11,H+2);
+      if(O==='illusion'){g.fillStyle=prismCol(G.time*4+i);const z=((G.time*22+i*5)%(H+8));if(z<H)g.fillRect(X-7.5,Y-z,11,2);} // a shine crawls up the glass
+      else{g.fillStyle=P[0];g.fillRect(X-7.5,Y-H,11,2);duMark(g,O,X,Y-H-3,7*up,i);}}
+    g.globalAlpha=1;
+  },
+  glow(f,x,y){const D=DUET_LIST[f.n],s=Math.sin(f.ang),c=Math.cos(f.ang);glowLine(x+s*DU_WALL,y-c*DU_WALL,x-s*DU_WALL,y+c*DU_WALL,26,DUET_PAL[D.of[0]==='stone'?D.of[1]:D.of[0]][1],0.2);}
+});
+
+// MARK: a sign over the head of every foe near you; then all of them go off, each
+// hurting whoever stands close. Play: meet, scatter, let them bunch up behind you.
+duetDo('mark',(p,q,d)=>({t:0.1}),{
+  tick(f){if(f._1)return;f._1=1;const D=DUET_LIST[f.n],L=[];
+    foesIn(f.x,f.y,170,e=>{if(e.vulnMul!==0)L.push([e.boss?-1:dist2(e.x,e.y,f.x+Math.cos(f.ang)*50,f.y+Math.sin(f.ang)*50),e]);});
+    if(G.boss&&!G.boss.dead&&G.boss.vulnMul!==0&&dist2(f.x,f.y,G.boss.x,G.boss.y)<260*260&&!L.some(l=>l[1]===G.boss))L.push([-1,G.boss]);
+    L.sort((a,b)=>a[0]-b[0]);
+    L.slice(0,D.n||14).forEach(([d,e],i)=>G.fx.push({kind:'du_brand',own:f.own,p:f.p,n:f.n,x:e.x,y:e.y,r:e.r,_e:e,dmg:f.dmg,seed:i,_j:D.leap||0,t:1.7+i*0.05,dur:1.7+i*0.05}));}
+});
+PATH_FX.du_brand={
+  tick(f){const D=DUET_LIST[f.n],e=f._e;if(!e.dead){f.x=e.x;f.y=e.y;}
+    if(f.t>0.06&&!(e.dead&&f.dur-f.t>0.25))return;f.t=0; // time is up, or it died with the sign on
+    const boss=e.boss&&!e.dead;duBurst(f,f.x,f.y,40);if(!e.dead){duHit(f,e,e.boss?D.boss||1:1);duTouch(D.of[1],e,f.x,f.y);}
+    foesIn(f.x,f.y,40,o=>{if(o!==e&&!o.boss)duHit(f,o,boss?0.3:0.55);});
+    if(D.heal)duHeal(f,D.heal);G.shake=Math.max(G.shake,2.5);sfx(D.hitSnd||'boom');
+    if(e.dead&&f._j>0){let b=null,bd=110*110;queryEnemies(f.x,f.y,110,o=>{if(o.dead||o.vulnMul===0||o.boss)return;const d=dist2(f.x,f.y,o.x,o.y);if(d<bd){bd=d;b=o;}}); // and the sign finds another
+      if(b)G.fx.push({kind:'du_brand',own:f.own,p:f.p,n:f.n,x:b.x,y:b.y,r:b.r,_e:b,dmg:f.dmg,seed:f.seed+3,_j:f._j-1,t:0.6,dur:0.6});}},
+  draw(g,f,x,y){const D=DUET_LIST[f.n],u=1-f.t/f.dur,h=y-(f.r||5)-14-(D.beam?6:0),r=13*(1-u)+5; // it closes as the time runs out
+    g.fillStyle='#0c0a12';g.fillRect(x-1.5,h+4,3,5);
+    for(let i=0;i<4;i++){const a=i*TAU/4+u*5;duMark(g,D.of[1],x+Math.cos(a)*r,h+Math.sin(a)*r*0.7,3.5,i);}
+    duMark(g,D.of[0],x,h,5+4*u+(u>0.7?Math.sin(G.time*30):0),f.seed);},
+  glow(f,x,y){glow(x,y-16,14,DUET_PAL[duSide(f,f.seed)][1],0.3);}
+};
+
+// MANTLE: each of you walks off wearing it. Foes that touch it burn, friends beside
+// you are looked after. Play: go to opposite ends and wade in.
+duetDo('mantle',(p,q,d)=>({t:6,r:d.r||54,_k:0.2}),{
+  tick(f,dt){
+    const D=DUET_LIST[f.n];f.x=f.own.x;f.y=f.own.y;f._k-=dt;if(f._k>0)return;f._k+=0.3;
+    const seen=new Set();let n=0;
+    for(const o of [f.own,f.p]){if(o.dead)continue;
+      foesIn(o.x,o.y,f.r,e=>{if(seen.has(e))return;seen.add(e);n++;duHit(f,e,e.boss?D.boss||1:1);if(D.shove)knockFoe(e,Math.atan2(e.y-o.y,e.x-o.x),D.shove);});
+      friendsIn(o.x,o.y,f.r+10,q=>{if(D.ward)giveShield(q,q.maxhp*D.ward,1);if(D.mend)healPlayer(q,q.maxhp*D.mend);});}
+    if(D.heal&&n)duHeal(f,D.heal*Math.min(n,5));if(n)sfx('hit');
+  },
+  draw(g,f,x,y,k,W2V){
+    const D=DUET_LIST[f.n],A=Math.min(1,f.t*2.5,(f.dur-f.t)*4);g.globalAlpha=A;
+    [f.own,f.p].forEach((o,s)=>{if(!o||o.dead)return;const q=W2V(o.x,o.y);
+      for(let i=0;i<14;i++){const inn=i&1,a=i*TAU/14+G.time*(inn?-2.2:1.5)*(s?-1:1),r=(inn?0.62:0.95)*f.r;duMark(g,D.of[inn],q[0]+Math.cos(a)*r,q[1]+Math.sin(a)*r*0.8,inn?5:7,i);}});
+    g.globalAlpha=1;
+  },
+  glow(f,x,y,k,W2V){[f.own,f.p].forEach((o,s)=>{if(!o||o.dead)return;const q=W2V(o.x,o.y);glow(q[0],q[1],f.r*1.1,DUET_PAL[duSide(f,s)][1],0.24);});}
+});
+
 // the giant's four frames in the colours of its pair, baked the first time it walks
 const DU_GIANT_PAL={
-  'destro+necro':{K:'#120606',D:'#2c1614',M:'#4a2820',L:'#6b4032',H:'#94624a',O:'#ff7a2e',Y:'#fff2c0',V:'#9fe84a',W:'#f0ffd8'}};
+  'destro+necro':{K:'#120606',D:'#2c1614',M:'#4a2820',L:'#6b4032',H:'#94624a',O:'#ff7a2e',Y:'#fff2c0',V:'#9fe84a',W:'#f0ffd8'},
+  'necro+stone':{K:'#0c0a10',D:'#2a2420',M:'#4e443c',L:'#7a6a58',H:'#b09a80',O:'#9fe84a',Y:'#e2ffc0',V:'#5a3a9a',W:'#d9b8ff'},
+  'stone+dawn':{K:'#1a120a',D:'#5a4632',M:'#8a6e4c',L:'#c4a26e',H:'#f0dcb0',O:'#fff0b0',Y:'#ffffff',V:'#e0b050',W:'#ffffff'}};
 const DU_GIANT={};
 function duGiant(D){return DU_GIANT[D.key]||(DU_GIANT[D.key]=DU_GIANT_ROWS.map(r=>makeSprite(r,DU_GIANT_PAL[D.key]||DU_GIANT_PAL['destro+necro'],2)));}
 
+// ---- GRAND SPELLS: three or four mages, three different paths at least, all at one spot.
+// Same grammar as a duet, one size up: meet, a longer breath, release, and then the whole
+// party must scatter and half a minute must pass. A star over every head = it is ready.
+const GRAND_NEAR=72,GRAND_GATHER=1.4,GRAND_REST=30,GRAND_PART=95; // px from the middle of the group / s / s / px
+const GRANDS=[],defGrand=(key,d)=>{d.key='grand:'+key;d.id=GRANDS.length;GRANDS.push(d);if(!(d.name in ES))ES[d.name]=d.es;};
+// at least three of them can each bring a path nobody else brings
+function grandPaths(L){
+  let best=[];const go=(i,got)=>{if(i===L.length){if(got.length>best.length)best=got;return;}for(const a of pathsOf(L[i]))if(got.indexOf(a)<0)go(i+1,got.concat(a));go(i+1,got);};
+  go(0,[]);return best;
+}
+const grandMid=L=>[L.reduce((a,p)=>a+p.x,0)/L.length,L.reduce((a,p)=>a+p.y,0)/L.length];
+const grandFar=(L,m)=>Math.max(...L.map(p=>Math.hypot(p.x-m[0],p.y-m[1])));
+// returns the players whose hands are full, or null
+function tickGrand(dt){
+  const S=G.grand||(G.grand={k:0,rest:10,split:false,n:0,seen:{},next:null,th:null}),L=G.players.filter(p=>!p.dead&&p.school);
+  if(S.rest>0)S.rest-=dt;
+  if(L.length<3||DUET_CFG.only&&DUET_CFG.only.slice(0,5)!=='grand'){S.k=0;return null;}
+  const all=grandMid(L);if(L.every(p=>Math.hypot(p.x-all[0],p.y-all[1])>GRAND_PART*(L.length===3?0.75:0.85)))S.split=true;
+  if(S.rest>0||!S.split||grandPaths(L).length<3){S.k=0;return null;}
+  const sets=[L];if(L.length===4)for(let i=0;i<4;i++)sets.push(L.filter((_,j)=>j!==i));
+  let T=null,m=null,P=null;
+  for(const c of sets){const o=grandMid(c),w=grandPaths(c);if(w.length>=3&&grandFar(c,o)<GRAND_NEAR*(S.k>0?1.35:1)){T=c;m=o;P=w;break;}}
+  if(!S.th||S.th.t<=0){S.th={kind:'gr_thread',own:L[0],x:0,y:0,t:0.15,dur:0.15,a:0};G.fx.push(S.th);}
+  S.th.t=0.15;S.th.own=L[0];S.th.pts=grandMask(P||grandPaths(L));
+  if(!T){S.k=Math.max(0,S.k-dt*2);S.th.a=0;return null;}
+  if(!S.k){ // which one: the one closest to who is here, then the one not seen longest
+    const fit=d=>d.of.filter(a=>P.indexOf(a)>=0).length*2-(S.seen[d.key]||0)*1.5;
+    S.next=GRANDS.filter(d=>!DUET_CFG.only||DUET_CFG.only===d.key).reduce((b,d)=>fit(d)>fit(b)?d:b);sfx('duwind');}
+  S.k+=dt/GRAND_GATHER;S.th.x=m[0];S.th.y=m[1];S.th.a=Math.min(1,S.k);S.th.n=S.next.id;
+  if(S.k<1)return T;
+  if(!nearestEnemy(m[0],m[1],300)){S.k=1;return T;}
+  S.k=0;S.split=false;S.rest=GRAND_REST;S.seen[S.next.key]=(S.seen[S.next.key]||0)+1;S.th.t=0;
+  for(const p of T)p.duBreath=DUET_BREATH;
+  if(!DUET_CFG.mute)fireGrand(T,P,S.next,m[0],m[1]);
+  return T;
+}
+const grandMask=P=>P.reduce((a,id)=>a|1<<PATH_ORDER.indexOf(id),0),grandOf=f=>PATH_ORDER.filter((_,i)=>f.pts>>i&1);
+function fireGrand(T,P,d,x,y){
+  let hx=0,hy=0;for(const p of T){const l=Math.hypot(p.faceX,p.faceY)||1;hx+=p.faceX/l;hy+=p.faceY/l;}
+  const B=G.boss&&!G.boss.dead?G.boss:null,t=B||nearestEnemy(x,y,320),a=!B&&Math.hypot(hx,hy)>1.2?Math.atan2(hy,hx):t?Math.atan2(t.y-y,t.x-x):0;
+  let pow=0;for(const p of T)pow+=duetPow(p,p)/2; // everybody's strength, so four hit harder than three
+  const f=Object.assign({kind:'gr_'+d.does,own:T[0],p:T[1],_T:T,n:d.id,pts:grandMask(P),x,y,ang:a,dmg:pow*d.w,seed:(G.time*13)&63},DUET_DO['gr_'+d.does](d,x,y,a));
+  f.dur=f.t;G.fx.push(f);
+  G.texts.push({x,y:y-34,str:d.name,col:'#ffffff',t:2.4,dur:2.4,vy:-8,size:15});
+  sfx('duet');sfx(d.snd);G.shake=Math.max(G.shake,6);
+  (G.duetLog||(G.duetLog={}))[d.key]=((G.duetLog||0)[d.key]||0)+1;
+}
+function grHit(f,e,mul){if(e.dead||e.vulnMul===0)return;f._o=((f._o||0)+1)%f._T.length;inDuet++;try{damageEnemy(e,f.dmg*mul*(e.boss?GRANDS[f.n].boss:1),f._T[f._o]);}finally{inDuet--;}}
+const grDo=(n,mk,fx)=>{DUET_DO['gr_'+n]=mk;PATH_FX['gr_'+n]=fx;};
+PATH_FX.gr_thread={draw(g,f,x,y,k,W2V){
+  const C=grandOf(f);if(!C.length)return;
+  G.players.forEach((p,i)=>{if(p.dead||!p.school)return;const q=W2V(p.x,p.y-19),r=4+Math.sin(G.time*4+i); // the star over each head, one ray per path
+    C.forEach((id,j)=>{const a=G.time*1.6+j*TAU/C.length;duMark(g,id,q[0]+Math.cos(a)*r,q[1]+Math.sin(a)*r*0.7,3,j);});g.fillStyle='#ffffff';g.fillRect(q[0]-1,q[1]-1,2,2);
+    if(f.a>0)for(let j=0;j<9;j++){const u=(j+(G.time*3)%1)/9;if(u>f.a)break;const X=q[0]+(x-q[0])*u,Y=q[1]+16+(y-q[1]-16)*u;g.fillStyle='#0c0a12';g.fillRect(X-2,Y-2,4.5,4.5);g.fillStyle=DUET_PAL[pathsOf(p)[0]||C[0]][1];g.fillRect(X-1.5,Y-1.5,3.5,3.5);}});
+  if(f.a>0)for(let i=0;i<C.length*3;i++){const a=G.time*5+i*TAU/(C.length*3),r=30*(1-f.a)+8;duMark(g,C[i%C.length],x+Math.cos(a)*r,y+Math.sin(a)*r*0.7,4+5*f.a,i);}
+},glow(f,x,y){if(f.a>0)glow(x,y,20+40*f.a,'#ffffff',0.3*f.a);}};
+
+// THE SUN FALLS: a small sun is wound up over your heads and thrown where you all look.
+grDo('sun',(d,x,y,a)=>({t:3,x1:x+Math.cos(a)*120,y1:y+Math.sin(a)*120}),{
+  tick(f){const B=G.boss&&!G.boss.dead?G.boss:null;if(!f.hit&&B&&dist2(B.x,B.y,f.x,f.y)<420*420){f.x1=B.x;f.y1=B.y;}
+    if(f.hit||f.t>0.8)return;f.hit=1;f.a=1;foesIn(f.x1,f.y1,150,e=>{grHit(f,e,1);knockFoe(e,Math.atan2(e.y-f.y1,e.x-f.x1),30);});
+    G.shake=Math.max(G.shake,11);sfx('boom');sfx('slam');for(let i=0;i<34;i++){const a=i*TAU/34,v=120+Math.random()*150;if(G.particles.length<720)G.particles.push({x:f.x1,y:f.y1,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:0.6,col:DUET_PAL[grandOf(f)[i%3]][1],size:3,drag:2});}},
+  draw(g,f,x,y,k,W2V){const C=grandOf(f),b=W2V(f.x1,f.y1);
+    if(!f.a){const age=3-f.t,w=Math.min(1,age/1.3),u=clamp((age-1.3)/0.9,0,1),v=u*u,X=x+(b[0]-x)*v,Y=y-70+(b[1]-y+70)*v-40*Math.sin(u*Math.PI)*0.6,r=9+19*w;
+      for(let i=0;i<22;i++){const a=i*TAU/22+G.time*3,d=r+4+(1-w)*50*h2(i,1,2)+3*Math.sin(G.time*14+i);duMark(g,C[i%C.length],X+Math.cos(a)*d,Y+Math.sin(a)*d,6,i);}
+      g.fillStyle='#0c0a12';g.beginPath();g.arc(X,Y,r+2,0,TAU);g.fill();g.fillStyle=DUET_PAL[C[0]][1];g.beginPath();g.arc(X,Y,r,0,TAU);g.fill();g.fillStyle=DUET_PAL[C[1]][0];g.beginPath();g.arc(X-r*0.15,Y-r*0.15,r*0.75,0,TAU);g.fill();g.fillStyle='#ffffff';g.beginPath();g.arc(X-r*0.25,Y-r*0.25,r*0.42,0,TAU);g.fill();
+    }else{const u=1-f.t/0.8,e=1-(1-u)*(1-u);g.globalAlpha=1-u;for(let i=0;i<48;i++){const a=i*TAU/48,d=150*e*(0.5+0.5*h2(i,f.seed,1));duMark(g,C[i%C.length],b[0]+Math.cos(a)*d,b[1]+Math.sin(a)*d*0.85,13*(1-u*0.6),i);}g.globalAlpha=1;}},
+  glow(f,x,y,k,W2V){const b=W2V(f.x1,f.y1);if(f.a)glow(b[0],b[1],190,'#fff0d0',f.t*0.8);else glow(x,y-50,70,'#fff0d0',0.35);}
+});
+// THE LONG MARCH: the dead of all your paths walk with you, tall and hooded, rank on rank.
+grDo('host',()=>({t:4.6,a:-30,_k:0}),{
+  tick(f,dt){f.a+=105*dt;f._k-=dt;if(f._k>0)return;f._k+=0.3;const c=Math.cos(f.ang),s=Math.sin(f.ang),w=105;
+    queryEnemies(f.x+c*(f.a-40),f.y+s*(f.a-40),150,e=>{if(e.dead)return;const u=(e.x-f.x)*c+(e.y-f.y)*s,v=Math.abs((e.y-f.y)*c-(e.x-f.x)*s);if(u<f.a-105||u>f.a+14+e.r||v>w+e.r)return;grHit(f,e,0.25);knockFoe(e,f.ang,18);});
+    friendsIn(f.x+c*(f.a-40),f.y+s*(f.a-40),110,q=>giveShield(q,q.maxhp*0.15,1.5));G.shake=Math.max(G.shake,2);sfx('slag');},
+  draw(g,f,x,y){const C=grandOf(f),c=Math.cos(f.ang),s=Math.sin(f.ang),A=Math.min(1,f.t*2,(f.dur-f.t)*3),L=[];
+    for(let r=0;r<4;r++)for(let i=0;i<7;i++){const v=((i+(r&1)*0.5)/6.5*2-1)*105,d=f.a-r*28+(h2(i,r,f.seed)-0.5)*12;L.push([y+s*d+c*v,x+c*d-s*v,i+r*7]);}
+    L.sort((a,b)=>a[0]-b[0]);g.globalAlpha=0.9*A;
+    for(const [Y0,X,i] of L){const P=DUET_PAL[C[i%C.length]],Y=Y0+Math.sin(G.time*7+i*1.9)*2;
+      g.fillStyle='#0c0a12';g.fillRect(X-7,Y-24,14,27);g.fillStyle=P[2];g.fillRect(X-6,Y-18,12,20);g.fillRect(X-4.5,Y-23,9,6);g.fillStyle=P[1];g.fillRect(X-6,Y-18,3,16+(i&1)*3);g.fillRect(X-4.5,Y-23,9,1.5);g.fillStyle='#0c0a12';g.fillRect(X-3,Y-20,6,4);g.fillStyle=P[0];g.fillRect(X-2,Y-19,1.5,1.5);g.fillRect(X+1,Y-19,1.5,1.5);}
+    g.globalAlpha=1;},
+  glow(f,x,y){const c=Math.cos(f.ang),s=Math.sin(f.ang),C=grandOf(f);for(let i=-1;i<2;i++)glow(x+c*(f.a-40)-s*i*60,y+s*(f.a-40)+c*i*60,60,DUET_PAL[C[(i+1)%C.length]][1],0.2);}
+});
+// THE STILL HOUR: the hands stop. Everything but you and the boss holds its breath; when
+// the hour moves on, all of it is paid at once. Loose shots drop out of the air.
+grDo('hour',()=>({t:4,_k:0}),{
+  tick(f,dt){f._k-=dt;
+    if(f.t>0.6&&f._k<=0){f._k=0.4;foesIn(f.x,f.y,330,e=>{if(canFreeze(e))e.stunT=Math.max(e.stunT||0,0.6);else if(!e.boss)chillFoe(e,0.2,0.6);});if(!(G.boss&&!G.boss.dead))for(const b of G.ebullets)if(!b.boss&&dist2(b.x,b.y,f.x,f.y)<330*330)b.dead=true;}
+    if(!f.hit&&f.t<0.6){f.hit=1;f.a=1;foesIn(f.x,f.y,330,e=>{grHit(f,e,1);if(!e.dead)addSparkles(e.x,e.y,'#ffffff',2,50);});G.shake=Math.max(G.shake,8);sfx('icebreak');}},
+  draw(g,f,x,y){const C=grandOf(f),age=f.dur-f.t,A=Math.min(1,age*3,f.t*2),R=96;g.globalAlpha=A;
+    for(let i=0;i<12;i++){const a=i*TAU/12-Math.PI/2,out=f.a?1+(0.6-f.t)*3.5:1,X=x+Math.cos(a)*R*out,Y=y+Math.sin(a)*R*0.8*out;g.fillStyle='#0c0a12';g.fillRect(X-3,Y-8,6,16);duMark(g,C[i%C.length],X,Y,i%3?6:10,i);}
+    if(!f.a)for(const [L,w,sp] of [[74,5,0.9],[46,7,0.35]]){const a=-Math.PI/2+Math.min(age,0.9)*sp*7,n=Math.ceil(L/4);for(let i=0;i<n;i++){g.fillStyle='#0c0a12';g.fillRect(x+Math.cos(a)*i*4-w/2-1,y+Math.sin(a)*i*3.2-w/2-1,w+2,w+2);}for(let i=0;i<n;i++){g.fillStyle=i&1?'#dff0ff':'#ffffff';g.fillRect(x+Math.cos(a)*i*4-w/2,y+Math.sin(a)*i*3.2-w/2,w,w);}} // the hands swing, and stop
+    for(let i=0;i<40;i++){const a=i*2.39996,d=60+270*h2(i,f.seed,1);g.fillStyle=DUET_PAL[C[i%C.length]][0];g.fillRect(x+Math.cos(a)*d,y+Math.sin(a)*d*0.85-(f.a?(0.6-f.t)*-60:0),2,2);} // dust hanging in the air
+    g.globalAlpha=1;},
+  glow(f,x,y){glow(x,y,f.a?260:120,'#dff0ff',f.a?f.t*0.6:0.16);}
+});
+// THE WORLD TREE: it goes up where you stood. Friends under it mend and are picked up
+// faster; its roots take the nearest foes, one after another.
+grDo('tree',()=>({t:9,_k:0.8}),{
+  tick(f,dt){for(const q of G.players)if(q.dead&&q.reviveP>0&&dist2(q.x,q.y,f.x,f.y)<140*140)q.reviveP=Math.min(0.99,q.reviveP+dt/3);
+    f._k-=dt;if(f._k>0||f.t<0.5)return;f._k+=0.6;friendsIn(f.x,f.y,140,q=>{healPlayer(q,q.maxhp*0.03);giveShield(q,q.maxhp*0.1,1);});
+    const L=[];foesIn(f.x,f.y,220,e=>{if(e.vulnMul!==0)L.push([dist2(e.x,e.y,f.x,f.y)*(e.boss?0:1),e]);});L.sort((a,b)=>a[0]-b[0]);
+    for(const [d,e] of L.slice(0,9)){grHit(f,e,0.5);if(!e.dead)chillFoe(e,0.3,0.7);G.fx.push({kind:'gr_root',own:f.own,x:f.x,y:f.y+4,x1:e.x,y1:e.y,pts:f.pts,seed:L.length,t:0.45,dur:0.45});}if(L.length)sfx('hit');},
+  draw(g,f,x,y){const C=grandOf(f),up=Math.min(1,(f.dur-f.t)*1.6),A=Math.min(1,f.t*2),H=86*up;g.globalAlpha=A;
+    g.fillStyle='rgba(8,6,12,0.45)';g.beginPath();g.ellipse(x,y+4,40*up,13*up,0,0,TAU);g.fill();
+    for(let i=0;i<Math.ceil(H/4);i++){const u=i*4/86,w=(15-9*u)+(u<0.2?(0.2-u)*70:0),X=x+Math.sin(u*5+1)*4;g.fillStyle='#0c0a12';g.fillRect(X-w/2-1.5,y-i*4-1,w+3,5);g.fillStyle='#4a3426';g.fillRect(X-w/2,y-i*4,w,4);g.fillStyle='#8a6242';g.fillRect(X-w/2,y-i*4,w*0.35,4);}
+    if(up>0.5){const v=(up-0.5)*2;for(let pass=0;pass<2;pass++)for(let i=0;i<34;i++){const a=i*2.39996,d=Math.sqrt(i/34)*52*v,X=x+4+Math.cos(a)*d,Y=y-H-6+Math.sin(a)*d*0.6+Math.sin(G.time*1.7+i)*1.5;
+      if(!pass){g.fillStyle='#0c0a12';g.fillRect(X-8,Y-7,16,14);}else{g.fillStyle=i%3?'#1a7a5a':'#2fae7e';g.fillRect(X-6.5,Y-5.5,13,11);g.fillStyle='#3fdca0';g.fillRect(X-6.5,Y-5.5,8,3);if(i%2)duMark(g,C[(i>>1)%C.length],X,Y,5,i);}}} // the crown, hung with every path that made it
+    g.globalAlpha=1;},
+  glow(f,x,y){glow(x,y-70,90,'#3fdca0',0.22*Math.min(1,f.t));}
+});
+PATH_FX.gr_root={draw(g,f,x,y,k,W2V){const b=W2V(f.x1,f.y1),dx=b[0]-x,dy=b[1]-y,n=Math.max(3,Math.ceil(Math.hypot(dx,dy)/6)),u1=Math.min(1,(1-k)*3);g.globalAlpha=Math.min(1,k*2);
+    for(let i=0;i<=n*u1;i++){const u=i/n,o=Math.sin(u*9+f.seed)*5*(1-u);g.fillStyle='#0c0a12';g.fillRect(x+dx*u-2.5+o,y+dy*u-2.5,5,5);g.fillStyle=i%3?'#8a6242':'#3fdca0';g.fillRect(x+dx*u-1.5+o,y+dy*u-1.5,3,3);}
+    if(u1>=1)duMark(g,grandOf(f)[0],b[0],b[1]-6,10*k,0);g.globalAlpha=1;}};
+
 // ---- the table: every pair of paths, once ----
 defDuet('destro','illusion',{name:'COMET PARADE',es:'DESFILE DE COMETAS',does:'rain',w:2.3,boss:1,snd:'arcbolt'});
-defDuet('destro','necro',{name:'PYRE GIANT',es:'GIGANTE DE LA PIRA',does:'giant',w:3.4,boss:0.5,snd:'evocation'});
+defDuet('destro','necro',{name:'PYRE GIANT',es:'GIGANTE DE LA PIRA',does:'giant',w:4.8,boss:0.2,snd:'evocation'});
 defDuet('destro','frost',{name:'FROSTFIRE',es:'FUEGO HELADO',does:'shock',w:0.6,boss:6.5,snd:'icenova'});
 defDuet('illusion','necro',{name:'VEIL OF SOULS',es:'VELO DE ALMAS',does:'cord',w:3.4,boss:0.12,snd:'souls'});
 defDuet('illusion','frost',{name:'ICE PRISM',es:'PRISMA DE HIELO',does:'prism',w:0.4,boss:0.46,snd:'mirage'});
 defDuet('necro','frost',{name:'THE COLD DEAD RISE',es:'SE ALZAN LOS MUERTOS HELADOS',does:'march',w:2.1,boss:3.4,look:'hand',snd:'icespike',hitSnd:'icebreak'});
+defDuet('destro','storm',{name:'LIGHTNING FUSE',es:'MECHA DE RAYOS',does:'trail',w:4,boss:1,snd:'arcbolt'});
+defDuet('destro','stone',{name:'FALLING MOUNTAIN',es:'MONTAÑA QUE CAE',does:'rain',w:2.3,boss:1,n:8,r:54,snd:'slam',hitSnd:'slam'});
+defDuet('destro','blood',{name:'BOILING BLOOD',es:'SANGRE HIRVIENTE',does:'mark',w:1.5,boss:3,leap:2,snd:'evocation'});
+defDuet('destro','grove',{name:'ASH ORCHARD',es:'HUERTO DE CENIZA',does:'garden',w:2,boss:1,pod:1,snd:'evocation'});
+defDuet('destro','dawn',{name:'TWIN SUNS',es:'SOLES GEMELOS',does:'mantle',w:1.55,boss:1.1,snd:'evocation'});
+defDuet('illusion','storm',{name:'FALSE THUNDER',es:'TRUENO FALSO',does:'arc',w:1.5,boss:1,snd:'arcbolt'});
+defDuet('illusion','stone',{name:'HALL OF MIRRORS',es:'SALA DE ESPEJOS',does:'wall',w:3,boss:1,shine:1,snd:'mirage'});
+defDuet('illusion','blood',{name:'RED MOTHS',es:'POLILLAS ROJAS',does:'hunt',w:1.5,boss:1,heal:0.01,snd:'mirage'});
+defDuet('illusion','grove',{name:'DREAM MEADOW',es:'PRADERA DE SUEÑOS',does:'garden',w:2,boss:1,lull:'illusion',snd:'mirage'});
+defDuet('illusion','dawn',{name:'BREAK OF DAY',es:'ALBA ROTA',does:'prism',w:0.4,boss:0.46,len:240,ray:'#fff0b0',snd:'mirage'});
+defDuet('necro','storm',{name:'STORM CROWS',es:'CUERVOS DE TORMENTA',does:'hunt',w:1.5,boss:1,n:7,hits:8,snd:'souls'});
+defDuet('necro','stone',{name:'TOMB KEEPER',es:'GUARDIÁN DE TUMBAS',does:'giant',w:4.8,boss:0.2,kind:1,snd:'souls'});
+defDuet('necro','blood',{name:'THE OPEN VEIN',es:'LA VENA ABIERTA',does:'well',w:5,boss:1,heal:0.012,snd:'souls'});
+defDuet('necro','grove',{name:'GRAVE BLOOM',es:'FLOR DE TUMBA',does:'garden',w:2,boss:1,feed:1,snd:'souls'});
+defDuet('necro','dawn',{name:'LAST RITES',es:'ÚLTIMOS RITOS',does:'mark',w:1.5,boss:3,beam:'dawn',snd:'souls'});
+defDuet('frost','storm',{name:'BLACK ICE',es:'HIELO NEGRO',does:'trail',w:4,boss:1,snd:'icespike',hitSnd:'icebreak'});
+defDuet('frost','stone',{name:'GLACIER',es:'GLACIAR',does:'march',w:2.1,boss:3.4,shove:24,wide:54,snd:'icespike',hitSnd:'slam'});
+defDuet('frost','blood',{name:'FROZEN HEART',es:'CORAZÓN HELADO',does:'shock',w:0.6,boss:6.5,snd:'icenova'});
+defDuet('frost','grove',{name:'WINTER ROSES',es:'ROSAS DE INVIERNO',does:'garden',w:2,boss:1,lull:'frost',snd:'icenova'});
+defDuet('frost','dawn',{name:'NORTHERN LIGHTS',es:'AURORA BOREAL',does:'cord',w:3.4,boss:0.12,look:'veil',touch:'dawn',snd:'icenova'});
+defDuet('storm','stone',{name:'EYE OF THE MOUNTAIN',es:'OJO DE LA MONTAÑA',does:'well',w:5,boss:1,r:145,snd:'arcbolt',hitSnd:'slam'});
+defDuet('storm','blood',{name:'HEARTBEAT',es:'LATIDO',does:'arc',w:1.5,boss:1,heal:0.012,snd:'arcbolt'});
+defDuet('storm','grove',{name:'LIVING FENCE',es:'CERCA VIVA',does:'trail',w:4,boss:1,snd:'arcbolt'});
+defDuet('storm','dawn',{name:'SKYFALL',es:'CAE EL CIELO',does:'rain',w:2,boss:1,n:15,r:36,snd:'arcbolt',hitSnd:'arcbolt'});
+defDuet('stone','blood',{name:'IRON HEARTS',es:'CORAZONES DE HIERRO',does:'mantle',w:1.55,boss:1.1,heal:0.003,shove:10,snd:'slam'});
+defDuet('stone','grove',{name:'OLD FOREST',es:'BOSQUE VIEJO',does:'wall',w:4,boss:1,mend:1,snd:'slam'});
+defDuet('stone','dawn',{name:'SUN TITAN',es:'TITÁN DEL SOL',does:'giant',w:4.8,boss:0.2,kind:1,snd:'slam'});
+defDuet('blood','grove',{name:'BRIAR ROPE',es:'SOGA DE ZARZAS',does:'cord',w:3.4,boss:0.12,heal:1,touch:'grove',snd:'souls'});
+defDuet('blood','dawn',{name:'JUDGEMENT',es:'JUICIO',does:'mark',w:1.5,boss:3,beam:'dawn',heal:0.004,n:10,snd:'evocation'});
+defDuet('grove','dawn',{name:'FIRST LIGHT',es:'PRIMERA LUZ',does:'mantle',w:1.55,boss:1.1,ward:0.1,mend:0.008,snd:'icenova'});
+defGrand('sun',{name:'THE SUN FALLS',es:'CAE EL SOL',does:'sun',of:['destro','storm','dawn'],w:9,boss:0.5,snd:'evocation'});
+defGrand('host',{name:'THE LONG MARCH',es:'LA LARGA MARCHA',does:'host',of:['necro','stone','blood'],w:5,boss:0.5,snd:'souls'});
+defGrand('hour',{name:'THE STILL HOUR',es:'LA HORA QUIETA',does:'hour',of:['frost','illusion'],w:4,boss:1,snd:'icenova'});
+defGrand('tree',{name:'THE WORLD TREE',es:'EL ÁRBOL DEL MUNDO',does:'tree',of:['grove','dawn','blood'],w:3,boss:0.5,snd:'souls'});
 SFX_GAP.duready=200;PATH_SFX.duready=()=>{beep(1180,0.07,'sine',240,0.035);};
 SFX_GAP.duwind=300;PATH_SFX.duwind=()=>{beep(330,0.9,'triangle',520,0.05);beep(495,0.9,'sine',780,0.035);};
 SFX_GAP.duet=200;PATH_SFX.duet=()=>{seq([523,784,1046],45,0.35,'triangle',0.10);noiseHit(0.25,0.12,900);};

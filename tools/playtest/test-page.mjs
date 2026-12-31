@@ -33,7 +33,7 @@ const cdp=await cx.newCDPSession(pg);if(+A.cpu>1)await cdp.send('Emulation.setCP
 const shot=n=>pg.screenshot({path:path.join(OUT,tag+'-'+n+'.png')});
 const tapEl=async l=>{const b=await l.boundingBox();if(!b)throw new Error('nothing to tap');await pg.touchscreen.tap(b.x+b.width/2,b.y+Math.min(b.height/2,40));};
 await pg.waitForTimeout(400);await shot('0-menu');
-await tapEl(fr.locator('.row .seg button').nth(+A.mates-1));
+const mb=fr.locator('.row .seg button').nth(+A.mates-1);await mb.scrollIntoViewIfNeeded();await tapEl(mb);await ev(()=>{ptPanel.scrollTop=0;});
 if(A.lang){await tapEl(fr.locator('.seg button',{hasText:A.lang.toUpperCase()}).first());await pg.waitForTimeout(200);await shot('0-menu');}
 const HOME=/Try something else|Probar otra cosa/;let again=0;
 {const c=fr.locator('.cards.menu .card').nth(await ev(id=>PT_SCENES.findIndex(s=>s.id===id),A.scene==='power'?'path':A.scene));if(A.at){await tapEl(fr.locator('.at button').nth(+A.at));}else{await c.scrollIntoViewIfNeeded();await tapEl(c);}}

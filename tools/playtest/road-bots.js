@@ -95,7 +95,7 @@ V.boss=function(G,p,m,o){
   const s=G.fx.find(f=>f.kind==='safe'&&f.t>0&&f.boss===b);
   if(s&&b.ai&&b.ai.cast==='ring'||s&&b.ai&&b.ai.ringSafeT>0){if(hyp(p.x-s.x,p.y-s.y)>s.r-16)return go(G,p,s.x,s.y,0.2);if(!R.flood)return {x:0,y:0};}
   if(verb&&R.lines){const L=R.graves.filter(g=>!g.done).sort((a,c)=>hyp(a.x-p.x,a.y-p.y)-hyp(c.x-p.x,c.y-p.y));
-    if(L.length&&b.phase<3){const t=L[Math.min(rank(G,p)>>1,L.length-1)],a=Math.atan2(p.y-t.y,p.x-t.x),D=hyp(p.x-t.x,p.y-t.y),dir=(rank(G,p)&1)?-1:1;
+    if(L.length&&b.phase===2){const t=L[Math.min(rank(G,p)>>1,L.length-1)],a=Math.atan2(p.y-t.y,p.x-t.x),D=hyp(p.x-t.x,p.y-t.y),dir=(rank(G,p)&1)?-1:1;
       if(D>80)return go(G,p,t.x,t.y);return go(G,p,t.x+Math.cos(a+dir*0.5)*(t.r+4),t.y+Math.sin(a+dir*0.5)*(t.r+4),0.5);}}
   if(verb&&R.flood){const L=R.piers.filter(q=>q.done).sort((a,c)=>hyp(a.x-p.x,a.y-p.y)-hyp(c.x-p.x,c.y-p.y));
     const q=L.find(q=>hyp(q.x-b.x,q.y-b.y)>75);if(q){if(hyp(p.x-q.x,p.y-q.y)>q.r-14)return go(G,p,q.x,q.y,0.6);const v=dodge(G,p,26);return clampLen(v.x,v.y,1);}}

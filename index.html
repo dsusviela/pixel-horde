@@ -10647,7 +10647,8 @@ function roadRockTick(dt){
       R.flashes.push({kind:'pier',x:q.x,y:q.y,r:q.r,t:0.7,dur:0.7});
       G.shake=Math.max(G.shake,5);noiseHit(0.8,0.2,2600);beep(65,0.6,'triangle',-20,0.24);seq([392,523,784],90,0.24,'triangle',0.12);
       for(let i=0;i<26;i++){const a=Math.random()*TAU,r=q.r*Math.random();G.particles.push({x:q.x+Math.cos(a)*r,y:q.y+Math.sin(a)*r,vx:Math.cos(a)*14,vy:-26-Math.random()*30,t:0.8+Math.random()*0.5,col:'#d8d0d8',size:2,drag:1});}
-      if(!R.flood){roadPay(q.x,q.y,R.unit*0.8/R.piers.length);G.pickups.push({x:q.x,y:q.y+10,type:'heart',t:0});}
+      if(!R.flood)roadPay(q.x,q.y,R.unit*0.8/R.piers.length);
+      G.pickups.push({x:q.x,y:q.y+10,type:'heart',t:0});
     }
   }
 }
@@ -10742,6 +10743,7 @@ function roadSeal(g,by){
   G.shake=Math.max(G.shake,7);sfx('slam');beep(65,0.8,'sine',-10,0.24);seq([523,659,784,1047],70,0.3,'triangle',0.13);
   addSparkles(g.x,g.y,'#fff2c0',20,90);
   if(!R.flood&&!R.boss){roadPay(g.x,g.y,R.unit*0.9/R.graves.length);if(R.stats.seal%2===1)G.pickups.push({x:g.x,y:g.y+12,type:'heart',t:0});}
+  else if(R.boss)G.pickups.push({x:g.x,y:g.y+12,type:'heart',t:0}); // shut under his eyes: late, but paid
 }
 function roadBanish(e,by){
   roadSlay(e,'ring',by);
@@ -10870,7 +10872,8 @@ function tickRoad(dt){
   const c=roadCentre(alive),q=R.places[R.pi];
   const vol=G.cam.x>=R.biomeX?'volcano':'surface';if(G.biome!==vol){G.biome=vol;hordeSkin(vol);}
   for(const f of R.posts)if(!f.lit&&alive.some(p=>dist2(p.x,p.y,f.x,f.y)<70*70)){f.lit=G.time;beep(660,0.1,'sine',120,0.05);addSparkles(f.x,f.y-10,'#fff2c0',6,40);}
-  R.lines=R.place==='barrow'||(R.boss&&R.graves.some(g=>!g.done))?1:0;
+  // in his arena the open graves lie still until the forge opens: then they feed him, and can be shut
+  R.lines=R.place==='barrow'||(R.boss&&G.boss&&G.boss.phase>1&&R.graves.some(g=>!g.done))?1:0;
   R.lava=R.place==='ford'||R.flood?1:0;
   if(R.lava||R.rock.size){roadPairs(alive);roadRockTick(dt);}
   R.ringT-=dt;if(R.ringT<=0){R.ringT=0.1;if(R.lines)roadRings(alive);else for(const T of R.trail)T.length=0;}
@@ -10921,7 +10924,7 @@ function roadBossOpen(){
   const b=spawnClassicBoss(1);
   b.hp=b.maxhp=roadBossHp(n);
 }
-const roadBossHp=n=>Math.round(9000*(1+0.55*(n-1))*(1+0.13*(G.level-8)));
+const roadBossHp=n=>Math.round(15000*(1+0.6*(n-1))*(1+0.13*(G.level-8)));
 function roadBossTick(dt,alive){
   const R=G.road,B=R.boss;
   if(G.waveState==='clear'){

@@ -429,10 +429,15 @@ if(PATHS.indexOf('dawn')>=0){
     say(far>150&&far<215,'dawn: it never hangs farther than its reach (max '+Math.round(far)+'px)');
     t.G.fx.length=0;t.run(0.1);say(t.lamps().length===1,'dawn: a swept field gets its lantern back, just the one');
   }
+  { // alone against a boss: it drifts to the far side, slower than you walk
+    const t=field(1,{sunthread:{lv:6}}),b=t.foe(80,0);b.r=20;t.G.boss=b;let was=null,top=0;
+    t.run(5,()=>{t.p.x=t.p.y=0;const l=t.lamps()[0];if(!l)return;if(was)top=Math.max(top,Math.hypot(l.x-was[0],l.y-was[1])*60);was=[l.x,l.y];});
+    const l=t.lamps()[0];t.G.boss=null;say(l.x>110&&Math.abs(l.y)<12&&top<70&&t.lost(b)>0,'dawn: alone, the lantern takes the far side of a boss ('+Math.round(top)+'px/s at most)');
+  }
   { // together: the friend is the point, and both ends are warded
     const t=field(2,{sunthread:{lv:6}});t.q.x=100;const mid=t.foe(50,0);t.run(2,()=>{t.p.x=0;t.q.x=100;t.p.y=t.q.y=0;});
     say(t.lamps().length===0&&t.lost(mid)>0&&t.q.shield>0&&t.p.shield>0,'dawn: beside a friend the lantern is out, the thread ties to them and wards both ('+t.q.shield.toFixed(0)+'/'+t.p.shield.toFixed(0)+')');
-    t.run(10,()=>{t.p.x=0;t.q.x=100;t.p.y=t.q.y=0;});say(t.q.shield<=t.q.maxhp*0.15+0.01,'dawn: the thread\u2019s ward has a ceiling ('+t.q.shield.toFixed(0)+' of '+t.q.maxhp+' hp)');
+    t.run(10,()=>{t.p.x=0;t.q.x=100;t.p.y=t.q.y=0;});say(t.q.shield<=t.q.maxhp*0.12+0.01,'dawn: the thread\u2019s ward has a ceiling ('+t.q.shield.toFixed(0)+' of '+t.q.maxhp+' hp)');
   }
   const hold=(t,x,y)=>()=>{t.p.x=t.p.y=0;t.q.x=x;t.q.y=y;};
   { // prism: with the friend in the way it splits, hits harder and wards; beside you it does not

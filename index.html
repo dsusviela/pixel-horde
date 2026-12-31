@@ -4173,14 +4173,15 @@ definePath('frost',{
 // Every spell needs a second point: the living friends in reach, or, with none
 // near, the LANTERN. Walk and the lantern stays where it was, so the light
 // stretches; stand still and it comes back to circle you; stray past the reach
-// and it flies home, through whatever is chasing you. Nothing is aimed: you
+// and it flies home, through whatever is chasing you. Against a boss it drifts
+// for the far side, where a friend would stand. Nothing is aimed: you
 // steer by where you stand. SUNTHREAD wants the horde BETWEEN you and the
 // point, PRISM LANCE wants the point between you and the horde, TWIN DAWNS wants
 // both of you close round the same knot, CROSSLIGHT wants opposite sides.
 // Light: cream cores with cool blue-grey edges, thin, in the air and moving.
 // Never gold, never a filled disc or a ring: those belong to the bosses.
 const DAWN={lit:'#fffef6',body:'#fff0b0',cool:'#aebbe0',deep:'#6f7ca8',tints:['#fff0b0','#ffe6e0','#e2eaff','#fff8dc','#e9e2ff']};
-const DAWN_REACH=190,DAWN_WARD=0.15; // px between two points of light; most of max hp the thread's ward builds up to
+const DAWN_REACH=190,DAWN_WARD=0.12; // px between two points of light; most of max hp the thread's ward builds up to
 const dawnFar=p=>p.pas.longdawn?PASSIVES.longdawn.vals[p.pas.longdawn-1]:1;
 const dawnTwin=p=>!!(p.weapons.sunthread&&p.weapons.sunthread.evo===true);
 // the points of light p can use, nearest first: up to n friends, then the lit
@@ -4252,7 +4253,7 @@ definePath('dawn',{
     sunthread:{name:'SUNTHREAD',col:'#fff0b0',max:6,desc:'a cord of light ties you to a friend or your lantern — it burns what it crosses and wards you both',
       evoName:'TWIN LANTERNS',evoDesc:'a second lantern, and both stay lit beside friends',
       alt:{name:'DRAWN BOWSTRING',desc:'the longer you stretch the cord, the harder it burns'},
-      sp:{a:26,b:9,c:0.5,r:0.965,h:1,hp:0.34,fx:'sunthread'}},
+      sp:{a:33,b:10,c:0.5,r:0.965,h:1,hp:0.34,fx:'sunthread'}},
     prism:{name:'PRISM LANCE',col:'#e2eaff',max:6,desc:'a beam that splits when it passes through a friend or your lantern',
       evoName:'SHATTERED DAWN',evoDesc:'the beam breaks into five',
       alt:{name:'UNBROKEN RAY',desc:'it no longer splits: past the friend it is one enormous ray',dmg:1.1},
@@ -4290,7 +4291,7 @@ definePath('dawn',{
         for(const o of G.fx)if(o.kind==='dwthread'&&o.own===p&&o.j===j&&o.t>0){f=o;break;}
         if(!f)G.fx.push(f={kind:'dwthread',own:p,j,_q:q.q,_l:q.lamp||null,x1:p.x,y1:p.y,x2:q.x,y2:q.y,seed:j&7,a:0,t:0.6,dur:0.6});
         f.t=0.6;f.w=W*(c.alt?0.7+0.5*m:1);
-        if(k){f.a=1;hot=1;if(q.q)dawnWard(q.q,0.012,DAWN_WARD,2.5);dawnWard(p,q.q?0.012:0.007,DAWN_WARD,2.5);}
+        if(k){f.a=1;hot=1;if(q.q)dawnWard(q.q,0.009,DAWN_WARD,2.5);dawnWard(p,q.q?0.009:0.005,DAWN_WARD,2.5);}
       }
       if(hot)sfx('dwhum');
       return n>0;
@@ -4326,7 +4327,7 @@ definePath('dawn',{
         const D=Math.hypot(best.x-c.ox,best.y-c.oy);
         beam(c.ox,c.oy,main,D,W,1,0);
         if(fxRoom())G.fx.push({kind:'dwglint',x:best.x,y:best.y,r:c.alt?16:11,t:0.4,dur:0.4});
-        if(!c.echo&&best.q)dawnWard(best.q,0.08,0.2,3);
+        if(!c.echo&&best.q)dawnWard(best.q,0.07,0.18,3);
       }
       sfx(best?'dwprism':'dwray');c.crText(c.ox,c.oy);
     },
@@ -4344,7 +4345,7 @@ definePath('dawn',{
         foesIn(q[0],q[1],R,e=>{dawnBurn(p,e,c.dmg*mul);if(wide>1&&!e.dead)knockFoe(e,Math.atan2(e.y-q[1],e.x-q[0]),16);});
         if(fxRoom())G.fx.push({kind:'dwburst',x:q[0],y:q[1],r:R,n:mul>2?1:0,seed:(G.time*10)|0,t:0.42,dur:0.42});
       }
-      if(!c.echo){dawnWard(p,0.05,0.18,3);for(const q of pts)if(q.q)dawnWard(q.q,0.08,0.2,3);}
+      if(!c.echo){dawnWard(p,0.04,0.14,3);for(const q of pts)if(q.q)dawnWard(q.q,0.07,0.18,3);}
       sfx('dwbell');c.crText(c.ox,c.oy);
     },
     // CROSSLIGHT: stand across the foe from your friend or your lantern
@@ -4399,6 +4400,14 @@ definePath('dawn',{
         f.still=p.moving?0:f.still+dt;f.ang+=dt*2.3;
         const d=Math.hypot(p.x-f.x,p.y-f.y);
         if(d>R*(f.i?0.5:1))f.home=1; // the second keeps closer, or both would hang in one spot
+        // alone against a boss it plays the missing friend: it drifts, slower
+        // than you walk, for the far side of the boss. Circle calmly and the
+        // cord stays across it; run and you leave the lantern behind.
+        const b=G.boss,bd=b&&!b.dead&&b.vulnMul!==0?Math.hypot(p.x-b.x,p.y-b.y):1e9;
+        if(bd<1e9&&!friend&&!f.i&&!f.home&&bd<R-b.r-20){
+          const o=Math.min(b.r+42,R-bd-8)/(bd||1),gx=b.x+(b.x-p.x)*o-f.x,gy=b.y+(b.y-p.y)*o-f.y,l=Math.hypot(gx,gy)||1,s=Math.min(l,62*dt);
+          f.x+=gx/l*s;f.y+=gy/l*s;return;
+        }
         const call=f.still>0.45;
         if(!f.home&&!call)return; // you walk: it stays, and the light stretches
         const a=f.ang+(f.i?Math.PI:0),tx=p.x+(call?Math.cos(a)*64:0),ty=p.y+(call?Math.sin(a)*64:0);

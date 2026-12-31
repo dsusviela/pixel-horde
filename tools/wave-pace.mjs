@@ -38,6 +38,7 @@ export function drive(g,p,i,t,o={}){
   if(!goal&&rare)goal=rare;
   const hurry=near>14?0.45:1;
   if(goal){pull(goal.x,goal.y,Math.hypot(goal.x-p.x,goal.y-p.y)<6?0:1.1*hurry);if(goal.s&&Math.hypot(goal.x-p.x,goal.y-p.y)<(goal.s.r||16)*0.6&&near<8){return [0,0];}}
+  if(G.lastFew&&!goal&&!G.gems.length)for(const e of G.enemies)if(!e.dead){pull(e.x,e.y,0.9);break;}
   let gx=0,gy=0,bd=170*170;for(const q of G.gems){const d=(q.x-p.x)**2+(q.y-p.y)**2;if(d<bd){bd=d;gx=q.x;gy=q.y;}}
   if(bd<170*170&&!goal)pull(gx,gy,0.8);
   const a=t*0.4+i*1.6+Math.sin(t*0.27);ax+=Math.cos(a)*0.45;ay+=Math.sin(a)*0.45;
@@ -73,13 +74,16 @@ export function run(seed){
     if(!!G.reel&&!chests){R.news.push(t);R.chests=(R.chests||0)+1;}chests=!!G.reel;
     if((G.rareN||0)!==pick){pick=G.rareN;R.news.push(t);R.rares=(R.rares||0)+1;}
     if(G.wave!==w.w){row();w={w:G.wave,t,k:G.kills,s:G.soulsTotal||0,al:0,on:0,em:0,n:0,mx:0};if(G.wave>TO){R.end='reached '+G.wave;break;}}
-    if(G.waveState==='fight'||G.waveState==='boss'){
+    if(G.boss&&!G.boss.dead){const b=G.boss,p=G.players[0];if(!R.boss){R.boss={maxhp:Math.round(b.maxhp),waveDPS:Math.round(G.waveDPS),hero:Math.round(p.maxhp)};R.hits=[];R.b0=t;R.ph=p.hp;}
+      if(p.hp<R.ph-3)R.hits.push(Math.round(t-R.b0)+':-'+Math.round(R.ph-p.hp)+(b.castName?'c':'')+'@'+Math.round(Math.hypot(p.x-b.x,p.y-b.y)));R.ph=p.hp;R.boss.left=Math.round(b.hp);R.boss.sec=Math.round(t-R.b0);}
+    if((G.waveState==='fight'&&!G.lastFew)||G.waveState==='boss'){
       const c=G.cam,p=G.players.find(q=>!q.dead)||G.players[0];let al=0,on=0,cl=0;
       for(const e of G.enemies){if(e.dead)continue;al++;if(Math.abs(e.x-c.x)<c.w/2&&Math.abs(e.y-c.y)<c.h/2)on++;if((e.x-p.x)**2+(e.y-p.y)**2<110*110)cl=1;}
       w.al+=al;w.on+=on;w.em+=cl?0:1;w.n++;w.mx=Math.max(w.mx,al);
     }else if(!w.n)w.n=1e-9;
   }
   if(G.state!=='play'&&!R.end.startsWith('reached')){R.end=G.state+' in wave '+G.wave;row();}
+  if(R.end==='time'){const G2=G;console.log('HANG',G.wave,G.waveState,G.waveT.toFixed(0),'spawned',G.waveSpawned,G.waveQuota,'foes',G.enemies.length,JSON.stringify(G.enemies.slice(0,3).map(e=>[e.type,e.hp,e.x|0,e.y|0,e.dead,e.keeper,e.stunT,e.huntLv])),'p',G.players.map(p=>[p.x|0,p.y|0,p.hp|0,p.dead]),'few',G.lastFew,G.fewT,G.souls);}
   R.t=t;R.wave=G.wave;R.level=G.level;R.souls=G.souls||0;R.soulsTotal=G.soulsTotal||0;R.lives=G.yard?G.yard.used||0:0;
   return R;
 }
@@ -89,6 +93,7 @@ if(import.meta.url===pathToFileURL(process.argv[1]).href){
   for(const s of seeds){const R=run(s);all.push(R);
     if(opt('v',false)){console.log(`seed ${s}: ${R.end} ${(R.t/60).toFixed(1)} min`);for(const r of R.rows)console.log(`  w${r.w} ${r.sec.toFixed(0)}s kills ${r.kills} (${r.kpm.toFixed(0)}/min) alive ${r.alive.toFixed(0)} max ${r.mx} screen ${r.on.toFixed(0)} empty ${(r.empty*100).toFixed(0)}% lv ${r.lv} souls +${r.souls}`);
       console.log('  levels at',R.lv.map(x=>Math.round(x)).join(' '),'\n  buys at',R.buys.join(' '));}}
+  if(opt('boss',false))for(const r of all)console.log(JSON.stringify(r.boss),(r.hits||[]).join(' '));
   const mean=f=>all.reduce((a,r)=>a+f(r),0)/all.length;
   console.log(`n${N} dmg x${DMG} ${PATHS} to wave ${TO}: `+all.map(r=>r.end).join(' | '));
   const ws=[...new Set(all.flatMap(r=>r.rows.map(x=>x.w)))].sort((a,b)=>a-b);

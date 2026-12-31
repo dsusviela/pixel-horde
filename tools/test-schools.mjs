@@ -16,7 +16,7 @@ const ONLY=process.argv.slice(2);
 const PATHS=ONLY.length?ONLY:[...boot(1).ev('SCHOOL_IDS')];
 // boot with the paths under test open even if their block is not `ready` yet
 const bootP=seed=>{const g=boot(seed);for(const id of PATHS){if(!g.ev('SCHOOLS')[id])throw new Error('no such path '+id);g.ev('SCHOOLS')[id].ready=1;}g.ev('refreshPaths')();return g;};
-const solo=(seed,mode='classic',n=1)=>{const g=bootP(seed);for(let i=0;i<n;i++)g.addPad();g.G.state='title';for(let i=0;i<n;i++)g.ev('joinPlayer')(i,0);g.ev('startRun')(mode);return g;};
+const solo=(seed,mode='classic',n=1)=>{const g=bootP(seed);for(let i=0;i<n;i++)g.addPad();g.G.state='title';for(let i=0;i<n;i++)g.ev('joinPlayer')(i,0);g.ev('startRun')(mode);if(mode==='classic'){g.G.waveT=-1e9;delete g.ev('CLASSIC_WAVES')[0].hp;}return g;}; // a quiet yard: no wave walks in, no path cards stop the clock, foes of the ETYPES' own health
 
 for(const school of PATHS){
   const g=bootP(11);
@@ -559,7 +559,7 @@ if(PATHS.indexOf('blood')>=0){
 if(PATHS.indexOf('grove')>=0){
   const set=()=>{const g=solo(19,'classic',2),G=g.G,[a,b]=G.players;a.school='grove';a.weapons={};b.weapons={};G.level=20;b.x=a.x+300;
     const foe=(x,y,hp=1e6)=>{const e=g.ev('spawnEnemy')('chaser',x,y);e.hp=e.maxhp=hp;e.sp=0;e.dmg=0;g.ev('rebuildGrid')();return e;};
-    const run=(sec,vx=0,each)=>{for(let i=0;i<sec*60;i++){G.xp=0;G.spawnT=9;G.waveT=9;a.invuln=b.invuln=1;g.pads[0].axes[0]=vx;if(each)each();g.step(1/60);}};
+    const run=(sec,vx=0,each)=>{for(let i=0;i<sec*60;i++){G.xp=0;G.spawnT=9;G.waveT=-1e9;a.invuln=b.invuln=1;g.pads[0].axes[0]=vx;if(each)each();g.step(1/60);}};
     const plants=k=>G.fx.filter(f=>f.plant&&f.t>0.3&&(!k||f.kind===k));
     return {g,G,a,b,foe,run,plants,ev:g.ev,cast:(id,lv=4)=>g.ev('castSpell')(a,id,lv,a.x,a.y,1,false)};};
   {

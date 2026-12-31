@@ -32,6 +32,8 @@ for(const mode of ['classic']){
     }
   }catch(err){console.log(mode,'THREW',err.message);fail=1;continue;}
   const G=g.G;
+  // the five minutes may run out in front of a card or a chest: let it close
+  for(let i=0;i<600&&(G.state==='slot'||G.state==='levelup');i++){if(G.state==='levelup'){for(const pk of G.levelupPicks)if(!pk.done)g.ev('takeOffer')(pk,true);g.ev('finishLevelup')();}else g.step(dt);}
   const ok=G.state==='play'&&G.kills>0;
   console.log((ok?'PASS ':'FAIL ')+mode+' -> state '+G.state+'  wave '+G.wave+'  level '+G.level+'  kills '+G.kills);
   if(!ok)fail=1;

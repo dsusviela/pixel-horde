@@ -6,7 +6,6 @@ Single self-contained HTML file — no build, no assets, no dependencies.
 **Play:** https://dsusviela.github.io/pixel-horde/ — or open `index.html` locally in Chrome/Edge.
 
 - **CLASSIC** — 20 waves, 3 phased raid bosses. Clear wave 20 to win.
-- **ENDLESS** — survive as the clock ramps the horde.
 - **BOSS RUSH** — 24 raid bosses back to back, no trash. The four tier
   capstones (Slagmaw, Geminox, Pyraxis, the Worldeater) drop their signature
   spell for the party; levels/charms are paid out between fights instead of
@@ -204,7 +203,7 @@ GEMINOX now lives only in BOSS RUSH.
 Tests: `node tools/test-protocol.mjs` (relay protocol), `node tools/test-net.mjs`
 (net.js serialization + end-to-end over the relay), `node tools/test-rush.mjs
 [seed]` (a full headless BOSS RUSH clear), `node tools/test-modes.mjs`
-(CLASSIC/ENDLESS smoke + every screen in both languages), `node
+(CLASSIC smoke + every screen in both languages), `node
 tools/test-terrain.mjs` (every wave pattern, 1 and 3 players) and `node
 tools/test-slagmaw.mjs` (the whole Slagmaw arc at 1/2/3/4 players, descent to ascent). The game itself runs
 headless via `tools/headless.mjs`, which boots `index.html` in a vm with stub

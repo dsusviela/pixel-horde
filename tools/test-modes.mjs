@@ -1,10 +1,10 @@
-// Smoke test: CLASSIC and ENDLESS must still run (and render) after the BOSS
-// RUSH work. Five simulated minutes each, with the same wall-following bot the
+// Smoke test: CLASSIC must still run (and render) after the BOSS
+// RUSH work. Five simulated minutes, with the same wall-following bot the
 // rush test uses, then a pass over every UI screen in both languages.
 import {boot} from './headless.mjs';
 
 let fail=0;
-for(const mode of ['classic','endless']){
+for(const mode of ['classic']){
   const g=boot(7);
   g.addPad();g.G.state='title';g.ev('joinPlayer')(0,0);g.ev('startRun')(mode);
   const dt=1/60;let t=0,stuck=0,last={x:0,y:0},detour=0,side=1,lock=null;
@@ -45,7 +45,7 @@ for(const lang of ['en','es']){
   try{
     const G=g.G;
     G.state='title';g.render();
-    G.state='modesel';for(let i=0;i<3;i++){G.modeSel=i;g.render();}
+    G.state='modesel';for(let i=0;i<g.ev('MODES').length;i++){G.modeSel=i;g.render();}
     g.ev('startRun')('rush');
     G.state='paused';g.render();
     G.bossTimes=Array.from({length:24},(_,i)=>40+i*45);G.bossKills=24;G.overSince=1400;

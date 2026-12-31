@@ -19,8 +19,6 @@
 //                               which ends the run BEFORE anyone takes a second path)
 //   --boss    slagmaw           skip to one fight: classic Slagmaw as he is met (12 picks,
 //                               level 12), a win when he falls. 20 s a run. No second path.
-//             road              the same on THE ROAD (9 picks, level 10, half of the places'
-//                               work done), walked by tools/playtest/road-bots.js
 //   --pick    greedy|random     drafter, as in path-overlap.mjs (default greedy)
 //   --guard   0.35              incoming damage x this (default 1). See below.
 //   --bosshp  0.6               boss health x this (default 1). See below.
@@ -50,7 +48,6 @@
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {boot} from './headless.mjs';
-import './playtest/road-bots.js';
 
 console.log=(o=>(...a)=>{if(!String(a[0]).startsWith('PIXEL'))o(...a);})(console.log); // the game prints its own run record
 const STALL=600; // a boss that has not died in ten minutes out-heals this party
@@ -210,11 +207,11 @@ function pilot(g,p,s,i){
 // ---------------------------------------------------------------- one run --
 // dressed as a real run is when it meets him: the picks, the health, two charms
 function arrive(g,job,draft){
-  const G=g.G,road=job.only==='road',n=road?9:12;
+  const G=g.G,n=12;
   for(let i=0;i<n;i++){G.state='play';g.ev('startLevelup')(true);if(G.levelupPicks)draft();}
-  G.level=road?10:12;G.xp=0;G.freeLevels=0;G.state='play';
-  for(const p of G.players){if(road)p.maxhp+=72;else for(const c of ['damage','speed','maxhp'])g.ev('applyBuff')(p,c);p.hp=p.maxhp;}
-  if(!road){G.wave=9;g.ev('nextWave')();}
+  G.level=12;G.xp=0;G.freeLevels=0;G.state='play';
+  for(const p of G.players){for(const c of ['damage','speed','maxhp'])g.ev('applyBuff')(p,c);p.hp=p.maxhp;}
+  G.wave=9;g.ev('nextWave')();
 }
 const SCORE={evo:100,evob:100,up:80,pas:70,new:60,gdmg:30}; // greedy, as path-overlap: tidy up what you own first
 function play(job){
@@ -222,7 +219,7 @@ function play(job){
   for(let i=0;i<n;i++)g.addPad();
   G0.state='title';for(let i=0;i<n;i++)g.ev('joinPlayer')(i,0);
   g.ev(TAGS(job.guard));
-  if(job.only==='road'){globalThis.roadLineY=g.ev('roadY');g.ev('startRoad')('slagmaw',{level:1,keep:{beacons:2,graves:3,piers:2,crystals:2}});}else g.ev('startRun')(job.mode);
+  g.ev('startRun')(job.mode);
   const G=g.G,T=g.ev('__T'),take=g.ev('takeOffer'),fin=g.ev('finishLevelup'),t0=process.cpuUsage().user;
   g.haz=g.ev('hazardAt');g.solid=g.ev('solidAt');
   const st=G.players.map((_,i)=>({dir:i%2?1:-1,x:0,y:0,stuck:0,det:0,mx:0,my:0,g:0}));
@@ -249,10 +246,10 @@ function play(job){
     if(G.state==='gameover'){res='wipe';break;}
     if(G.state==='victory'){res='win';break;}
     if(G.state==='play'){
-      if(k%3===0)G.players.forEach((p,i)=>{if(p.dead)return;if(job.only!=='road')return pilot(g,p,st[i],i);const w=globalThis.ROADBOTS.play(G,p,st[i],{style:'verb'});st[i].mx=w.x;st[i].my=w.y;});
+      if(k%3===0)G.players.forEach((p,i)=>{if(p.dead)return;pilot(g,p,st[i],i);});
       G.players.forEach((p,i)=>{g.pads[i].axes[0]=p.dead?0:st[i].mx;g.pads[i].axes[1]=p.dead?0:st[i].my;});
     }
-    g.step(DT);if(job.only==='road')g.ev('updateCamera')(DT); // the road opens his arena by what the camera has reached
+    g.step(DT);
     if(T.downs&&firstDown===null)firstDown=Math.round(G.time);
     const live=G.enemies.filter(e=>e.boss&&!e.dead);
     if(fight&&G.time-fight.t0>STALL){res='stall';break;}

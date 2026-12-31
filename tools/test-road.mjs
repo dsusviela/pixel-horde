@@ -88,6 +88,13 @@ const ring=(q,r,n,a0,a1)=>Array.from({length:n+1},(_,i)=>{const a=a0+(a1-a0)*i/n
   const w=g.ev('spawnEnemy')('swarm',x0+60,(row+3)*16+8);w.flow=1;w.wraith=1;w.hp=1e9;p.weapons={};g.pads[0].axes[0]=g.pads[0].axes[1]=0;const d0=Math.hypot(w.x-p.x,w.y-p.y);for(let i=0;i<40;i++)g.step(1/60);
   say(Math.hypot(w.x-p.x,w.y-p.y)<d0-8,'ghosts come through the walls');
 }
+{ // spells that copy what they aim at must survive aiming at a wall
+  const g=start('crystal',1,{level:6,school:'illusion'}),G=g.G,f=G.road.fields[0],p=G.players[0];
+  p.school='illusion';for(const id of g.ev('SCHOOLS').illusion.actives.concat(g.ev('SCHOOLS').illusion.ult))p.weapons[id]={lv:4,t:0,ang:0};
+  let err='',copies=0,aimed=0;put(g,0,f.a-14,g.ev('roadY')(f.a));g.pads[0].axes[0]=1;
+  try{for(let i=0;i<60*12;i++){G.enemies.length=0;G.xp=0;g.step(1/60);g.ev('updateCamera')(1/60);if(p.wallT)aimed++;if(G.fx.some(q=>q.kind==='phantom'))copies++;if(i%2===0)g.render();}}catch(e){err=String(e.message||e);}
+  say(!err&&aimed>30&&copies>0,'a spell that copies its target draws a copied wall ('+aimed+' frames aimed, '+copies+' with a copy) '+err);
+}
 { // reaching a heart rings the crystal: near and far down the way you cut
   const g=start('crystal',1,{level:6}),G=g.G,R=G.road,q=R.hearts[1];put(g,0,q.x-30,q.y);
   const e=g.ev('spawnEnemy')('tank',q.x+70,q.y);e.sp=0;e.hp=1e9;for(let i=8;i<12;i++)g.ev('roadBreak')(Math.floor(q.x/16)-i,Math.floor(q.y/16),0);

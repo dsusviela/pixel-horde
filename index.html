@@ -13507,7 +13507,7 @@ function roadPush(p,dt){
   }
   if(!hit){c.at=null;p.wallT=null;return;}
   const hk=hit[0]+','+hit[1];
-  p.wallT={x:hit[0]*TILE+8,y:hit[1]*TILE+8,r:8,wall:hit,hp:1e9,maxhp:1e9,dead:false,vulnMul:1,orbCd:{},slow:1,sp:0,dmg:0,type:'shard'};
+  p.wallT={x:hit[0]*TILE+8,y:hit[1]*TILE+8,r:8,wall:hit,hp:1e9,maxhp:1e9,dead:false,vulnMul:1,orbCd:{},slow:1,sp:0,dmg:0,type:'shard',spr:roadCrystalFrames[0],scale:1}; // with a body: some spells copy what they aim at
   if(!c.n&&inField(p.x)&&!R.mouths.some(m=>dist2(m.x,m.y,p.x,p.y)<30*30)){R.mouths.push({x:p.x,y:p.y});if(R.mouths.length>10)R.mouths.shift();}
   c.need=Math.max(0.12,0.30-0.03*c.n);c.at=hit;c.t=c.need*Math.min(1,(R.wear.get(hk)||0)+dt/c.need);R.wear.set(hk,c.t/c.need);
   if(Math.random()<dt*20)addSparkles(hit[0]*TILE+8,hit[1]*TILE+8,'#f0e4ff',1,30);

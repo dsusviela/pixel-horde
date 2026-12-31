@@ -131,6 +131,35 @@ V.free=function(G,p,m,o){
   const want=t.r+3,b=d>want+12?a:a+dir*0.5,x=t.x+Math.cos(b)*want-p.x,y=t.y+Math.sin(b)*want-p.y,l=hyp(x,y)||1;
   return clampLen(x/l+k.x*c,y/l+k.y*c,1);
 };
+// GATE: hold the plate while the pack comes in, then run the other lane's gate and let it fall on them.
+// With a friend: a plate each, both gates up, both run.
+V.gate=function(G,p,m,o){
+  const R=G.road,L=R.locks.find(l=>l.x>p.x-4),r=rank(G,p),n=alive(G).length;
+  const old=R.locks.find(l=>p.x>l.x&&p.x<l.x+70&&l.gates.some(g=>g.up&&Math.abs(g.y-p.y)<50));
+  if(old)return go(G,p,old.x+62,p.y,0.8); // wait for it to come down on them
+  if(!L||L.x-p.x>330){const x=L?L.x:R.goal.x;return go(G,p,x,root.roadLineY?root.roadLineY(p.x+80):R.goal.y);}
+  if(m.lock!==L.x){m.lock=L.x;m.t0=0;m.run=0;}
+  const i=n>1&&o.style==='verb'?r&1:(m.side==null?(m.side=p.y<L.y?0:1):m.side),s=L.plates[i],near=G.enemies.filter(e=>!e.dead&&hyp(e.x-p.x,e.y-p.y)<120).length;
+  const both=n>1&&o.style==='verb',g=L.gates[both?i:1-i];
+  if(m.run){if(!g.up&&p.x<L.x-18){m.run=0;m.t0=G.time;}else return go(G,p,Math.abs(p.y-g.y)>14?L.x-40:L.x+50,g.y,0.25);}
+  if(both&&p.x>s.x-20&&G.players.some(q=>q!==p&&!q.dead&&q.x>s.x+24)){if(g.up){m.run=1;return go(G,p,L.x+50,s.y,0.25);}return go(G,p,Math.abs(p.y-s.y)>12&&p.x<L.x-30?L.x-34:L.x+40,s.y,0.1);} // they are off: now, or shoulder it open
+  if(hyp(p.x-s.x,p.y-s.y)>12)return go(G,p,p.x<L.x-250&&Math.abs(p.y-s.y)>14?p.x+30:s.x,s.y,0.4);
+  if(!m.t0)m.t0=G.time;
+  const ready=both?L.plates.every(q=>q.on):true;
+  if(ready&&!m.rdy)m.rdy=G.time;if(!ready)m.rdy=0;
+  if(both?m.rdy&&(near>=6||G.time-m.rdy>3):(near>=7||G.time-m.t0>4)){m.run=1;m.rdy=0;}
+  return go(G,p,s.x,s.y,0.15);
+};
+// RUN: ahead of the magma: both stones of a dam (one each, or one after the other), then on
+V.run=function(G,p,m,o){
+  const R=G.road,L=alive(G),r=rank(G,p),d=R.dams.find(d=>!d.done&&!d.lost&&d.x>p.x-60),wall=R.push[p.idx].at?1:0,a=dodge(G,p,22);
+  let x=R.goal.x,y=root.roadLineY?root.roadLineY(p.x+60):p.y;
+  if(d&&d.x-p.x<200&&R.tide&&d.x-R.tide.x>34){
+    const k=L.length>1&&o.style==='verb'?r&1:d.s[0]>0?1:d.s[1]>0?0:(p.y<d.y?0:1);
+    if(!(d.s[k]>1.5)||L.length>1){x=d.x;y=d.y+(k?58:-58);}
+  }else x=p.x+80;
+  const dx=x-p.x,dy=y-p.y,l=hyp(dx,dy)||1,c=wall?0.1:0.7;return clampLen((wall?Math.sign(dx):dx/l)+a.x*c,(wall?dy/l*0.4:dy/l)+a.y*c,1);
+};
 // KITE: the old way, for comparison: circle, drift along the road, ignore every place's verb
 V.kite=function(G,p,m){
   const R=G.road,L=alive(G);
@@ -199,6 +228,8 @@ function play(G,p,m,o){
   // an ordinary player: decides three times a second, and holds the stick until then
   if(o.slow&&G.waveState==='boss'){if(!m.held||G.time>=m.heldT){m.held=V.boss(G,p,m,o);m.heldT=G.time+0.33;}return m.held;}
   if(G.waveState==='boss')return V.boss(G,p,m,o);
+  // somebody who has not seen what the plates are for: a gate in the way gets leaned on
+  if(R.place==='gates'&&(o.style==='kite'||o.style==='walk')){const l=R.locks.find(l=>l.x>p.x-24&&l.x-p.x<100);if(l){const g=Math.abs(p.y-l.gates[0].y)<Math.abs(p.y-l.gates[1].y)?l.gates[0]:l.gates[1];return go(G,p,Math.abs(p.y-g.y)>12&&p.x<l.x-20?l.x-34:l.x+40,g.y,0.15);}}
   if(o.style==='kite'&&R.place!=='slagmaw')return V.kite(G,p,m);
   if(o.style==='walk'||!R.hint||!V[R.hint])return V.walk(G,p,m);
   return V[R.hint](G,p,m,o);

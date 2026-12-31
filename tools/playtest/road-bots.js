@@ -100,6 +100,37 @@ V.cool=function(G,p,m,o){
   if(d>t.r+6)return go(G,p,t.x,t.y,0.6);
   const a=Math.atan2(p.y-t.y,p.x-t.x)+0.8;return go(G,p,t.x+Math.cos(a)*19,t.y+Math.sin(a)*19,0.35);
 };
+// CHILL: take the cold at a spring (or off a friend), let the raft grow while they gather on the bank,
+// and carry it to a dark well; friends take a well each. Then walk through what froze.
+V.chill=function(G,p,m,o){
+  const R=G.road,L=alive(G),n=L.length,r=rank(G,p),q=R.chill[p.idx].q,by=(a,b)=>hyp(a.x-p.x,a.y-p.y)-hyp(b.x-p.x,b.y-p.y);
+  const ice=G.enemies.filter(e=>e.statue&&!e.dead&&hyp(e.x-p.x,e.y-p.y)<150).sort(by)[0];
+  if(ice&&(!m.iceT||G.time-m.iceT<5)){m.iceT=m.iceT||G.time;return go(G,p,ice.x,ice.y,0.5);}
+  if(!ice)m.iceT=0;
+  const T=R.wells.filter(w=>!w.done&&w.x>p.x-260).sort((a,b)=>a.x-b.x);
+  if(!T.length)return go(G,p,R.goal.x,R.goal.y);
+  const lake=R.lakes[T[0].lake],mine=T.filter(w=>w.lake===T[0].lake),t=o.style==='verb'?mine[r%mine.length]:mine.slice().sort(by)[0];
+  if(!(q>0)){
+    const S=R.springs.filter(s=>s.x<t.x&&s.x>t.x-560).concat(R.wells.filter(w=>w.done&&w.lake===t.lake)).concat(o.style==='verb'?L.filter(f=>f!==p&&R.chill[f.idx].q>0.15):[]).sort(by)[0];
+    return S?go(G,p,S.x,S.y,0.5):go(G,p,t.x,t.y,0.6);
+  }
+  const near=G.enemies.filter(e=>!e.dead&&!e.statue&&!e.boss&&hyp(e.x-p.x,e.y-p.y)<140).length;
+  if(p.x<lake.a-8&&p.x>lake.a-140){ // on the bank: let the raft grow and the pack close in
+    if(m.bank!==lake.a){m.bank=lake.a;m.bankT=G.time;}
+    if((near<8||q<0.7)&&G.time-m.bankT<5){const c=G.time*1.5+p.idx*2;return go(G,p,lake.a-46+Math.cos(c)*24,t.y*0.4+(root.roadLineY?root.roadLineY(lake.a):t.y)*0.6+Math.sin(c)*36);}
+  }
+  return go(G,p,t.x,t.y,0.5);
+};
+// FREE: cut a ring through the crystal round a grave; a friend cuts it from the other side
+V.free=function(G,p,m,o){
+  const R=G.road,L=alive(G),n=L.length,r=rank(G,p),pairUp=o.style==='verb',T=(R.targets||[]).filter(t=>!t.done&&t.x>p.x-140).sort((a,b)=>hyp(a.x-p.x,a.y-p.y)-hyp(b.x-p.x,b.y-p.y));
+  if(!T.length)return go(G,p,R.goal.x,R.goal.y);
+  if(m.free&&T.every(t=>t.x!==m.free))m.free=null;
+  let t=m.free&&T.find(t=>t.x===m.free);if(!t){t=T[Math.min(pairUp?r>>1:r,T.length-1)];if(hyp(t.x-p.x,t.y-p.y)<150)m.free=t.x;}
+  const a=Math.atan2(p.y-t.y,p.x-t.x),d=hyp(p.x-t.x,p.y-t.y),dir=pairUp&&n>1&&(r&1)?-1:1,wall=R.push[p.idx].at?1:0,k=dodge(G,p,22),c=wall?0.12:0.55;
+  const want=t.r+3,b=d>want+12?a:a+dir*0.5,x=t.x+Math.cos(b)*want-p.x,y=t.y+Math.sin(b)*want-p.y,l=hyp(x,y)||1;
+  return clampLen(x/l+k.x*c,y/l+k.y*c,1);
+};
 // KITE: the old way, for comparison: circle, drift along the road, ignore every place's verb
 V.kite=function(G,p,m){
   const R=G.road,L=alive(G);

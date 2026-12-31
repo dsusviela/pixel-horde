@@ -3896,7 +3896,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
       // agony rises off the victim as violet wisps
       for(let i=0;i<4;i++)G.particles.push({x:tgt.x+(Math.random()*14-7),y:tgt.y,
         vx:(Math.random()*2-1)*10,vy:-30-Math.random()*20,t:0.7,col:'#8a5cff',size:2,drag:1.3});
-      damageEnemy(tgt,dmg*mult,p);
+      damageEnemy(tgt,dmg*mult*(tgt.boss?1.2:1),p);
       sfx('inflict');crText(tgt.x,tgt.y);
       break;}
     case 'plague':{ // plague: a rotting mote that splashes, then arms its victim to burst
@@ -4056,7 +4056,7 @@ definePath('frost',{
         const cold=isCold(e);
         if(fxRoom())G.fx.push({kind:'frspike',x:e.x,y:e.y+e.r*0.6,r:(c.alt?20:30)+c.lv*2,seed:(e.x|0)&7,t:0.6,dur:0.6});
         iceBits(e.x,e.y,6,110);
-        damageEnemy(e,c.dmg*(cold?1.5:1),p);
+        damageEnemy(e,c.dmg*(cold?(e.boss?1.8:1.5):1),p);
         if(!e.dead){if(cold)freezeFoe(e,1.2);else chillFoe(e,0.6,2);}
       }
       G.shake=Math.max(G.shake,2);sfx('icespike');c.crText(first.x,first.y);
@@ -4224,7 +4224,7 @@ function stChain(p,x,y,first,n,dmg,w){
   for(let i=0;i<n&&cur;i++){
     stFx(x,y,cur.x,cur.y,w);
     x=cur.x;y=cur.y;hit.add(cur);
-    damageEnemy(cur,(i?dmg:dmg*STRIDE_FIRST)*(cur.boss?1.6:1),p);
+    damageEnemy(cur,(i?dmg:dmg*STRIDE_FIRST)*(cur.boss?1.9:1),p);
     let next=null,bd=95*95;
     if(i<n-1)queryEnemies(x,y,95,e=>{if(hit.has(e)||e.dead||e.vulnMul===0)return;const d=dist2(x,y,e.x,e.y);if(d<bd){bd=d;next=e;}});
     cur=next;
@@ -4731,7 +4731,7 @@ definePath('stone',{
         foesIn(f.x,f.y,f.r,e=>{
           if(e._rock>G.time)return;
           e._rock=G.time+0.4;
-          damageEnemy(e,f.dmg*(e.boss?3:1),f.own);
+          damageEnemy(e,f.dmg*(e.boss?3.6:1),f.own);
           if(e.boss){stop=true;return;}
           if(!e.dead)knockFoe(e,f.ang+((e.x-f.x)*-s+(e.y-f.y)*c>0?0.55:-0.55),34); // bowled aside and along
         });
@@ -4998,7 +4998,7 @@ definePath('blood',{
         const d=Math.atan2(e.y-c.oy,e.x-c.ox)-a;
         if(!full&&Math.abs(Math.atan2(Math.sin(d),Math.cos(d)))>1.45&&dist2(e.x,e.y,c.ox,c.oy)>200)return;
         const low=c.alt&&e.hp<e.maxhp*0.5;
-        bloodMark(p,e,c.echo);damageEnemy(e,c.dmg*(full?0.7:low?(e.boss?1.5:2.5):1),p);
+        bloodMark(p,e,c.echo);damageEnemy(e,c.dmg*(full?0.7:low?(e.boss?1.5:2.5):1)*(e.boss?1.25:1),p);
         if(n++<5)drink(p,e,1.3,c.echo);
         if(c.alt&&e.dead)drink(p,e,2,c.echo);
         if(n<8)bloodDrops(e.x,e.y,2,70);
@@ -5081,7 +5081,7 @@ definePath('blood',{
         }
         foesIn(f.x,f.y,f.r,e=>{
           if(f._hit.indexOf(e)>=0)return;f._hit.push(e);
-          bloodMark(p,e,f._echo);damageEnemy(e,f._dmg*(f.mode==='home'?1.6:1),p);bloodDrops(e.x,e.y,3,80); // homeward it is heavy with what it drank
+          bloodMark(p,e,f._echo);damageEnemy(e,f._dmg*(f.mode==='home'?1.6:1)*(e.boss?1.25:1),p);bloodDrops(e.x,e.y,3,80); // homeward it is heavy with what it drank
           if(!f._echo&&f.mode==='home'&&(f._fed=(f._fed||0)+1)<=6)drink(p,e,1.6);
         });
       },

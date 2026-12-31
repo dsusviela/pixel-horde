@@ -222,7 +222,7 @@ function play(job){
   for(let i=0;i<n;i++)g.addPad();
   G0.state='title';for(let i=0;i<n;i++)g.ev('joinPlayer')(i,0);
   g.ev(TAGS(job.guard));
-  if(job.only==='road'){globalThis.roadLineY=g.ev('roadY');g.ev('startRoad')('slagmaw',{level:1,keep:{graves:3,piers:2}});}else g.ev('startRun')(job.mode);
+  if(job.only==='road'){globalThis.roadLineY=g.ev('roadY');g.ev('startRoad')('slagmaw',{level:1,keep:{beacons:2,graves:3,piers:2,crystals:2}});}else g.ev('startRun')(job.mode);
   const G=g.G,T=g.ev('__T'),take=g.ev('takeOffer'),fin=g.ev('finishLevelup'),t0=process.cpuUsage().user;
   g.haz=g.ev('hazardAt');g.solid=g.ev('solidAt');
   const st=G.players.map((_,i)=>({dir:i%2?1:-1,x:0,y:0,stuck:0,det:0,mx:0,my:0,g:0}));

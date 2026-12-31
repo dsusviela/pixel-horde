@@ -21,7 +21,11 @@
 //                               level 12), a win when he falls. 20 s a run. No second path.
 //             road              the same on THE ROAD (9 picks, level 10, half of the places'
 //                               work done), walked by tools/playtest/road-bots.js
-//   --pick    greedy|random     drafter, as in path-overlap.mjs (default greedy)
+//             second            start as Slagmaw falls (dressed as above): the second path is
+//                               taken, then waves 11-14 and Pyraxis. A win when he falls.
+//                               A pair a+none keeps the first path alone: what is a second worth?
+//   --pick    greedy|random|keen drafter, as in path-overlap.mjs (default greedy: it hardly touches
+//                               a second path). keen takes the second path's cards until it has caught up
 //   --guard   0.35              incoming damage x this (default 1). See below.
 //   --bosshp  0.6               boss health x this (default 1). See below.
 //   --slice   k/N               play every N-th job starting at k (1-based)
@@ -69,7 +73,7 @@ function jobs(){
   let pairs=[];
   if(P==='matrix')for(const a of ids)for(const b of ids){if(a!==b)pairs.push([a,b]);}
   else if(P==='each')ids.forEach((a,i)=>pairs.push([a,ids[(i+1+i%(ids.length-1))%ids.length]]));
-  else for(const s of P.split(',')){const [a,b]=s.split('+');check(a);if(!b||b==='any')for(const c of ids){if(c!==a)pairs.push([a,c]);}else pairs.push([a,check(b)]);}
+  else for(const s of P.split(',')){const [a,b]=s.split('+');check(a);if(b==='none')pairs.push([a,b]);else if(!b||b==='any')for(const c of ids){if(c!==a)pairs.push([a,c]);}else pairs.push([a,check(b)]);}
   const out=[];
   for(const seed of seeds)for(const n of n0){
     if(team==='list'){for(let i=0;i<pairs.length;i+=n)out.push({n,seed,team:Array.from({length:n},(_,k)=>pairs[(i+k)%pairs.length])});continue;}
@@ -214,7 +218,15 @@ function arrive(g,job,draft){
   for(let i=0;i<n;i++){G.state='play';g.ev('startLevelup')(true);if(G.levelupPicks)draft();}
   G.level=road?10:12;G.xp=0;G.freeLevels=0;G.state='play';
   for(const p of G.players){if(road)p.maxhp+=72;else for(const c of ['damage','speed','maxhp'])g.ev('applyBuff')(p,c);p.hp=p.maxhp;}
-  if(!road){G.wave=9;g.ev('nextWave')();}
+  if(road)return;
+  G.wave=9;g.ev('nextWave')();
+  if(job.only!=='second')return;
+  for(let i=0;i<2000&&!G.boss;i++){g.step(DT);if(G.state==='levelup')draft();}
+  const lone=job.team.map(t=>t[1]==='none');if(lone.some(v=>v)&&!lone.every(v=>v))throw new Error('+none is for a whole party');
+  for(const e of G.enemies)if(!e.boss)e.dead=true;
+  G.ebullets.length=0;G.boss.hp=1;G.boss.phase=G.boss.def.phaseCount||1;G.boss.vulnMul=1;g.ev('damageEnemy')(G.boss,1e6,G.players[0]);
+  if(!G.bossKills)throw new Error('Slagmaw would not fall');
+  if(lone[0]){G.path2=false;}
 }
 const SCORE={evo:100,evob:100,up:80,pas:70,new:60,gdmg:30}; // greedy, as path-overlap: tidy up what you own first
 function play(job){
@@ -227,6 +239,9 @@ function play(job){
   g.haz=g.ev('hazardAt');g.solid=g.ev('solidAt');
   const st=G.players.map((_,i)=>({dir:i%2?1:-1,x:0,y:0,stuck:0,det:0,mx:0,my:0,g:0}));
   const picks=G.players.map(()=>[]),bosses=[];let fight=null,res='timeout',firstDown=null,wave1=null;
+  const W=g.ev('WEAPONS'),Q=g.ev('PASSIVES'),of2=(p,id)=>((W[id]||Q[id]||{}).school)===p.school2;
+  const cards=(p,s)=>Object.keys(p.weapons).reduce((n,k)=>n+(W[k]&&W[k].school===s?p.weapons[k].lv:0),0)+Object.keys(p.pas).reduce((n,k)=>n+(Q[k]&&Q[k].school===s?p.pas[k]:0),0);
+  const fresh=(p,o)=>p.school2&&o.id&&of2(p,o.id)&&cards(p,p.school2)<cards(p,p.school);
   const draft=()=>{
     let q=0;
     while(G.levelupPicks&&G.levelupPicks.some(p=>!p.done)&&q++<10)for(const pk of G.levelupPicks)if(!pk.done){
@@ -235,13 +250,14 @@ function play(job){
         const i=of.findIndex(o=>o.id===(pk.p.school?pr[1]:pr[0]));if(i<0)throw new Error('path not on the board: '+pr);pk.sel=i;
         if(pk.p.school&&!wave1)wave1=Object.assign({},T.by,{time:G.time});
       }else if(job.pick==='random')pk.sel=(rnd()*of.length)|0;
-      else{let b=0,bs=-1;of.forEach((o,i)=>{const v=(o.kind==='up'&&o.id==='blaster'?40:SCORE[o.kind]||10)+rnd();if(v>bs){bs=v;b=i;}});pk.sel=b;}
+      else{let b=0,bs=-1;of.forEach((o,i)=>{const v=(o.kind==='up'&&o.id==='blaster'?40:SCORE[o.kind]||10)+(job.pick==='keen'&&fresh(pk.p,o)?50:0)+rnd();if(v>bs){bs=v;b=i;}});pk.sel=b;}
       const o=of[pk.sel];if(o.id&&o.kind!=='school')picks[pk.p.idx].push(o.id+(o.kind==='evo'?'*A':o.kind==='evob'?'*B':''));
       take(pk,false);
     }
     fin();
   };
   if(job.only)arrive(g,job,draft);
+  const bk0=G.bossKills;if(job.only==='second')T.by={},T.boss={},T.hits={};let at2=null,min1=null,wt={};
   for(let k=0;G.time<(job.mode==='rush'?12000:4000);k++){
     if(G.state==='levelup'){
       draft();continue;
@@ -253,21 +269,26 @@ function play(job){
       G.players.forEach((p,i)=>{g.pads[i].axes[0]=p.dead?0:st[i].mx;g.pads[i].axes[1]=p.dead?0:st[i].my;});
     }
     g.step(DT);if(job.only==='road')g.ev('updateCamera')(DT); // the road opens his arena by what the camera has reached
+    // the first minute with the second path in hand: how much of the work is already its own?
+    if(at2===null&&(G.players[0].school2||job.team[0][1]==='none')&&G.waveState!=='clear'&&G.waveState!=='descent'){at2=G.time;min1=Object.assign({},T.by);}
+    if(at2&&min1&&!min1._&&G.time>at2+60){for(const k in T.by)min1[k]=T.by[k]-(min1[k]||0);min1._=1;}
+    wt[G.wave]=(wt[G.wave]||0)+DT;
     if(T.downs&&firstDown===null)firstDown=Math.round(G.time);
     const live=G.enemies.filter(e=>e.boss&&!e.dead);
     if(fight&&G.time-fight.t0>STALL){res='stall';break;}
     if(job.bosshp!==1)for(const e of live)if(!e._bh){e._bh=1;e.hp*=job.bosshp;e.maxhp*=job.bosshp;}
-    if(!fight&&live.length)fight={id:live[0].def?live[0].def.id:'boss',w:G.wave,t0:G.time,d0:T.downs,lv:G.level};
-    else if(fight&&!live.length&&G.bossKills>bosses.length){
-      bosses.push({id:fight.id,w:fight.w,lv:fight.lv,t:+(G.time-fight.t0).toFixed(1),downs:T.downs-fight.d0});fight=null;
+    if(!fight&&live.length)fight={id:live[0].def?live[0].def.id:'boss',w:G.wave,t0:G.time,d0:T.downs,lv:G.level,hp:Math.round(live[0].maxhp),wd:Math.round(G.waveDPS)};
+    else if(fight&&!live.length&&G.bossKills-bk0>bosses.length){
+      bosses.push({id:fight.id,w:fight.w,lv:fight.lv,hp:fight.hp,wd:fight.wd,t:+(G.time-fight.t0).toFixed(1),downs:T.downs-fight.d0});fight=null;
       if(job.only){res='win';break;}
       if(job.until&&G.wave>=job.until){res='win';break;}
     }
   }
-  const last=fight&&{id:fight.id,t:+(G.time-fight.t0).toFixed(0),left:+(G.enemies.filter(e=>e.boss&&!e.dead).reduce((s,e)=>s+e.hp/e.maxhp,0)).toFixed(2)};
+  const last=fight&&{id:fight.id,hp:fight.hp,wd:fight.wd,t:+(G.time-fight.t0).toFixed(0),left:+(G.enemies.filter(e=>e.boss&&!e.dead).reduce((s,e)=>s+e.hp/e.maxhp,0)).toFixed(2)};
   const round=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,Math.round(v)]));
   return Object.assign({key:keyOf(job)},job,{res,wave:G.wave,level:G.level,time:Math.round(G.time),bosses,last,downs:T.downs,firstDown,kills:G.kills,
     by:round(T.by),boss:round(T.boss),early:wave1?round(wave1):Object.assign(round(T.by),{time:Math.round(G.time)}),hits:Object.fromEntries(Object.entries(T.hits).map(([k,v])=>[k,+v.toFixed(1)])),
+    ...(job.only==='second'?{min1:min1&&min1._?round(min1):null,waves:round(wt)}:{}),
     picks,cpu:+((process.cpuUsage().user-t0)/1e6).toFixed(1)});
 }
 

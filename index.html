@@ -3245,10 +3245,12 @@ function bursterPop(e){
     }
   }
 }
-function explode(x,y,radius,dmg,owner,hurtPlayers){
-  addParticles(x,y,'#ffb62e',18,120);
-  addParticles(x,y,'#ff5a3d',12,90);
-  G.fx.push({kind:'boom',x,y,r:radius,t:0.25,dur:0.25});
+const PLAGUE_COL='#9fe84a';
+// `col` tints a friendly burst: an orange ring means boss danger
+function explode(x,y,radius,dmg,owner,hurtPlayers,col){
+  addParticles(x,y,col||'#ffb62e',18,120);
+  addParticles(x,y,col?'#c04aff':'#ff5a3d',12,90);
+  G.fx.push({kind:'boom',col,x,y,r:radius,t:0.25,dur:0.25});
   G.shake=Math.max(G.shake,3);
   sfx('boom');
   if(dmg>0&&owner!==undefined){
@@ -14785,14 +14787,14 @@ function update(dt){
       // frame quantization can carry a bullet a few px past where its life
       // ran out; a meteor bursts at its mark, so snap back before exploding
       if(b.met){b.x=b.tx;b.y=b.ty;}
-      if(b.rocket){explode(b.x,b.y,b.aoe,b.plague?0:b.dmg,b.owner);if(b.met)metImpact(b.x,b.y,b.aoe);}
+      if(b.rocket){explode(b.x,b.y,b.aoe,b.plague?0:b.dmg,b.owner,0,b.plague&&PLAGUE_COL);if(b.met)metImpact(b.x,b.y,b.aoe);}
       b.dead=true;continue;
     }
     // ghost bolts pass through rock: a seeker that banks into a pillar mid-turn
     // and dies there reads as broken, not as terrain mattering
     if((!b.ghost||G.road)&&solidAt(b.x,b.y)&&!(G.road&&G.road.boss)){ // his arena's crystals let the party's shots by
       if(G.road&&!b.rocket)roadChip(Math.floor(b.x/TILE),Math.floor(b.y/TILE),b.dmg,b.owner); // the shot is spent on the shard it hits
-      if(b.rocket)explode(b.x,b.y,b.aoe,b.plague?0:b.dmg,b.owner);
+      if(b.rocket)explode(b.x,b.y,b.aoe,b.plague?0:b.dmg,b.owner,0,b.plague&&PLAGUE_COL);
       else addParticles(b.x,b.y,'#8b929c',3,40);
       b.dead=true;continue;
     }
@@ -14819,7 +14821,7 @@ function update(dt){
       if(b.plague){
         if(!hit.boss)hit.plagued=b.plague;
         damageEnemy(hit,b.dmg,b.owner);
-        explode(b.x,b.y,b.aoe,0,b.owner);
+        explode(b.x,b.y,b.aoe,0,b.owner,0,PLAGUE_COL);
       }
       else if(b.rocket){explode(b.x,b.y,b.aoe,b.dmg,b.owner);if(b.met)metImpact(b.x,b.y,b.aoe);}
       else damageEnemy(hit,b.dmg,b.owner);

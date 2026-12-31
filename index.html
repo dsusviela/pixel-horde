@@ -13715,7 +13715,7 @@ function roadOffer(alive,shard){
 // One rule: a thing you did stands here and helps, a thing you skipped stands in
 // the same spot and hurts. Four threats, one per place, each with its own source
 // on the floor and its own tell; ending the source ends that threat and no other.
-//   cold brazier   shades: eyes open in the dark, a lane lights up, one charges down it
+//   cold brazier   shades: eyes open in the dark, a lane lights up, one charges down it and leaves it burning
 //   open grave     while he raises the hammer the dead climb out and press you (and in phase 2 they feed him)
 //   unset pier     a geyser once the forge opens, twice as fast in the flood: gobs at you and ahead of you
 //   ember spire    where a crystal should be: it glows, takes aim, fires three (at a party five, then four between them)
@@ -13724,14 +13724,14 @@ function roadOffer(alive,shard){
 const segDist=(px,py,x1,y1,x2,y2)=>{const dx=x2-x1,dy=y2-y1,k=clamp(((px-x1)*dx+(py-y1)*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(px-x1-dx*k,py-y1-dy*k);};
 function roadThreats(dt,alive){
   const R=G.road,b=G.boss,a=b&&b.ai,N=Math.max(1,G.players.length);if(!b||b.dead||a.mode==='intro'&&R.boss.t<3)return;
-  // each source picks up to half the party, nearest first, and nobody is picked twice within GAP s,
+  // each source picks about half the party, nearest first, and nobody is picked twice within GAP s,
   // whatever stands unfinished: however many threats there are, you answer them one at a time
-  const pace=dt*(0.85+0.15*N),M=Math.ceil(N/2),GAP=1.7,busy=R.boss.busy||(R.boss.busy=[]),aim=q=>alive.filter(p=>!(busy[p.idx]>G.time)).map(p=>[dist2(p.x,p.y,q.x,q.y)*(0.6+Math.random()*0.8),p]).sort((a,b)=>a[0]-b[0]).slice(0,M).map(o=>{busy[o[1].idx]=G.time+GAP;return o[1];});
+  const pace=dt*(0.85+0.15*N),M=N>1?Math.ceil((N+1)/2):1,GAP=2.2,busy=R.boss.busy||(R.boss.busy=[]),aim=(q,m)=>alive.filter(p=>!(busy[p.idx]>G.time)).map(p=>[dist2(p.x,p.y,q.x,q.y)*(0.6+Math.random()*0.8),p]).sort((a,b)=>a[0]-b[0]).slice(0,m||M).map(o=>{busy[o[1].idx]=G.time+GAP;return o[1];});
   // the pale disc is a promise: nothing new is started while it stands
   // and while the hammer is up the floor belongs to the hammer and the dead
   const calm=a.cast==='ring'&&a.ringDir>0||a.ringSafeT>0||a.cast==='slam';
   for(const q of R.braz){
-    if(q.done){for(const L of q.L||[])L.t=0;q.L=null;continue;}
+    if(q.done){for(const L of q.L||[])L.t=L.burn=0;q.L=null;continue;}
     if(!q.L){q.t=(q.t==null?3+Math.random()*4:q.t)-pace;if(q.t>0||calm)continue;
       const T=aim(q);if(!T.length)continue;q.t=N>1?3.8:4.6;q.L=[];
       // one lane at where you stand, one across where you are heading: stopping or turning beats both
@@ -13740,14 +13740,17 @@ function roadThreats(dt,alive){
         const d=Math.hypot(X-q.x,Y-q.y)||1,l=Math.min(460,d+80);
         const L={x1:q.x,y1:q.y,x2:q.x+(X-q.x)/d*l,y2:q.y+(Y-q.y)/d*l,w:13,t:1.05+lead*0.3,dur:1.05+lead*0.3};q.L.push(L);R.tells.push(L);}
       sfx('telegraph');}
-    for(const L of q.L){if(L.t<=0)continue;L.t-=dt;
+    for(const L of q.L){
+    if(L.burn>0){L.burn-=dt;L.tick-=dt;if(L.tick<=0){L.tick=0.35;for(const p of alive)if(segDist(p.x,p.y,L.x1,L.y1,L.x2,L.y2)<6+p.r-1)bossHit(p,N>1?0.05:0.03);}continue;}
+    if(L.t<=0)continue;L.t-=dt;
     if(L.t<=0){
       for(const p of alive)if(segDist(p.x,p.y,L.x1,L.y1,L.x2,L.y2)<L.w+p.r-1)bossHit(p,0.13);
+      L.burn=1.8;L.tick=0.35;L.w=6; // its wake smoulders, thinner than the charge: a wall for a breath
       R.flashes.push({kind:'shade',x:L.x1,y:L.y1,x2:L.x2,y2:L.y2,t:0.35,dur:0.35});noiseHit(0.22,0.14,900);beep(150,0.25,'sawtooth',-90,0.10);
     }}
-    if(q.L.every(L=>L.t<=0))q.L=null;
+    if(q.L.every(L=>L.t<=0&&!(L.burn>0)))q.L=null;
   }
-  R.tells=R.tells.filter(L=>L.t>0);
+  R.tells=R.tells.filter(L=>L.t>0||L.burn>0);
   const slam=a.cast==='slam';
   if(slam&&!R.boss.slam&&G.enemies.filter(e=>e.risen&&!e.dead).length<5+6*N){
     let k=0;for(const g of R.graves)if(!g.done){if(N===1&&Math.random()<0.5)continue;for(let i=0;i<Math.floor(1+(N-1)*0.67);i++){const e=roadRise(g);e.risen=1;e.xp=0;e.sp=58+4*(N-1);e.slowT=0.5;e.hp=e.maxhp=e.maxhp*(1+0.125*N*(N-1));k++;}}
@@ -13766,12 +13769,12 @@ function roadThreats(dt,alive){
   }
   for(const q of R.spires){
     if(q.done)continue;
-    if(!(q.aim>0)){q.t=(q.t==null?2+Math.random()*3:q.t)-pace;if(q.t>0||calm)continue;q.p=aim(q).pop();if(!q.p)continue;q.aim=1.1;q.t=5.6-0.5*N;continue;}
+    if(!(q.aim>0)){q.t=(q.t==null?1+Math.random()*3:q.t)-pace;if(q.t>0||calm)continue;q.p=aim(q,1)[0];if(!q.p)continue;q.aim=1.1;q.t=N>1?3.6:5;continue;}
     q.aim-=dt;const p=q.p;if(!q.again&&q.aim>0.45&&p&&!p.dead)q.a=Math.atan2(p.y-q.y,p.x-q.x); // it follows you, then holds its line
     if(q.aim<=0){const hp=alive.reduce((s,p)=>s+p.maxhp,0)/alive.length;
       // against a party a second fan follows through the gaps of the first
       const w=N>1?2:1,L=[];for(let i=-w;i<=w;i++)L.push(i);if(q.again){L.pop();L.forEach((v,i)=>L[i]=v+0.5);q.again=0;}else if(N>1){q.again=1;q.aim=0.4;}
-      for(const i of L)G.ebullets.push({x:q.x+Math.cos(q.a+i*0.2)*17,y:q.y+Math.sin(q.a+i*0.2)*17,vx:Math.cos(q.a+i*0.2)*135,vy:Math.sin(q.a+i*0.2)*135,r:3,dmg:hp*0.10,life:3,col:VOLC.slam,boss:1});
+      for(const i of L)G.ebullets.push({x:q.x+Math.cos(q.a+i*0.2)*17,y:q.y+Math.sin(q.a+i*0.2)*17,vx:Math.cos(q.a+i*0.2)*(N>1?155:135),vy:Math.sin(q.a+i*0.2)*(N>1?155:135),r:3,dmg:hp*0.10,life:3,col:VOLC.slam,boss:1});
       noiseHit(0.12,0.12,2600);beep(420,0.1,'square',-160,0.07);}
   }
 }
@@ -13799,7 +13802,9 @@ function roadDrawThreats(g,W2V){
     for(const [r,al] of [[62,0.28],[50,0.35],[36,0.45]]){g.fillStyle='rgba(7,5,18,'+al+')';g.beginPath();g.arc(v[0],v[1]-4,r,0,TAU);g.fill();}
     g.fillStyle=L?'#ff9a3c':'rgba(255,217,232,'+(0.35+0.5*o).toFixed(2)+')';const h=L?3:o>0.25?2:1; // eyes, wide when it has chosen
     for(const [dx,dy] of [[-22,-16],[17,-22],[-6,12]]){g.fillRect(v[0]+dx,v[1]+dy,h,h);g.fillRect(v[0]+dx+5,v[1]+dy,h,h);}
-    for(const l of L||[])if(l.t>0){const p1=W2V(l.x1,l.y1),p2=W2V(l.x2,l.y2),k=1-l.t/l.dur;g.lineCap='round';
+    for(const l of L||[])if(l.burn>0){const p1=W2V(l.x1,l.y1),p2=W2V(l.x2,l.y2),u=Math.min(1,l.burn*1.6);g.lineCap='round';
+      for(const [c,w] of [['rgba(10,7,20,'+(0.7*u).toFixed(2)+')',14],['rgba(255,122,31,'+(0.75*u).toFixed(2)+')',7],['rgba(255,217,160,'+(0.8*u).toFixed(2)+')',2]]){g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1]);g.stroke();}g.lineCap='butt';
+    }else if(l.t>0){const p1=W2V(l.x1,l.y1),p2=W2V(l.x2,l.y2),k=1-l.t/l.dur;g.lineCap='round';
       g.strokeStyle='rgba(255,122,31,0.20)';g.lineWidth=l.w*2;g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1]);g.stroke();
       g.strokeStyle='rgba(255,122,31,'+(0.35+0.4*k).toFixed(2)+')';g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p1[0]+(p2[0]-p1[0])*k,p1[1]+(p2[1]-p1[1])*k);g.stroke();g.lineCap='butt';}
   }

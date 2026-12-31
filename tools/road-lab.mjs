@@ -14,7 +14,7 @@ export function runRoad(o){
   globalThis.roadLineY=g.ev('roadY');
   const out={np:NP,seed:o.seed||1,style:o.style,places:[],hits:0,hurt:0,state:'',time:0};
   // health a school pays for its own magic is a price, not damage taken
-  const paid=g.ev('(()=>{const o=payHealth,P={n:0};payHealth=function(p){const c=o.apply(this,arguments);P.n+=(c||0)/p.maxhp;return c;};return P;})()');
+  const paid=g.ev('(()=>{const o=payHealth,P={};payHealth=function(p){const c=o.apply(this,arguments);P[p.idx]=(P[p.idx]||0)+(c||0);return c;};return P;})()');
   let cur=null,walked=0,toward=0,last=G.players.map(p=>({x:p.x,y:p.y})),hp=G.players.map(p=>p.hp),prev={};
   const open=()=>{prev={k:G.kills,t:G.time,x:lv(),hurt:out.hurt,deaths:G.deaths,s:Object.assign({},G.road.stats)};walked=0;toward=0;cur=G.road.place;};
   const lv=()=>{const b=g.ev('bankedLevels')();return G.level+b.banked+b.frac;};
@@ -35,8 +35,7 @@ export function runRoad(o){
         // walking somewhere: closing on the light, or working round the target it stands on
         if(d0-d1>l*0.35||d0<75)toward+=l;}
       last[k]={x:p.x,y:p.y};
-      if(p.hp<hp[k])out.hurt+=(hp[k]-p.hp)/p.maxhp;hp[k]=p.hp;});
-    out.hurt-=paid.n;paid.n=0;
+      {const h=hp[k]-(paid[k]||0);paid[k]=0;if(p.hp<h)out.hurt+=(h-p.hp)/p.maxhp;}hp[k]=p.hp;});
     if(G.road.place!==cur){close();if(o.until==='place')break;open();}
     if(G.waveState==='boss'&&!out.boss){out.boss={lv:G.level,hp0:G.boss.maxhp,t0:G.time,hurt0:out.hurt,kept:G.road.kept,phase:[]};}
     if(out.boss&&G.boss&&out.boss.phase.length<G.boss.phase)out.boss.phase.push(+(G.time-out.boss.t0).toFixed(0));

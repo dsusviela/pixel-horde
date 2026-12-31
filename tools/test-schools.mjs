@@ -405,6 +405,48 @@ for(const path of PATHS)for(const pid of S0[path].passives){
   }
 }
 
+// ---- blood: health as a price, feet that steer, blood for friends ----
+if(PATHS.indexOf('blood')>=0){
+  const set=()=>{const g=solo(17,'classic',2),G=g.G,[a,b]=G.players;a.school='blood';a.weapons={};b.weapons={};G.level=20;b.x=a.x+300;
+    const foe=(dx,dy,hp=1e6)=>{const e=g.ev('spawnEnemy')('chaser',a.x+dx,a.y+dy);e.hp=e.maxhp=hp;e.sp=0;e.dmg=0;g.ev('rebuildGrid')();return e;};
+    const run=(sec,vx=0)=>{for(let i=0;i<sec*60;i++){G.xp=0;G.spawnT=9;a.invuln=b.invuln=1;g.pads[0].axes[0]=vx;g.step(1/60);}};
+    return {g,G,a,b,foe,run,ev:g.ev,cast:(id,lv=4)=>g.ev('castSpell')(a,id,lv,a.x,a.y,1,false)};};
+  {
+    const {a,foe,cast,G,ev}=set();foe(20,0);let low=1e9;
+    for(let i=0;i<200;i++)for(const id of spellsOf('blood')){a.healWin=1e9;a.healAcc=1e9;cast(id);low=Math.min(low,a.hp);}
+    const h=a.hp=20;for(let i=0;i<50;i++)for(const id of spellsOf('blood'))cast(id);
+    say(low>=a.maxhp*0.35-0.01&&!a.dead&&a.hp===h,'blood: a thousand casts never take a caster below a third ('+low.toFixed(1)+'), and below it they are free');
+  }
+  {
+    const tear=walk=>{const q=set(),e=q.foe(-20,0);q.cast('threads');q.run(3.6,walk);return 1e6-e.hp;};
+    const stay=tear(0),ran=tear(1);
+    say(ran>stay*1.6&&stay>0,'blood threads: running tears them ('+ran.toFixed(0)+' against '+stay.toFixed(0)+' for standing still)');
+  }
+  {
+    const q=set();q.foe(60,0);const side=q.foe(95,55);q.cast('veinspear');const was=side.hp;
+    q.run(0.55);q.a.y+=110;q.a.x+=40;q.run(1.5);
+    say(side.hp<was&&!q.G.fx.some(f=>f.kind==='blspear'),'veinspear: comes home to where the caster has moved, cutting what now lies between');
+  }
+  {
+    const q=set(),e=q.foe(20,0);const hit=()=>{const h=e.hp;q.cast('heartburst');return h-e.hp;};
+    q.a.hp=q.a.maxhp;const full=hit();q.a.hp=q.a.maxhp*0.2;const empty=hit();
+    say(empty>full*1.6,'heartburst: hits harder the emptier the caster ('+full.toFixed(0)+' -> '+empty.toFixed(0)+')');
+  }
+  {
+    const q=set(),e=q.foe(20,0),{b,ev,a}=q;const drinkN=()=>{let t=0;for(let i=0;i<20;i++){b.hp=50;b.healWin=0;b.healAcc=0;ev('damageEnemy')(e,1,b);t+=b.hp-50;}return t;};
+    const before=drinkN();q.cast('rend');const got=drinkN(),own=a.hp;
+    say(before===0&&Math.abs(got-4)<0.01&&!(e.bmT>0),'blood mark: a friend who hits a cut foe drinks from it, and it runs dry (4 hp, got '+got.toFixed(1)+')');
+    b.x=a.x+30;b.hp=50;b.healWin=0;b.healAcc=0;q.cast('rend');e.hp=1;ev('damageEnemy')(e,9,a);
+    say(b.hp>50,'blood mark: a cut foe that dies spills over the friend beside it (+'+(b.hp-50).toFixed(1)+')');
+  }
+  {
+    const {a,ev,G}=set();a.pas.stubborn=2;a.invuln=0;a.hp=10;ev('bossHit')(a,0.4);
+    const saved=!a.dead&&a.hp>=a.maxhp*0.24;a.invuln=0;a.hp=10;ev('bossHit')(a,0.4);const second=a.dead;
+    a.dead=false;a.hp=a.maxhp;a.pv.stub=0;a.invuln=0;ev('bossHit')(a,3);
+    say(saved&&second&&a.dead,'stubborn heart: refuses one killing blow, not two in a row, and never a wipe');
+  }
+}
+
 // ---- Spanish: every string a path can put on screen ----
 {
   const miss=[];const need=(s,w)=>{if(s&&!(s in ES))miss.push(w+': '+s);};

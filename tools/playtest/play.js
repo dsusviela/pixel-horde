@@ -577,7 +577,7 @@ function ptStart(sc){
   PT.snap=true;PT.zoomK=1;G.cam.x=G.cam.y=0;ptViewTick(0.016);
   PT.hint=7;PT.hintMsg=PT.pad.mode==='fixed'?ptL('THUMB ON THE PAD TO MOVE. SPELLS CAST THEMSELVES.','PULGAR EN EL MANDO PARA MOVERTE. LOS HECHIZOS SALTAN SOLOS.'):ptL('PUT YOUR THUMB ANYWHERE AND SLIDE. SPELLS CAST THEMSELVES.','PON EL PULGAR DONDE QUIERAS Y DESLIZA. LOS HECHIZOS SALTAN SOLOS.');
   PT.tip=sc.tip?ptL(sc.tip[0],sc.tip[1]):null;PT.hold=false;
-  ptStickEnd();ptShow(null);
+  ptPadLay();ptStickEnd();ptShow(null);
 }
 
 // ---------- one tick of the page ----------
@@ -758,7 +758,7 @@ function ptPadSet(k,v){PT.pad[k]=v;try{localStorage.setItem('ph_pad',JSON.string
 function ptPadLay(){
   const W=innerWidth,H=innerHeight,I=ptInset,tall=H>W,p=PT.pad.place,s=PT.stick,m=tall?Math.max(78,W*0.25):118;
   ptRoot.classList.toggle('fixed',PT.pad.mode==='fixed');if(PT.pad.mode!=='fixed')return;
-  s.ox=p==='right'?W-I.r-m:p==='left'||!tall?I.l+m:W/2;s.oy=H-I.b-(tall?clamp(H*0.155,92,136):clamp(H*0.27,84,110));
+  s.ox=p==='right'?W-I.r-m:p==='left'||!tall?I.l+m:W/2;s.oy=H-I.b-(G.prac&&tall?72:0)-(tall?clamp(H*0.155,92,136):clamp(H*0.27,84,110));
   ptStickDraw(s.ox,s.oy);
 }
 function ptStickEnd(){const s=PT.stick;s.id=null;s.x=s.y=0;ptRoot.classList.remove('stick');if(PT.pad.mode==='fixed')ptStickDraw(s.ox,s.oy);}

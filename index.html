@@ -2663,11 +2663,11 @@ const CLASSIC_WAVES=[
 {n:169,dur:56,floor:30,pace:38,souls:300,hp:2.56,sp:0.82,dmg:0.6,keep:1,mix:{chaser:1,swarm:0.4},elite:0,lv:{b:3,x:0},name:'THE DEAD KEEP COMING'},
 {n:202,dur:58,floor:35,pace:40,souls:380,hp:4.16,sp:0.9,dmg:0.7,keep:1,mix:{chaser:0.85,swarm:0.6,spitter:0.12},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
 {n:263,dur:60,floor:46,pace:42,souls:460,hp:7.52,sp:0.98,dmg:0.8,keep:1,mix:{chaser:0.6,swarm:1.1,spitter:0.12,tank:0.04},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
-{boss:0,dur:90,adds:11},
-{n:270,dur:62,floor:46,pace:48,souls:600,hp:22,sp:0.98,dmg:1.3,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.14,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
-{n:300,dur:60,floor:50,pace:48,souls:700,hp:32,sp:1.03,dmg:1.7,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.1,burster:0.14,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
-{n:340,dur:64,floor:54,pace:48,souls:850,hp:44,sp:1.08,dmg:2.1,keep:1,mix:{chaser:0.7,swarm:1,spitter:0.12,bomber:0.06},elite:0.02,pattern:'pressure',lv:{b:1,x:0}},
-{n:360,dur:66,floor:58,pace:48,souls:850,hp:52,sp:1.12,dmg:2.5,keep:1,mix:{chaser:0.7,swarm:0.9,smasher:0.08,fireslug:0.06,burster:0.08,spitter:0.12,bomber:0.06},elite:0.02,pattern:'augur',event:'slagstorm',lv:{b:1,x:0}},
+{boss:0,dur:90,adds:17},
+{n:270,dur:62,floor:42,pace:48,souls:600,hp:22,sp:0.98,dmg:1.3,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.14,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
+{n:300,dur:60,floor:44,pace:48,souls:700,hp:32,sp:1.03,dmg:1.7,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.1,burster:0.14,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
+{n:340,dur:64,floor:47,pace:48,souls:850,hp:44,sp:1.08,dmg:2.1,keep:1,mix:{chaser:0.7,swarm:1,spitter:0.12,bomber:0.06},elite:0.02,pattern:'pressure',lv:{b:1,x:0}},
+{n:360,dur:66,floor:49,pace:48,souls:850,hp:52,sp:1.12,dmg:2.5,keep:1,mix:{chaser:0.7,swarm:0.9,smasher:0.08,fireslug:0.06,burster:0.08,spitter:0.12,bomber:0.06},elite:0.02,pattern:'augur',event:'slagstorm',lv:{b:1,x:0}},
 {boss:1,dur:120},
 {n:54,dur:52,mix:{chaser:0.7,swarm:1.0,spitter:1.0,tank:0.4,bomber:0.5},elite:0.05,pattern:'stonefall',lv:{b:2,x:1}},
 {n:58,dur:55,mix:{chaser:0.7,swarm:1.1,spitter:1.0,tank:0.45,bomber:0.6},elite:0.06,pattern:'wards',lv:{b:3,x:1}},
@@ -11618,7 +11618,7 @@ function spawnClassicBoss(i){
     hp=Math.max(hp,CLASSIC_RHO[i]*G.waveDPS*CLASSIC_TTK[i]*(d.ttkMul||1));
   // the first boss: a path that burns crowds reads stronger than it is against one body,
   // so half of his price is the same for everybody
-  if(G.yard&&i===0)hp=Math.sqrt(hp*14500*partyMul);
+  if(G.yard&&i===0)hp=Math.sqrt(hp*8000*partyMul);
   G.bossDmgAcc=0;G.bossVulnT=0;
   // the roster's dmg column reads as % of the party's max hp: flat damage was
   // obsolete within a few bosses of charm/rally hp growth, and the 12%/6%
@@ -13329,7 +13329,7 @@ function tickSets(dt){
     F.acc+=dt*F.n/FRONT_DUR;
     while(F.acc>=1&&F.j<F.n){
       F.acc-=1;
-      if(G.enemies.length<cap*1.3&&G.waveSpawned<G.waveQuota){
+      if(G.enemies.length<cap*(G.wave<5?1.3:1.1)&&G.waveSpawned<G.waveQuota){
         let pt=frontPoint(F.side,F.j);if(solidAt(pt.x,pt.y))pt=spawnPoint();
         if(pt)spawnWaveMob(pt,Math.random()<0.7?F.type:pickEnemyType());
       }
@@ -13356,17 +13356,21 @@ function tickSets(dt){
 }
 // the dead still come while the hulk stands: souls and gems (the levels wait for
 // his fall), and bodies between him and you
+const BAND_GAP=2.8;
 function bossCrowd(dt,def){
   if(!G.boss||G.boss.dead||G.boss.ai.mode==='intro')return;
-  G.setAcc=(G.setAcc||0)+dt*2*partyK();
-  if(G.setAcc<1)return;G.setAcc=0;
-  if(G.enemies.length>def.adds*partyK())return;
-  // from just outside the picture, inside the ring: a phone shows a third of the arena
-  const A=G.arena,q=edgePointAt(G.waveT*0.16+tri()*0.8,G.view||G.cam); // one side, slowly going round
-  if(A){q.x=clamp(q.x,A.x-A.w/2+14,A.x+A.w/2-14);q.y=clamp(q.y,A.y-A.h/2+14,A.y+A.h/2-14);}
-  if(solidAt(q.x,q.y)||G.players.some(p=>!p.dead&&dist2(q.x,q.y,p.x,p.y)<70*70))return;
-  const e=spawnEnemy(Math.random()<0.35?'swarm':'chaser',q.x,q.y,1);
-  e.hp=e.maxhp=ETYPES[e.type].hp*1.6;e.sp*=0.8;e.xp=xpNeed()*0.022/partyK();e.sv=0.8;
+  const K=partyK(),A=G.arena;
+  if((G.setAcc=(G.setAcc||0)-dt)>0)return;G.setAcc=BAND_GAP;
+  // a small band every few seconds, all from one side, which goes slowly round the ring:
+  // from just outside the picture, because a phone shows a third of the arena
+  const a=G.waveT*0.16+tri()*0.6;
+  for(let i=0,n=Math.round(5*K);i<n&&G.enemies.length<=def.adds*K;i++){
+    const q=edgePointAt(a+(i-(n-1)/2)*0.13+tri()*0.05,G.view||G.cam);
+    if(A){q.x=clamp(q.x,A.x-A.w/2+14,A.x+A.w/2-14);q.y=clamp(q.y,A.y-A.h/2+14,A.y+A.h/2-14);}
+    if(solidAt(q.x,q.y)||G.players.some(p=>!p.dead&&dist2(q.x,q.y,p.x,p.y)<70*70))continue;
+    const e=spawnEnemy(Math.random()<0.3?'swarm':'chaser',q.x,q.y,1);
+    e.hp=e.maxhp=ETYPES[e.type].hp*Math.max(4,(G.waveDPS||200)/36/K);e.dmg*=0.6;e.xp=xpNeed()*0.022/K;e.sv=0.8;
+  }
 }
 // the run opens with them already in sight, on a wide screen and on an upright phone
 function firstWalkers(){

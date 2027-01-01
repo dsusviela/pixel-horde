@@ -139,7 +139,7 @@ function ptAltars(g,W,H,top){
   const v=PT.view;
   for(const {s,L,up} of spotSigns()){
     const x=(s.x-v.x)*v.s+W/2,y=(s.y-v.y)*v.s+H/2;if(x<-20||y<top||x>W+20||y>H-20)continue;
-    const y0=up?y-SIGN_UP*v.s-15*L.length:y+s.r*v.s+6;
+    const y0=Math.max(top,up?y-SIGN_UP*v.s-15*L.length:y+s.r*v.s+6); // never over the bars
     L.forEach((l,i)=>ptAt(g,l[0],x,y0+15*i,i?12:13,l[1]));
   }
 }

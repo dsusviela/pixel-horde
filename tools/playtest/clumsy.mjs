@@ -73,7 +73,7 @@ export function wire([seed,path,turbo]){
   window.__start(seed,path);
   killPlayer=function(p){
     const e=ptNear(G.enemies.filter(e=>!e.dead),p.x,p.y),d=e?Math.hypot(e.x-p.x,e.y-p.y):999,second=!!(G.yard&&G.yard.life),ws=G.waveState,w=G.wave,t=+(G.waveT||0).toFixed(0);
-    kill(p);const by=d<(e.r||5)+14?(e.boss?'boss':e.type):'shot or ground';
+    kill(p);const by=e&&d<(e.r||5)+14?(e.boss?'boss':e.type):'shot or ground';
     C.deaths.push({w,t,by,second,foes:G.enemies.length,ws});if(!second&&!C.first)C.first=w;
   };
   update=function(dt){

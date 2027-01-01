@@ -2694,8 +2694,8 @@ const CLASSIC_WAVES=[
 {boss:0,dur:90,adds:17},
 {n:270,dur:62,floor:42,pace:48,souls:600,hp:22,sp:0.98,dmg:1.3,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.14,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
 {n:300,dur:60,floor:44,pace:48,souls:700,hp:32,sp:1.03,dmg:1.7,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.1,burster:0.14,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
-{n:340,dur:64,floor:47,pace:48,souls:850,hp:44,sp:1.08,dmg:2.1,keep:1,mix:{chaser:0.7,swarm:1,spitter:0.12,bomber:0.06},elite:0.02,pattern:'pressure',lv:{b:1,x:0}},
-{n:360,dur:66,floor:49,pace:48,souls:850,hp:52,sp:1.12,dmg:2.5,keep:1,mix:{chaser:0.7,swarm:0.9,smasher:0.08,fireslug:0.06,burster:0.08,spitter:0.12,bomber:0.06},elite:0.02,pattern:'augur',event:'slagstorm',lv:{b:1,x:0}},
+{n:340,dur:64,floor:47,pace:48,souls:850,hp:44,sp:1.08,dmg:2.3,keep:1,mix:{chaser:0.7,swarm:1,spitter:0.12,bomber:0.06},elite:0.02,pattern:'pressure',lv:{b:1,x:0}},
+{n:360,dur:66,floor:49,pace:48,souls:850,hp:52,sp:1.12,dmg:2.8,keep:1,mix:{chaser:0.7,swarm:0.9,smasher:0.08,fireslug:0.06,burster:0.08,spitter:0.12,bomber:0.06},elite:0.02,pattern:'augur',event:'slagstorm',lv:{b:1,x:0}},
 {boss:1,dur:120},
 {n:54,dur:52,mix:{chaser:0.7,swarm:1.0,spitter:1.0,tank:0.4,bomber:0.5},elite:0.05,pattern:'stonefall',lv:{b:2,x:1}},
 {n:58,dur:55,mix:{chaser:0.7,swarm:1.1,spitter:1.0,tank:0.45,bomber:0.6},elite:0.06,pattern:'wards',lv:{b:3,x:1}},
@@ -2783,7 +2783,7 @@ const CLASSIC_GROWTH=[2.6,2.6,1.8];
 // closer to true throughput and every ρ had to come down with it.
 // Slagmaw 0.75 -> 0.36 with THE WAVES: a crowd of 45 flatters every area spell, he is one body.
 // Pyraxis and the Worldeater follow in step (1.2, 1.85 before) until waves 11-20 get their own crowds.
-const CLASSIC_RHO=[0.75,0.29,0.75,1.1]; // hulk, slagmaw, pyraxis, worldeater
+const CLASSIC_RHO=[0.75,0.33,0.75,1.1]; // hulk, slagmaw, pyraxis, worldeater
 // classic and rush share the wave machine, the arena and the boss roster
 const waveTable=()=>G.mode==='rush'?RUSH_WAVES:CLASSIC_WAVES;
 const waveCount=()=>waveTable().length;
@@ -11832,7 +11832,7 @@ function spawnClassicBoss(i){
     hp=Math.max(hp,CLASSIC_RHO[i]*G.waveDPS*CLASSIC_TTK[i]*(d.ttkMul||1));
   // the first boss: a path that burns crowds reads stronger than it is against one body,
   // so half of his price is the same for everybody
-  if(G.yard&&i===0)hp=Math.sqrt(hp*8000*partyMul);
+  if(G.yard&&i===0)hp=Math.sqrt(hp*13000*partyMul);
   G.bossDmgAcc=0;G.bossVulnT=0;
   // the roster's dmg column reads as % of the party's max hp: flat damage was
   // obsolete within a few bosses of charm/rally hp growth, and the 12%/6%

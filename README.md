@@ -205,6 +205,10 @@ from one side. A hit throws the bodies back and protects for 1.3 s; a heart come
 a hero is low. Judge difficulty with a person's hands, not the pace bot:
 `node tools/playtest/test-page.mjs page.html out --scene full --thumb clumsy --turbo --to 10
 --path destro,stone,storm --runs 20`, or `wave-pace.mjs --clumsy` for the TV and parties.
+Add `--power` for how strong the hero is, wave by wave (hits per foe, kills a minute,
+numbers and spells in the picture), and `--cards best` to play someone who feeds one spell.
+The hero starts weak: wave 1-4 foes take 2-4 hits, wave 6 is the first strong stretch,
+7-8 catch up, 9 is a flood of weak foes. Evolutions are offered from wave 8 (`EVO_WAVE`).
 `node tools/wave-pace.mjs` measures it all with bots and real hp (foes on
 screen, seconds between levels, close calls, souls, boss times), and
 `tools/wave-shots.mjs` takes frames in a browser.

@@ -13496,7 +13496,6 @@ function nextWave(){
       else G.dripKeep=Math.max(0.25,budget/Math.max(1,natural));
     }
   }
-  if(G.yard&&G.wave===1)firstWalkers();
   sfx(def.boss!==undefined?'boss':G.yard?'sting':'wavestart');
   G.shake=def.boss!==undefined?6:2;
 }
@@ -13598,6 +13597,7 @@ function updateClassicWaves(dt){
   const maxAlive=Math.round((26+G.wave*3)*(0.65+0.35*n))+(G.wavePat?G.wavePat.capBonus:0);
   switch(G.waveState){
     case 'pre':
+      if(G.yard&&G.wave===1&&!G.waveSpawned&&G.waveT>0.05)firstWalkers(); // a few ticks in: the camera stands by then
       if(G.waveT>=2.0){
         G.waveT=0;
         if(def.boss!==undefined){openArena();spawnClassicBoss(def.boss);G.waveState='boss';}

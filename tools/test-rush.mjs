@@ -31,8 +31,9 @@ for(let i=0;i<60*60*200&&g.G.state!=='victory'&&g.G.state!=='gameover';i++){
   // offerings) come first, and the bot stays locked on one until it dies —
   // flip-flopping between targets kills nothing at all
   if(lock&&(lock.dead||G.enemies.indexOf(lock)<0))lock=null;
-  if(!lock||!(lock.type==='pylon'||lock.offering)){
-    const prio=G.enemies.filter(e=>!e.dead&&(e.type==='pylon'||e.offering));
+  const must=e=>e.type==='pylon'||e.type==='channeler'||e.offering; // channelers hold the Warden's ward: he cannot be hurt while one lives
+  if(!lock||!must(lock)){
+    const prio=G.enemies.filter(e=>!e.dead&&must(e));
     let bd2=1e9;
     for(const e of (prio.length?prio:G.enemies)){
       if(e.dead)continue;

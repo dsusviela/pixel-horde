@@ -8,7 +8,7 @@ let fail=0;
 const say=(ok,msg)=>{console.log((ok?'PASS ':'FAIL ')+msg);if(!ok)fail=1;};
 const run=(np=1)=>{const g=boot(5);for(let i=0;i<np;i++)g.addPad();g.G.state='title';for(let i=0;i<np;i++)g.ev('joinPlayer')(i,0);g.ev('startRun')('classic');return g;};
 const g=run(),S=g.ev('SCHOOLS'),W=g.ev('WEAPONS'),IDS=[...g.ev('SCHOOL_IDS')];
-const SPELLS=IDS.flatMap(s=>S[s].actives.concat(S[s].ult).map(id=>[s,id])).concat([['destro','blaster']]);
+const SPELLS=IDS.flatMap(s=>S[s].actives.concat(S[s].ult).map(id=>[s,id])).concat([['destro','blaster']],IDS.filter(s=>S[s].basic).map(s=>[s,S[s].basic]));
 const FORMS=id=>[false].concat(W[id].evoName?[true]:[],W[id].alt?[2]:[]);
 
 // ---- numbers: cast it at a crowd and listen to damageEnemy ----
@@ -26,7 +26,7 @@ for(const [s,id] of SPELLS)for(const evo of FORMS(id))for(const lv of evo?[W[id]
     const F=spellFacts('${id}',w),pad=G.simPad={index:0,connected:true,buttons:[],axes:[0,0,0,0]};let cd=null,dir=1;
     // walks to and fro beside the crowd; the stone paths stand
     for(let i=0;i<600;i++){const was=w.t;if(p.x>X+far)dir=-1;else if(p.x<X-6)dir=1;
-      pad.axes[0]=${/boulder|wall|swell|guard|mountain/.test(id)}?0:dir;p.invuln=9;p.hp=p.maxhp;p.chg=1;G.xp=0;update(1/60);
+      pad.axes[0]=${/stones|boulder|wall|swell|guard|mountain/.test(id)}?0:dir;p.invuln=9;p.hp=p.maxhp;p.chg=1;if('${s}'==='stone')p.pv.root=1;if('${s}'==='destro'){if('${id}'==='fwave')p.pv.heat=1,p.pv.hot=1e9;else p.pv.blaze=G.time+1;}G.xp=0;update(1/60); // each path's rule is kept: that is what a card promises
       if(cd===null&&w.t>was&&Math.abs(w.t-0.22)>1e-9)cd=w.t;}
     G.simPad=null;const L=[...new Set(LOG.map(d=>+d.toFixed(2)))];return {dmg:F.dmg,hits:F.hits,cd:F.cd,got:cd,L,own:(p.bySrc['${id}']||0)/Math.max(1e-9,Object.values(p.bySrc).reduce((a,b)=>a+b,0)),who:Object.keys(p.bySrc).join()};})()`);
   const name=id+(evo?evo===2?' B':' A':'')+' lv'+lv,want=r.dmg*(PART[id]||1);seen++;
@@ -51,7 +51,7 @@ for(const np of [1,2]){
   const all=h.ev(`(()=>{const p=G.players[0],out=[],es=s=>{LANG='es';const r=tr(s);LANG='en';return r;};LANG='en';p.weapons={};p.pas={};
     const put=o=>{const c=cardFor(p,o);out.push([o.kind+' '+(o.id||''),...['name','big','what','small'].filter(k=>c[k]).map(k=>[c[k],es(c[k])]),[c.desc,es(c.desc)],...(c.road&&c.road.names?c.road.names.map(n=>[n,es(n)]):[])]);};
     for(const s of SCHOOL_IDS){p.school=s;p.school2=null;put({kind:'school',id:s});put({kind:'school',id:s,second:1});
-      for(const id of SCHOOLS[s].actives.concat(SCHOOLS[s].ult,'blaster')){const m=WEAPONS[id].max;delete p.weapons[id];if(id!=='blaster')put({kind:'new',id});
+      for(const id of SCHOOLS[s].actives.concat(SCHOOLS[s].ult,'blaster',SCHOOLS[s].basic||[])){const m=WEAPONS[id].max;delete p.weapons[id];if(id!=='blaster'&&id!==SCHOOLS[s].basic)put({kind:'new',id});
         for(let lv=1;lv<m;lv++){p.weapons[id]={lv,evo:false,t:0};put({kind:'up',id});}
         if(WEAPONS[id].evoName){p.weapons[id]={lv:m,evo:false,t:0};put({kind:'evo',id});if(WEAPONS[id].alt)put({kind:'evob',id});}}
       for(const id in PASSIVES)if(PASSIVES[id].school===s)for(let r=0;r<PASSIVES[id].ranks;r++){p.pas[id]=r;put({kind:'pas',id});}}

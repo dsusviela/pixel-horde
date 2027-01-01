@@ -16312,10 +16312,7 @@ function renderHUD(vw,vh){
     // your spells, in the order you took them: each hops when it fires (paintIcon)
     let wi=0;const is=Math.min((G.players.length>1?13:17)*k,((i===1?vw/2-bw/2-4*k:vw/2-56*k)-x-108*k)/Math.max(1,Object.keys(p.weapons).length)-2*k); // the second row stops short of the level bar
     for(const id in p.weapons){
-      const w=p.weapons[id],ix=x+108*k+wi*(is+2*k);paintIcon(ctx,id,ix,y,is,w);
-      const n=Math.min(w.lv,WEAPONS[id].max||6);ctx.fillStyle=w.evo?'#ffd23e':'#d8c9a3';for(let j=0;j<n;j++)ctx.fillRect(ix+j*is/6,y+is+0.5*k,is/6-0.5*k,1.2*k); // a tick a level
-      const gr=G.time-(w.grew??-9);if(gr<1.7&&Math.sin(gr*11)>-0.2){ctx.strokeStyle='#ffffff';ctx.lineWidth=k;ctx.strokeRect(ix-0.5*k,y-0.5*k,is+k,is+k);}
-      if(!w.evo&&n>=WEAPONS[id].max&&WEAPONS[id].evoName){const wait=evoWait();starMark(ctx,ix+is-1*k,y+1.5*k,(wait?2.6:3.2)*k,'#2a1a10');starMark(ctx,ix+is-1*k,y+1.5*k,(wait?1.7:2.3)*k,wait?'#a8823a':Math.sin(G.time*6)>0?'#fff6c8':'#ffd23e');} // full: its evolution is ahead, dull while it has to wait
+      spellMark(ctx,p.weapons[id],id,x+108*k+wi*(is+2*k),y,is,k);
       wi++;
     }
     // claimed signature spells sit on their own row, drawn as diamonds so a
@@ -16975,6 +16972,15 @@ function paintIcon(g,id,x,y,s,w){
   g.fillStyle=hot?mixHex('#1a1122',col,0.55*hot):'#1a1122';g.fillRect(x,y,q,q);
   if(ICONS[id])g.drawImage(ICONS[id],x+q*0.08,y+q*0.08,q*0.84,q*0.84);else{g.fillStyle=col;g.fillRect(x+q*0.25,y+q*0.25,q*0.5,q*0.5);}
   g.lineWidth=s*0.08;g.strokeStyle=hot>0.4?'#ffffff':w&&w.evo?'#ffd23e':mixHex(col,'#140c1c',0.45);g.strokeRect(x,y,q,q);
+}
+
+// its place in your row: the icon, a tick a level, a blink when it has just grown, and a star once it
+// is full: its evolution is ahead, dull while it has to wait. The phone page draws the same one
+function spellMark(g,w,id,x,y,s,k){
+  paintIcon(g,id,x,y,s,w);const d=WEAPONS[id],n=Math.min(w.lv,d.max||6),gr=G.time-(w.grew??-9);
+  g.fillStyle=w.evo?'#ffd23e':'#d8c9a3';for(let j=0;j<n;j++)g.fillRect(x+j*s/6,y+s+0.5*k,s/6-0.5*k,1.2*k);
+  if(gr<1.7&&Math.sin(gr*11)>-0.2){g.strokeStyle='#ffffff';g.lineWidth=k;g.strokeRect(x-0.5*k,y-0.5*k,s+k,s+k);}
+  if(!w.evo&&n>=d.max&&d.evoName){const wait=evoWait();starMark(g,x+s-k,y+1.5*k,(wait?2.6:3.2)*k,'#2a1a10');starMark(g,x+s-k,y+1.5*k,(wait?1.7:2.3)*k,wait?'#a8823a':Math.sin(G.time*6)>0?'#fff6c8':'#ffd23e');}
 }
 
 // -- damage by spell --

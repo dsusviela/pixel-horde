@@ -224,7 +224,7 @@ renderHUD=function(){
       if(p.shield>0){g.fillStyle='#e8f0ff';g.fillRect(bx,py,Math.min(w,w*p.shield/p.maxhp),2);}
     }
     pathsOf(p).forEach((sid,j)=>{g.fillStyle=SCHOOLS[sid].col;g.fillRect(bx+j*17,py+h+4,14,4);});
-    if(me){let ix=px;for(const id in p.weapons){paintIcon(g,id,ix,py+25,15,p.weapons[id]);ix+=18;}}
+    if(me){let ix=px;for(const id in p.weapons){spellMark(g,p.weapons[id],id,ix,py+25,15,1.5);ix+=18;}}
     py+=me?47:22;
   });
   for(const f of PT.feed){g.globalAlpha=Math.min(1,f.t);text(g,f.str,px,py+2,11,f.col);py+=14;}

@@ -50,9 +50,27 @@ if(A.scene!=='full'){
   else{const c=fr.locator('.card').nth(pi);await c.scrollIntoViewIfNeeded();await tapEl(c);}
 }
 // the thumb: CDP touches, so the stick sees what a finger sends
+// the game's own cards, by finger: MORE and the tabs first when the path asked for is behind them
+const spot=(i,take)=>ev(([i,take])=>{const s=(PT.spots||[]).find(s=>s.i===i&&!!s.take===take);return s?[s.x+s.w/2+ptInset.l,s.y+s.h/2+ptInset.t]:null;},[i,take]);
+async function pickCard(i,pic){
+  for(let n=0;n<4;n++){
+    let q=await spot(i,true);if(q){await pg.touchscreen.tap(...q);return;}
+    q=await spot(i,false)||await spot(3,false);if(!q)return;await pg.touchscreen.tap(...q);await pg.waitForTimeout(250);if(pic)await shot('more'+n);
+  }
+}
 let down=false,drafts=0,moved=0,last=null,ang=0,shots=0,res='ran';const ox=W*0.7,oy=H*0.78,log=[],states={};
 const touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y,id:1,force:1}]});
 if(+A.fast>1)await ev(n=>{const u=update;update=dt=>{for(let i=0;i<n&&!PT.frozen&&G.state!=='levelup';i++)u(1/60);if(G.state==='levelup'||PT.frozen)u(1/60);};},+A.fast);
+if(A.guard){ // a thumb that is steering when the cards open must choose nothing, nor a tap in the first 0.4 s
+  const hold=()=>ev(()=>{const k=G.levelupPicks&&G.levelupPicks.find(q=>q.p.idx===0);return k&&!k.done?(k.chain?'spell':k.offers[0].kind)+' '+PT.sel0:'none';}),out=[];
+  await pg.waitForFunction(()=>1);while(await ev(()=>PT.screen)!=='draft')await pg.waitForTimeout(30);await pg.waitForTimeout(500);await pickCard(0);
+  while(await ev(()=>PT.screen)==='draft'){await pg.waitForTimeout(500);if(await ev(()=>PT.screen)==='draft')await pickCard(0);}
+  await touch('touchStart',ox,oy);await touch('touchMove',ox,oy-40);await ev(()=>grantLevels(1));
+  while(await ev(()=>PT.screen)!=='draft'){await touch('touchMove',ox,oy-40+Math.random());await pg.waitForTimeout(16);}
+  const q=await spot(0,true);await touch('touchMove',q[0],q[1]);await touch('touchEnd');out.push('steering thumb let go on a card: '+await hold());
+  await pg.touchscreen.tap(...q);out.push('tap at once: '+await hold());await pg.waitForTimeout(450);out.push('later, untouched: '+await hold());
+  await pg.touchscreen.tap(...q);await pg.waitForTimeout(60);out.push('tap after 0.4 s: '+await hold());console.log(out.join('\n').replace(/ undefined/g,''));
+}
 const t0=Date.now();let nextShot=2500,perf=[];
 let was=0;while(Date.now()-t0<+A.seconds*1000){
   if(A.once){const w=await ev(()=>G.wave);if(w!==was){was=w;console.log(((Date.now()-t0)/1000|0)+' s',w,await ev(()=>JSON.stringify({game:Math.round(G.time),lv:G.level,down:G.players.filter(p=>p.dead).length,deaths:G.players.map(p=>p.deaths||0),wide:PT.q,paths:G.players.map(p=>p.schools||p.school||0),kills:G.kills})));}}
@@ -62,7 +80,10 @@ let was=0;while(Date.now()-t0<+A.seconds*1000){
   if(s.scr==='draft'){
     if(down){await touch('touchEnd');down=false;}
     await pg.waitForTimeout(500);if(drafts<6)await shot('draft'+drafts);
-    const c=fr.locator('.cards .card'),n=await c.count(),want=PACE?await ev(path=>{const k=G.levelupPicks&&G.levelupPicks.find(q=>q.p.idx===0);if(!k||k.done)return 0;if(k.offers[0].kind==='school'){const L=k.p.school?k.offers.map(o=>o.id):Object.keys(PT_FIRST);return Math.max(0,L.indexOf(k.p.school?'frost':path||L[0]));}ptAutoSel(k);return k.sel;},A.path):(drafts*7+ +A.seed)%Math.min(n,3);if(row)row.cards++;if(n){await tapEl(c.nth(want)).catch(()=>{});drafts++;}
+    const want=await ev(([pace,path,k7])=>{const k=G.levelupPicks&&G.levelupPicks.find(q=>q.p.idx===0);if(!k||k.done)return -1;
+      if(k.offers[0].kind==='school'&&pace)return Math.max(0,k.offers.findIndex(o=>o.id===(k.p.school?'frost':path)));
+      if(!pace)return k7%k.offers.length;const was=k.sel;ptAutoSel(k);const w=k.sel;k.sel=was;return w;},[!!PACE,A.path,drafts*7+ +A.seed]);
+    if(want>=0){if(row)row.cards++;await pickCard(want,drafts<6);drafts++;}
     await pg.waitForTimeout(200);continue;
   }
   if(s.scr==='end'){res=s.st;if(!again)await shot('end');again++;if(A.once)break;if(Date.now()-t0>+A.seconds*900)break;if(down){await touch('touchEnd');down=false;}await tapEl(fr.locator('.btn.go'));await pg.waitForTimeout(400);continue;}
@@ -99,7 +120,7 @@ const f=await ev(()=>({wave:G.wave,ws:G.waveState,t:+G.time.toFixed(0),lv:G.leve
 let home=false,seen=false;
 for(let i=0;i<24&&!home;i++){
   const w=await ev(()=>PT.screen);
-  if(w==='draft')await tapEl(fr.locator('.cards .card').first()).catch(()=>{});
+  if(w==='draft'){await pg.waitForTimeout(500);await pickCard(0);}
   else if(w===null)await tapEl(fr.locator('#ptMenu')).catch(()=>{});
   else{if(w==='pause'&&!seen){seen=true;await shot('pause');}await tapEl(fr.locator('.btn',{hasText:HOME})).catch(()=>{});}
   await pg.waitForTimeout(500);home=await ev(()=>PT.screen==='start'&&G.players.length===0);

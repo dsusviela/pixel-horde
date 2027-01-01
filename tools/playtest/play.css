@@ -10,6 +10,7 @@ canvas#screen{position:fixed;inset:0;width:100%;height:100%;touch-action:none;}
 #pt .hudbtn{position:fixed;top:calc(var(--safe-t) + 6px);width:44px;height:44px;border-radius:10px;background:rgba(18,12,24,.62);display:none;align-items:center;justify-content:center;z-index:3;}
 #pt .hudbtn svg{width:22px;height:22px;display:block;}
 #pt.playing .hudbtn{display:flex;}
+#pt.bare .hudbtn{display:none;}
 #ptMenu{left:calc(var(--safe-l) + 6px);}
 #ptSnd{right:calc(var(--safe-r) + 6px);}
 #ptBase,#ptKnob{position:fixed;left:0;top:0;border-radius:50%;pointer-events:none;z-index:2;opacity:0;transition:opacity .12s;}
@@ -36,6 +37,8 @@ canvas#screen{position:fixed;inset:0;width:100%;height:100%;touch-action:none;}
 .card.gold.sel{box-shadow:inset 0 0 0 2px #ffe94a;}
 .card .pic{flex:none;width:52px;height:52px;display:flex;align-items:center;justify-content:center;}
 .card canvas{image-rendering:pixelated;max-width:100%;max-height:100%;}
+.card.game{padding:0;min-height:0;background:none;box-shadow:none;overflow:hidden;}
+.card.game canvas{max-width:none;max-height:none;display:block;}
 .card .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
 .card b{font-size:17px;line-height:1.2;color:#fff;}
 .card .d{font-size:14px;line-height:1.3;color:#c9bfae;}

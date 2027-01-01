@@ -1,7 +1,7 @@
 // Drives the built page the way it will be used: an iPhone-sized touch browser, the page inside a
 // sandboxed iframe under a strict content policy, real touch events for the thumb and the cards.
 //   NODE_PATH=/opt/node-tools/node_modules node tools/playtest/test-page.mjs page.html outdir [options]
-//   --size 390x844   --scene second|path|power|boss|full|duet   --seconds 60   --same (allow-same-origin)
+//   --size 390x844   --scene second|path|power|boss|full|duet|yard   --seconds 60   --same (allow-same-origin)
 //   --once (stop at the first end screen and print each wave as it begins: one whole run is --scene full --once --seconds 1500)
 //   --scene full --once --to 5 --path destro|stone|storm   walks the waves and prints one line for each
 //   --cpu 4          --boss 5   --path frost   --mates 2   --tag name   --fast N (N game steps per frame)
@@ -43,7 +43,7 @@ if(A.lang){await tapEl(fr.locator('.seg button',{hasText:A.lang.toUpperCase()}).
 const HOME=/Try something else|Probar otra cosa/;let again=0;
 {if(A.scene==='second'||A.scene==='duet')await tapEl(fr.locator('.more'));const c=fr.locator('.cards.menu .card[data-sc='+(A.scene==='power'?'path':A.scene)+']');await c.scrollIntoViewIfNeeded();await tapEl(c);}
 if(A.scene==='power'){await pg.waitForTimeout(150);await tapEl(fr.locator('.seg button').nth(1));}
-if(A.scene!=='full'){
+if(A.scene!=='full'&&A.scene!=='yard'){
   await pg.waitForTimeout(200);await shot('1-pick');
   const ids=await ev(()=>SCHOOL_IDS.slice()),pi=A.path?ids.indexOf(A.path):+A.seed%ids.length;
   if(A.scene==='boss'){await fr.locator('.paths button').nth(pi).scrollIntoViewIfNeeded();await tapEl(fr.locator('.paths button').nth(pi));const b=fr.locator('.boss').nth((+A.boss||6)-1);await b.scrollIntoViewIfNeeded();await tapEl(b);}

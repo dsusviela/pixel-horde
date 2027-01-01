@@ -65,7 +65,7 @@ export function clumsy(seed){
 }
 // The wiring: deaths are written down with the wave and the killer, and the run goes on (full health, three
 // seconds untouchable), so every wave gets its count; `first` is where the real run would have ended.
-export function wire([seed,path,turbo]){
+export function wire([seed,path,turbo,best]){ // best: takes the evolution, else the spell it has raised most, instead of any card
   let r=1,thumb,C;Math.random=()=>{r=r+0x6D2B79F5|0;let t=Math.imul(r^r>>>15,1|r);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
   const up=update,kill=killPlayer;
   // a run from the top, the same every time for the same seed
@@ -87,7 +87,7 @@ export function wire([seed,path,turbo]){
     window.__run=function(n,to){
       for(let i=0;i<n;i++){
         if(G.wave>to||G.state==='victory')return false;
-        if(G.state==='levelup'){const k=G.levelupPicks.find(q=>q.p.idx===0);if(k&&!k.done){const s=k.offers[0].kind==='school';k.sel=s&&!k.p.school&&path?Math.max(0,k.offers.findIndex(o=>o.id===path)):(Math.random()*Math.min(3,k.offers.length))|0;takeOffer(k,false);}}
+        if(G.state==='levelup'){const k=G.levelupPicks.find(q=>q.p.idx===0);if(k&&!k.done){const s=k.offers[0].kind==='school';k.sel=s&&!k.p.school&&path?Math.max(0,k.offers.findIndex(o=>o.id===path)):best?k.offers.reduce((b,o,i)=>{const f=o=>({evo:99,evob:98,up:10+((k.p.weapons[o.id]||{}).lv||0),new:9}[o.kind]||5);return f(o)>f(k.offers[b])?i:b;},0):(Math.random()*Math.min(3,k.offers.length))|0;takeOffer(k,false);}}
         if(G.state==='slot')PT.pulse=3;
         update(1/60);updateCamera(1/60);
       }return true;

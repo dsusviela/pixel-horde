@@ -6,6 +6,7 @@
 //   --scene full --once --to 5 --path destro|stone|storm   walks the waves and prints one line for each
 //   --scene full --thumb clumsy --to 5 --path destro --seed 1 --turbo   a person's hands (clumsy.mjs) instead of the pace bot:
 //       deaths per wave and what killed. --turbo: no pictures, many times faster; without it, real time and screenshots.
+//       --cards best: picks like someone who wants one spell to evolve, not the first card that comes
 //       --power with it: how strong the hero is, per wave (power.mjs)
 //       --turbo --runs 10 --path destro,stone,storm   ten seeds of each path, one summary for each
 //   --cpu 4          --boss 5   --path frost   --mates 2   --tag name   --fast N (N game steps per frame)
@@ -80,7 +81,7 @@ if(A.guard){ // a thumb that is steering when the cards open must choose nothing
 }
 const t0=Date.now();let nextShot=2500,perf=[];
 if(A.thumb==='clumsy'){
-  await fr.evaluate(new Function('a','const CLUMSY='+clumsy+',draw=render;('+wire+')(a);'+(A.power&&A.turbo?'('+power+')(draw);':'')),[+A.seed,A.path,!!A.turbo]);
+  await fr.evaluate(new Function('a','const CLUMSY='+clumsy+',draw=render;('+wire+')(a);'+(A.power&&A.turbo?'('+power+')(draw);':'')),[+A.seed,A.path,!!A.turbo,A.cards==='best']);
   if(A.turbo){
     const to=+A.to||5,n=+A.runs||1,seed0=+A.seed;
     for(const way of String(A.path||'destro').split(',')){

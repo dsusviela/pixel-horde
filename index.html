@@ -2687,15 +2687,15 @@ const CLASSIC_WAVES=[
 // before the count is spent (see tickSets). hp: health against the ETYPES column,
 // authored, so that a level makes you stronger. souls: what the whole count pays. sp: how fast they walk. keep: chest
 // carriers. lv.b: levels the wave's gems add up to. name: said by the banner.
-{n:50,dur:54,floor:12,pace:30,souls:200,hp:3.9,sp:0.72,dmg:0.6,mix:{chaser:1,swarm:0.12},elite:0,lv:{b:3,x:0},name:'THE DEAD WALK'},
-{n:80,dur:56,floor:16,pace:32,souls:300,hp:4.5,sp:0.82,dmg:0.6,keep:1,mix:{chaser:1,swarm:0.4},elite:0,lv:{b:3,x:0},name:'THE DEAD KEEP COMING'},
-{n:110,dur:58,floor:21,pace:36,souls:380,hp:5.5,sp:0.9,dmg:0.7,keep:1,mix:{chaser:0.85,swarm:0.6,spitter:0.12},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
-{n:150,dur:60,floor:28,pace:40,souls:460,hp:7,sp:0.98,dmg:0.8,keep:1,mix:{chaser:0.6,swarm:1.1,spitter:0.12,tank:0.04},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
+{n:34,dur:54,floor:24,pace:18,souls:200,hp:3.2,sp:0.62,dmg:0.6,mix:{chaser:1,swarm:0.12},elite:0,lv:{b:3,x:0},name:'THE DEAD WALK'},
+{n:52,dur:56,floor:28,pace:26,souls:300,hp:3.4,sp:0.7,dmg:0.6,keep:1,mix:{chaser:1,swarm:0.4},elite:0,lv:{b:3,x:0},name:'THE DEAD KEEP COMING'},
+{n:84,dur:58,floor:33,pace:34,souls:380,hp:3.9,sp:0.8,dmg:0.7,keep:1,mix:{chaser:0.85,swarm:0.6,spitter:0.12},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
+{n:118,dur:60,floor:36,pace:40,souls:460,hp:4.9,sp:0.9,dmg:0.8,keep:1,mix:{chaser:0.6,swarm:1.1,spitter:0.12,tank:0.04},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
 {boss:0,dur:90,adds:17},
-{n:270,dur:62,floor:42,pace:48,souls:600,hp:12,sp:0.98,dmg:1.3,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.14,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
-{n:300,dur:60,floor:44,pace:48,souls:700,hp:16,sp:1.03,dmg:1.7,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.1,burster:0.14,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
-{n:340,dur:64,floor:47,pace:48,souls:850,hp:21,sp:1.08,dmg:2.3,keep:1,mix:{chaser:0.7,swarm:1,spitter:0.12,bomber:0.06},elite:0.02,pattern:'pressure',lv:{b:1,x:0}},
-{n:360,dur:66,floor:49,pace:48,souls:850,hp:26,sp:1.12,dmg:2.8,keep:1,mix:{chaser:0.7,swarm:0.9,smasher:0.08,fireslug:0.06,burster:0.08,spitter:0.12,bomber:0.06},elite:0.02,pattern:'augur',event:'slagstorm',lv:{b:1,x:0}},
+{n:235,dur:62,floor:44,pace:48,souls:600,hp:5.5,sp:0.9,dmg:1.3,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.14,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
+{n:215,dur:60,floor:46,pace:48,souls:700,hp:16,sp:1,dmg:2.2,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.1,burster:0.14,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
+{n:230,dur:64,floor:50,pace:48,souls:850,hp:24,sp:1.06,dmg:3,keep:1,mix:{chaser:0.7,swarm:1,spitter:0.12,bomber:0.06},elite:0.02,pattern:'pressure',lv:{b:1,x:0}},
+{n:330,dur:66,floor:60,pace:48,souls:850,hp:20,sp:1.15,dmg:3.6,keep:1,mix:{chaser:0.7,swarm:0.9,smasher:0.08,fireslug:0.06,burster:0.08,spitter:0.12,bomber:0.06},elite:0.02,pattern:'augur',event:'slagstorm',lv:{b:1,x:0}},
 {boss:1,dur:120},
 {n:54,dur:52,mix:{chaser:0.7,swarm:1.0,spitter:1.0,tank:0.4,bomber:0.5},elite:0.05,pattern:'stonefall',lv:{b:2,x:1}},
 {n:58,dur:55,mix:{chaser:0.7,swarm:1.1,spitter:1.0,tank:0.45,bomber:0.6},elite:0.06,pattern:'wards',lv:{b:3,x:1}},
@@ -2783,7 +2783,7 @@ const CLASSIC_GROWTH=[2.6,2.6,1.8];
 // closer to true throughput and every ρ had to come down with it.
 // Slagmaw 0.75 -> 0.36 with THE WAVES: a crowd of 45 flatters every area spell, he is one body.
 // Pyraxis and the Worldeater follow in step (1.2, 1.85 before) until waves 11-20 get their own crowds.
-const CLASSIC_RHO=[0.75,0.33,0.75,1.1]; // hulk, slagmaw, pyraxis, worldeater
+const CLASSIC_RHO=[0.75,0.39,0.75,1.1]; // hulk, slagmaw, pyraxis, worldeater
 // classic and rush share the wave machine, the arena and the boss roster
 const waveTable=()=>G.mode==='rush'?RUSH_WAVES:CLASSIC_WAVES;
 const waveCount=()=>waveTable().length;
@@ -7454,12 +7454,14 @@ function pathPool(p,sid){
   }
   return pool;
 }
+// in THE WAVES an evolution is the reward for getting far: before this wave a full spell waits
+const EVO_WAVE=8,evoOpen=()=>!G.yard||!!G.prac||G.wave>=EVO_WAVE;
 // an evolution is a FORK: 'evo' is the first form, 'evob' the second (WEAPONS[id].alt)
 function pushSpellOffer(pool,p,id){
   const w=p.weapons[id],d=WEAPONS[id];
   if(!w)pool.push({kind:'new',id});
   else if(w.lv<d.max)pool.push({kind:'up',id});
-  else if(!w.evo&&!d.ult){pool.push({kind:'evo',id});if(d.alt)pool.push({kind:'evob',id});}
+  else if(!w.evo&&!d.ult&&evoOpen()){pool.push({kind:'evo',id});if(d.alt)pool.push({kind:'evob',id});}
 }
 // hard lock: your own two paths plus Magic Missile, nothing else. With two
 // paths the board always shows one card of each while both have any left, so
@@ -7805,7 +7807,10 @@ function holdArena(dt){
 function pushPool(e,x,y,r,life,pct,col,shape){
   G.fx.push({kind:'pool',ground:1,boss:e||null,x,y,r,t:life,dur:life,pct,tick:0,col:col||'#ff7a1f',shape:shape||'circle'});
 }
+// the hero walks slower than the tells were drawn for: THE WAVES give the time back
+const tellK=()=>!G.yard?1:G.wave<10?1.2:1.08;
 function pushTel(e,x,y,r,dur,pct,col,icon,pool){
+  dur*=tellK();
   G.fx.push({kind:'tel',ground:1,boss:e||null,x,y,r,t:dur,dur,pct,col:col||'#ff7a1f',icon:icon||slamWarnSprite,pool:pool||null});
 }
 function pushSafe(e,x,y,r,life,col,heal){
@@ -9825,8 +9830,8 @@ function pushSweep(e,x,y,opt){
     half:0.18,pct:0.10,tick:0,t:6,dur:6,col:'#ff2d4d'},opt||{}));
 }
 function pushLine(e,x,y,ang,opt){
-  G.fx.push(Object.assign({kind:'line',ground:1,boss:e||null,x,y,ang,len:340,w:44,
-    pct:0.20,t:1.6,dur:1.6,col:'#ffb62e',pool:null},opt||{}));
+  const f=Object.assign({kind:'line',ground:1,boss:e||null,x,y,ang,len:340,w:44,
+    pct:0.20,t:1.6,dur:1.6,col:'#ffb62e',pool:null},opt||{});f.t*=tellK();f.dur*=tellK();G.fx.push(f);
 }
 function pushCone(e,x,y,ang,opt){
   G.fx.push(Object.assign({kind:'cone',ground:1,boss:e||null,x,y,ang,half:0.5,len:220,
@@ -9987,7 +9992,7 @@ const SLAUGHTERHULK={
      bossCast(e,'cleave','MEAT CLEAVER',1.3);
      subFlash('OUT OF THE RED LINE',2.4);
    }else{
-     bossCast(e,'hateful','HATEFUL STRIKE',G.players.length>1?1.4:1.7); // alone there is nobody to trade places with
+     bossCast(e,'hateful','HATEFUL STRIKE',G.players.length>1?1.6:2.1); // alone there is nobody to trade places with
      subFlash(G.players.length>1?'CLOSEST PLAYER TAKES THE HIT':'STEP OUT OF HIS REACH',1.4);
    }
  },
@@ -9999,7 +10004,7 @@ const SLAUGHTERHULK={
      let t=null,bd=1e9;
      for(const p of alive){const d=dist2(e.x,e.y,p.x,p.y);if(d<bd){bd=d;t=p;}}
      if(t&&bd<130*130){
-       bossHit(t,(e.phase===2?0.34:0.26)*(G.players.length>1?1:0.75));
+       bossHit(t,(e.phase===2?0.34:0.26)*(G.players.length>1?1:0.7));
        addText(t.x,t.y-16,'HATEFUL!','#ff4d6d');
        knockPlayer(t,Math.atan2(t.y-e.y,t.x-e.x),34);
        G.fx.push({kind:'boom',x:t.x,y:t.y,r:26,t:0.25,dur:0.25});
@@ -10018,7 +10023,7 @@ const SLAUGHTERHULK={
    if(k==='cleave'){
      const t=nearestPlayer(e,alive);
      const an=t?Math.atan2(t.y-e.y,t.x-e.x):Math.random()*TAU;
-     const solo=G.players.length===1,o={len:190,w:64,pct:solo?0.15:0.20,t:solo?1.6:1.2,dur:solo?1.6:1.2,col:'#ff4d6d'}; // alone: more warning, a softer blow
+     const solo=G.players.length===1,o={len:190,w:64,pct:solo?0.145:0.20,t:solo?1.6:1.2,dur:solo?1.6:1.2,col:'#ff4d6d'}; // alone: more warning, a softer blow
      pushLine(e,e.x,e.y,an,o);
      if(e.phase===2)pushLine(e,e.x,e.y,an+Math.PI,o);
      a.walk=1.6;
@@ -11863,7 +11868,7 @@ function spawnClassicBoss(i){
     hp=Math.max(hp,CLASSIC_RHO[i]*G.waveDPS*CLASSIC_TTK[i]*(d.ttkMul||1));
   // the first boss: a path that burns crowds reads stronger than it is against one body,
   // so half of his price is the same for everybody
-  if(G.yard&&i===0)hp=Math.sqrt(hp*13000*partyMul);
+  if(G.yard&&i===0)hp=Math.sqrt(hp*12000*partyMul);
   G.bossDmgAcc=0;G.bossVulnT=0;
   // the roster's dmg column reads as % of the party's max hp: flat damage was
   // obsolete within a few bosses of charm/rally hp growth, and the 12%/6%

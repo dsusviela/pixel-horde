@@ -146,7 +146,7 @@ for(const school of PATHS){
   // lock and fork, over every pair
   {
     const g=solo(7),G=g.G,p=G.players[0];let bad=null,forks=0,evs=0,both=0,seen=0;
-    G.bossKills=1;G.path2=true;
+    G.bossKills=1;G.path2=true;G.wave=8; // evolutions are offered from wave 8 on
     const W=g.ev('WEAPONS'),P=g.ev('PASSIVES');
     for(const A of ids)for(const B of ids){
       if(A===B)continue;

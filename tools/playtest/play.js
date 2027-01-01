@@ -59,7 +59,8 @@ function ptViewTick(dt){
   const me=G.players[0];if(!me)return;
   let t=me;if(me.dead){const a=G.players.filter(p=>!p.dead);if(a.length)t=a.reduce((m,p)=>dist2(p.x,p.y,me.x,me.y)<dist2(m.x,m.y,me.x,me.y)?p:m);}
   let x=t.x,y=t.y;
-  const A=G.arena||G.camLock,B=G.boss&&!G.boss.dead?G.boss:null;
+  // the hand and the pad cover the bottom of an upright phone: you stand a little above the middle
+  const A=G.arena||G.camLock,B=G.boss&&!G.boss.dead?G.boss:null,hand=H>W?H*0.06/s:0;
   if(arena&&A){
     if(B){ // lean toward the boss, never so far that you leave your own screen
       {const ln=H>W?0.42:PT.lean;x+=clamp((B.x-x)*0.5,-v.w*ln,v.w*ln);}y+=clamp((B.y-y)*0.45,-v.h*0.2,v.h*0.2);
@@ -67,8 +68,8 @@ function ptViewTick(dt){
     const mx=Math.max(0,A.w/2-v.w/2+24),my=Math.max(0,A.h/2-v.h/2+24);
     // the bars at the top cover part of an upright screen: let the view rise past the arena's edge
     const pad=(H>W?150+ptInset.t:64)/s;
-    x=clamp(x,A.x-mx,A.x+mx);y=clamp(y-pad*0.4,A.y-my-pad,A.y+my);
-  }
+    x=clamp(x,A.x-mx,A.x+mx);y=clamp(y+(hand?hand:-pad*0.4),A.y-my-pad,A.y+my+(hand?190/s:0));
+  }else y+=hand;
   const k=PT.snap?1:Math.min(1,dt*(arena?4:7));PT.snap=false;
   v.x+=(x-v.x)*k;v.y+=(y-v.y)*k;
 }
@@ -140,7 +141,7 @@ function ptAltars(g,W,H,top){
     const x=(s.x-v.x)*v.s+W/2,y=(s.y-v.y)*v.s+H/2;if(x<-20||y<top||x>W+20||y>H-20)continue;
     const B=SPOTS[s.id],can=s.price!=null&&G.souls>=s.price,near=G.players.some(p=>!p.dead&&dist2(p.x,p.y,s.x,s.y)<90*90),f=s.r*v.s+6;
     ptAt(g,B.name,x,y+f,13,s.on?'#e0ccff':'#8d8399');
-    ptAt(g,!s.on?'WAKES WHEN BOSS '+(B.wake/5)+' FALLS':s.full?(s.id==='life'?'READY':'FULL'):can?'STAND HERE: '+s.price+' SOULS':(s.price-G.souls)+' MORE SOULS',x,y+f+15,12,can?'#ffffff':'#c9bfae');
+    ptAt(g,!s.on?(B.wake%5?'WAKES AFTER WAVE '+B.wake:'WAKES WHEN BOSS '+(B.wake/5)+' FALLS'):s.spin>0?(s.show?RELICS[s.show].name:'...'):s.full?(s.id==='life'?'READY':'FULL'):can?'STAND HERE: '+s.price+' SOULS':(s.price-G.souls)+' MORE SOULS',x,y+f+15,12,can?'#ffffff':'#c9bfae');
     if(near)ptAt(g,B.desc,x,y+f+29,12,'#c9a4ff');
   }
 }
@@ -211,7 +212,8 @@ renderHUD=function(){
   }
   // the party: you first and largest
   let py=tall?Math.max(I.t+62,y+4):I.t+60;const px=I.l+8,pTop=py;let hud=py;
-  if(G.yard){const w=Math.min(176,W-I.l-I.r-168);hud=ptPurse(g,W-I.r-8-w,py,w);if(G.yard.life){ptLine(g,'SECOND LIFE READY',W-I.r-8,hud+2,12,'#c9a4ff',w,'right');hud+=16;}}
+  if(G.yard){const w=Math.min(176,W-I.l-I.r-168);hud=ptPurse(g,W-I.r-8-w,py,w);if(G.yard.life){ptLine(g,'SECOND LIFE READY',W-I.r-8,hud+2,12,'#c9a4ff',w,'right');hud+=16;}
+    if(G.x2T>0||G.oneT>0)ptAt(g,G.x2T>0?'DOUBLE SOULS '+Math.ceil(G.x2T):'DEATH IN ONE HIT '+Math.ceil(G.oneT),cx,hud+6,14,'#e0ccff');}
   G.players.forEach((p,i)=>{
     const me=i===0,w=me?96:62,h=me?11:7;
     g.fillStyle='rgba(18,12,24,0.5)';g.fillRect(px-3,py-3,w+46,me?25:20);
@@ -233,7 +235,7 @@ renderHUD=function(){
   const v=PT.view,taken=[],edge=(x,yw,col,r,lab)=>{
     const sx=(x-v.x)*v.s+W/2,sy=(yw-v.y)*v.s+H/2;
     if(sx>0&&sy>0&&sx<W&&sy<H)return;
-    const ax=clamp(sx,I.l+20,W-I.r-20),low=PT.stick.id!==null&&Math.abs(ax-PT.stick.ox)<96?Math.max(H*0.5,Math.min(H-I.b-22,PT.stick.oy-74)):H-I.b-22,up=sy>H/2?-1:1;let ay=clamp(sy,hud+16,low);
+    const ax=clamp(sx,I.l+20,W-I.r-20),low=(PT.stick.id!==null||PT.pad.mode==='fixed')&&Math.abs(ax-PT.stick.ox)<96?Math.max(H*0.5,Math.min(H-I.b-22,PT.stick.oy-74)):H-I.b-22,up=sy>H/2?-1:1;let ay=clamp(sy,hud+16,low);
     for(let n=0;n<4&&taken.some(t=>Math.abs(t[0]-ax)<90&&Math.abs(t[1]-ay)<(lab&&t[2]?34:16));n++)ay+=up*18; // two arrows for one corner stand apart
     taken.push([ax,ay,lab]);const an=Math.atan2(sy-ay,sx-ax);
     g.save();g.translate(ax,ay);g.rotate(an);g.fillStyle=col;g.strokeStyle='rgba(0,0,0,0.7)';g.lineWidth=2;
@@ -265,7 +267,7 @@ renderHUD=function(){
   const pay=G.yard&&!G.arena&&!G.yard.buys&&nextSpot();
   if(pay&&G.souls>=pay.price&&G.state==='play'&&!(G.flashT>0)&&!(G.subFlashT>0)&&G.waveState==='fight')ptWrap(g,ptL('YOUR SOULS CAN BUY: FOLLOW THE VIOLET ARROW, STAND ON THE ALTAR','TUS ALMAS YA COMPRAN: SIGUE LA FLECHA VIOLETA Y PÁRATE EN EL ALTAR'),cx,fy,14,'#ffffff',Math.min(420,W-40),3,1);
   if(me0)renderTally(g,W,H-I.b,tall?W/330:W/680,[me0]);
-  if(PT.hint>0&&G.state==='play'){g.globalAlpha=Math.min(1,PT.hint);ptWrap(g,PT.hintMsg,cx,H-I.b-120,15,'#ffffff',Math.min(420,W-50),3);g.globalAlpha=1;}
+  if(PT.hint>0&&G.state==='play'){g.globalAlpha=Math.min(1,PT.hint);ptWrap(g,PT.hintMsg,cx,PT.pad.mode==='fixed'&&tall?PT.stick.oy-130:H-I.b-120,15,'#ffffff',Math.min(420,W-50),3);g.globalAlpha=1;}
   g.restore();
 };
 // ---------- the cards ----------
@@ -283,7 +285,7 @@ drawCard=function(g,C,x,y,w,h,k,o,S){
   if(!ptCarding)return ptCard0(g,C,x,y,w,h,k,o,S);
   const i=ptCarding.offers.findIndex(f=>f.card===C);PT.spots.push({x,y,w,h,i,take:1});
   // a finger has no cursor: nothing is lit until it is touched
-  ptCard0(g,C,x,y,w,h,k,ptKeys||ptCarding.done?o:Object.assign({},o,{sel:PT.press&&PT.press.i===i&&PT.press.take}),S);
+  ptCard0(g,C,x,y,w,h,k,ptKeys||ptCarding.done?o:Object.assign({},o,{play:false,sel:PT.press&&PT.press.i===i&&PT.press.take}),S);
 };
 renderPathRow=function(g,pick,x,y,W,H,k,stack){ // the same sums as the game's, for MORE and the tabs
   const n=pick.offers.length-3;
@@ -573,15 +575,15 @@ function ptStart(sc){
   PT.plan={0:sc.ask?[PT.myPath]:[]};PT.feed.length=0;PT.err=null;
   resize();ptJoin(Math.max(PT.mates,sc.mates||0));sc.go();
   PT.snap=true;PT.zoomK=1;G.cam.x=G.cam.y=0;ptViewTick(0.016);
-  PT.hint=7;PT.hintMsg=ptL('PUT YOUR THUMB ANYWHERE AND SLIDE. SPELLS CAST THEMSELVES.','PON EL PULGAR DONDE QUIERAS Y DESLIZA. LOS HECHIZOS SALTAN SOLOS.');
+  PT.hint=7;PT.hintMsg=PT.pad.mode==='fixed'?ptL('THUMB ON THE PAD TO MOVE. SPELLS CAST THEMSELVES.','PULGAR EN EL MANDO PARA MOVERTE. LOS HECHIZOS SALTAN SOLOS.'):ptL('PUT YOUR THUMB ANYWHERE AND SLIDE. SPELLS CAST THEMSELVES.','PON EL PULGAR DONDE QUIERAS Y DESLIZA. LOS HECHIZOS SALTAN SOLOS.');
   PT.tip=sc.tip?ptL(sc.tip[0],sc.tip[1]):null;PT.hold=false;
-  ptStickEnd();ptShow(null);
+  ptPadLay();ptStickEnd();ptShow(null);
 }
 
 // ---------- one tick of the page ----------
 const ptUpdate0=update;
 update=function(dt){
-  const t0=performance.now();ptGovern();
+  const t0=performance.now();ptGovern();ptStickTick(dt);
   if(PT.pulse>0)PT.pulse--;
   if(PT.frozen){ptMenuPad(pollPads());return;}
   try{
@@ -706,6 +708,13 @@ const PT_UI={
     box.appendChild(ptTap(ptEl('button','btn go',ptL('Keep playing','Seguir jugando')),()=>ptShow(null)));
     box.appendChild(ptTap(ptEl('button','btn',ptL('Try something else','Probar otra cosa')),ptHome));
     box.appendChild(ptTap(ptEl('button','btn',ptL('Start this one again','Empezar de nuevo')),ptAgain));
+    const seg=(label,k,L)=>{
+      const q=ptEl('div','row');q.appendChild(ptEl('span',null,label));const g=ptEl('div','seg');
+      for(const [v,t] of L)g.appendChild(ptTap(ptEl('button',PT.pad[k]===v?'on':'',t),()=>{ptPadSet(k,v);ptShow('pause');}));
+      q.appendChild(g);box.appendChild(q);
+    };
+    seg(ptL('Pad','Mando'),'mode',[['fixed',ptL('Stays put','Fijo')],['follow',ptL('Follows thumb','Sigue al pulgar')]]);
+    if(PT.pad.mode==='fixed')seg(ptL('Pad place','Lugar del mando'),'place',[['left',ptL('Left','Izq.')],['centre',ptL('Centre','Centro')],['right',ptL('Right','Der.')]]);
     if(!G.prac&&!G.boss&&!isBossWave(G.wave)&&G.state==='play'){
       box.appendChild(ptTap(ptEl('button','btn',ptL('Give 3 level-ups now','Dar 3 mejoras ahora')),()=>{grantLevels(3);ptShow(null);}));
       box.appendChild(ptEl('p','small',ptL('Test shortcut, not in the real game.','Atajo de prueba, no existe en el juego.')));
@@ -735,26 +744,57 @@ ptTap(document.getElementById('ptSnd'),()=>ptMute(!PT.muted));
 ptSndIcon();
 
 // ---------- the thumb ----------
-const PT_R=46; // px of travel for full speed; the base trails a thumb that goes further
-function ptStickEnd(){const s=PT.stick;s.id=null;s.x=s.y=0;ptRoot.classList.remove('stick');}
+// THE PAD stands still: one place on the glass, and the direction is simply where the thumb is from
+// its middle, wherever in the lower part of the screen the thumb came down. 'follow' is the old pad,
+// whose base appears under the thumb and trails it.
+// Nobody looks at the pad, and hands creep. So the middle that counts (cx, cy) never lags more than
+// PT.slack px behind the thumb: turning back takes a short swipe from wherever the thumb has got to,
+// and it slides home to the painted middle by itself. Settings measured with test-thumb.mjs.
+const PT_R=46,PT_RUN=24,PT_DEAD=7; // the knob's reach; px from the middle for full speed; below this it stands
+PT.pad={place:'centre',mode:'fixed'};
+try{const q=JSON.parse(localStorage.getItem('ph_pad')||'{}');if(/^(left|centre|right)$/.test(q.place))PT.pad.place=q.place;if(/^(fixed|follow)$/.test(q.mode))PT.pad.mode=q.mode;}catch(e){}
+function ptPadSet(k,v){PT.pad[k]=v;try{localStorage.setItem('ph_pad',JSON.stringify(PT.pad));}catch(e){}ptStickEnd();ptPadLay();}
+// sideways there is no thumb in the middle: 'centre' stands at the left there
+function ptPadLay(){
+  const W=innerWidth,H=innerHeight,I=ptInset,tall=H>W,p=PT.pad.place,s=PT.stick,m=tall?Math.max(78,W*0.25):118;
+  ptRoot.classList.toggle('fixed',PT.pad.mode==='fixed');if(PT.pad.mode!=='fixed')return;
+  s.ox=p==='right'?W-I.r-m:p==='left'||!tall?I.l+m:W/2;s.oy=H-I.b-(G.prac&&tall?72:0)-(tall?clamp(H*0.155,92,136):clamp(H*0.27,84,110));
+  ptStickDraw(s.ox,s.oy);
+}
+function ptStickEnd(){const s=PT.stick;s.id=null;s.x=s.y=0;ptRoot.classList.remove('stick');if(PT.pad.mode==='fixed')ptStickDraw(s.ox,s.oy);}
 function ptStickDraw(px,py){const s=PT.stick;ptBase.style.transform='translate('+s.ox+'px,'+s.oy+'px)';ptKnob.style.transform='translate('+px+'px,'+py+'px)';}
+function ptStickTick(dt){const s=PT.stick;if(s.id===null||PT.pad.mode!=='fixed')return;const k=1-Math.exp(-dt*PT.home);s.cx+=(s.ox-s.cx)*k;s.cy+=(s.oy-s.cy)*k;ptStickAt(s.X,s.Y);}
+PT.slack=36;PT.home=1;
+function ptStickAt(X,Y){
+  const s=PT.stick;let dx=X-s.ox,dy=Y-s.oy,d=Math.hypot(dx,dy);
+  if(PT.pad.mode==='fixed'){
+    s.X=X;s.Y=Y;dx=X-s.cx;dy=Y-s.cy;d=Math.hypot(dx,dy);
+    if(d>PT.slack){const q=1-PT.slack/d;s.cx+=dx*q;s.cy+=dy*q;dx-=dx*q;dy-=dy*q;d=PT.slack;}
+    const k=d<PT_DEAD?0:Math.min(1,0.35+0.65*(d-PT_DEAD)/(PT_RUN-PT_DEAD))/d,c=PT_R/Math.max(PT_RUN,d);
+    s.x=dx*k;s.y=dy*k;ptStickDraw(s.ox+dx*c,s.oy+dy*c);return;
+  }
+  if(d>PT_R){s.ox+=dx*(1-PT_R/d);s.oy+=dy*(1-PT_R/d);dx*=PT_R/d;dy*=PT_R/d;d=PT_R;}
+  s.x=d<5?0:dx/PT_R;s.y=d<5?0:dy/PT_R;ptStickDraw(s.ox+dx,s.oy+dy);
+}
+// where a thumb may come down: the lower part, and sideways the pad's own half
+function ptPadTakes(X,Y){
+  const W=innerWidth,H=innerHeight,s=PT.stick;if(PT.pad.mode!=='fixed')return true;
+  return H>W?Y>H*0.45:Y>H*0.3&&Math.abs(X-s.ox)<W*0.45;
+}
 screenC.addEventListener('pointerdown',e=>{
   ptKeys=false;
   if(PT.screen==='draft'){ptCardDown(e);return;}
   if(G.state==='slot'){PT.pulse=3;return;}
   if(PT.stick.id!==null)return;
-  const s=PT.stick;s.id=e.pointerId;s.ox=e.clientX;s.oy=e.clientY;s.x=s.y=0;
+  if(!ptPadTakes(e.clientX,e.clientY)){ptRoot.classList.remove('ping');void ptBase.offsetWidth;ptRoot.classList.add('ping');return;} // show where the pad is
+  const s=PT.stick;s.id=e.pointerId;if(PT.pad.mode!=='fixed'){s.ox=e.clientX;s.oy=e.clientY;}s.cx=s.ox;s.cy=s.oy;
   try{screenC.setPointerCapture(e.pointerId);}catch(err){}
-  ptStickDraw(s.ox,s.oy);ptRoot.classList.add('stick');
+  ptRoot.classList.add('stick');ptStickAt(e.clientX,e.clientY);
 });
-addEventListener('pointermove',e=>{
-  const s=PT.stick;if(s.id!==e.pointerId)return;
-  let dx=e.clientX-s.ox,dy=e.clientY-s.oy,d=Math.hypot(dx,dy);
-  if(d>PT_R){s.ox+=dx*(1-PT_R/d);s.oy+=dy*(1-PT_R/d);dx*=PT_R/d;dy*=PT_R/d;d=PT_R;}
-  s.x=d<5?0:dx/PT_R;s.y=d<5?0:dy/PT_R;ptStickDraw(s.ox+dx,s.oy+dy);
-});
+addEventListener('pointermove',e=>{if(PT.stick.id===e.pointerId)ptStickAt(e.clientX,e.clientY);});
 for(const n of['pointerup','pointercancel','lostpointercapture'])addEventListener(n,e=>{if(PT.stick.id===e.pointerId)ptStickEnd();ptCardUp(e);});
 addEventListener('blur',ptStickEnd);
+const ptResize0=resize;resize=function(){ptResize0();ptPadLay();};addEventListener('resize',ptPadLay);
 // no page scroll, pinch, double-tap zoom, selection or callout
 screenC.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
 document.addEventListener('touchmove',e=>{if(e.touches.length>1||!(e.target.closest&&e.target.closest('#ptPanel')))e.preventDefault();},{passive:false});
@@ -763,4 +803,5 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(!PT.frozen&&(PT.screen===null||PT.screen==='draft'))ptShow('pause');try{if(AC)AC.suspend();}catch(e){}}
   else try{if(AC)AC.resume();}catch(e){}
 });
+ptPadLay();
 ptShow('start');

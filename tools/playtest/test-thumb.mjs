@@ -9,13 +9,13 @@ const [,,PAGE,MIN='6']=process.argv,html=fs.readFileSync(PAGE);
 const srv=http.createServer((q,r)=>{r.setHeader('content-type','text/html');r.end(html);}).listen(0),br=await chromium.launch();
 const HANDS=[['steady hand',{jit:0,drift:0,fix:1}],['jitter, drift, and presses 20 to 90 px out',{jit:8,drift:60,fix:1,reach:1}],['jitter 6-10, drift 60, corrects itself',{jit:8,drift:60,fix:1}],['the same, never corrects',{jit:8,drift:60,fix:0}]];
 const TRY=process.env.TRY?JSON.parse(process.env.TRY):null; // '[[slack,home],...]': other settings of the fixed pad
-for(const size of TRY?[[390,844]]:[[390,844],[844,390]])for(const [name,h] of HANDS)for(const mode of TRY?['follow',...TRY]:['follow','fixed']){
+for(const size of TRY?[[390,844]]:[[390,844],[844,390]])for(const [name,h] of HANDS)for(const mode of TRY||['land']){
   const pg=await br.newPage({viewport:{width:size[0],height:size[1]},hasTouch:true});pg.on('pageerror',e=>console.log('PAGEERROR',e.message));
   await pg.goto('http://localhost:'+srv.address().port+'/');
-  const r=await pg.evaluate(([mode,h,MIN])=>{if(Array.isArray(mode)){[PT.slack,PT.home]=mode;mode='fixed';}
-    window.requestAnimationFrame=()=>0;render=()=>{};ptPadSet('mode',mode);PT.mates=0;ptStart(PT_SCENES[0]);ptShow(null);
+  const r=await pg.evaluate(([mode,h,MIN])=>{if(Array.isArray(mode)){[PT.slack,PT.home]=mode;mode='land';}
+    window.requestAnimationFrame=()=>0;render=()=>{};PT.mates=0;ptStart(PT_SCENES[0]);ptShow(null);
     let a=7;const rnd=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}; // the hand's own dice
-    const p=G.players[0],W=innerWidth,H=innerHeight,C=mode==='fixed'?[PT.stick.ox,PT.stick.oy]:[W*0.6,H*0.8],ang=(x,y)=>Math.atan2(y,x),gap=(x,y)=>Math.abs(Math.atan2(Math.sin(x-y),Math.cos(x-y)));
+    const p=G.players[0],W=innerWidth,H=innerHeight,C=[W*0.6,H*0.8],ang=(x,y)=>Math.atan2(y,x),gap=(x,y)=>Math.abs(Math.atan2(Math.sin(x-y),Math.cos(x-y)));
     const send=(type,x,y)=>(type==='pointerdown'?screenC:window).dispatchEvent(new PointerEvent(type,{pointerId:5,clientX:x,clientY:y,bubbles:true}));
     let want=0,mind=0,due=0,next=1,X=C[0]+30,Y=C[1],dr=[0,0],dv=[0,0],dn=0,fix=[0,0],seen=[],turnAt=-1,turns=[],off=0,n=0,still=0,j=[0,0],miss=0,R=40;
     send('pointerdown',X,Y);const dt=1/60,N=MIN*3600;

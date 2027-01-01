@@ -30,7 +30,7 @@ for(const NP of (process.env.NP?process.env.NP.split(",").map(Number):[1,2,3,4])
     // actually happen (at 4x the bot one-shot the forge before a slug
     // arrived and killed smashers mid-rush); the 4x kicks in from wave 4 to
     // keep the boss fight short
-    for(const p of G.players){p.hp=p.maxhp;p.invuln=1;p.dmgMul=G.wave<=9?2:3;}
+    for(const p of G.players){p.hp=p.maxhp;p.invuln=1;p.dmgMul=2;}
     // every row is drafted (a forced finish with rows still open discards them
     // — P2/P3 would never get their PATH)
     if(G.state==='levelup'){for(const pk of G.levelupPicks)if(!pk.done)g.ev('takeOffer')(pk,true);if(G.levelupPicks.every(pk=>pk.done))g.ev('finishLevelup')();continue;}

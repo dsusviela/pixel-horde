@@ -550,7 +550,7 @@ if(PATHS.indexOf('blood')>=0){
   }
   {
     const {a,ev,G}=set();a.pas.stubborn=2;a.invuln=0;a.hp=10;ev('bossHit')(a,0.4);
-    const saved=!a.dead&&a.hp>=a.maxhp*0.24;a.invuln=0;a.hp=10;ev('bossHit')(a,0.4);const second=a.dead;
+    const saved=!a.dead&&a.hp>=a.maxhp*0.24;a.invuln=a.bigCd=0;a.hp=10;ev('bossHit')(a,0.4);const second=a.dead;
     a.dead=false;a.hp=a.maxhp;a.pv.stub=0;a.invuln=0;ev('bossHit')(a,3);
     say(saved&&second&&a.dead,'stubborn heart: refuses one killing blow, not two in a row, and never a wipe');
   }

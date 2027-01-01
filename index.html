@@ -3376,7 +3376,7 @@ function bossHit(p,pct){
   if(pct<=0||p.dead||p.invuln>0)return;
   // THE WAVES count one hit at a time: between bosses the breath after a hit covers
   // everything, in a fight two big blows never land as one
-  if(G.yard&&(p.bigCd>0||!G.boss&&p.hurtCd>0))return;
+  if(G.yard&&pct<0.5&&(p.bigCd>0||!G.boss&&p.hurtCd>0))return; // a wipe is a wipe
   const dmg=guardHit(p,p.maxhp*pct*BOSS_DMG_MUL*bossFury());
   if(dmg<=0)return;
   p.hp-=dmg;p.flash=0.15;sfx('hurt');
@@ -9255,7 +9255,7 @@ const WORLDEATER={
        G.shake=12;sfx('oblivion');flash('REMEMBRANCE');
        const A=G.arena;
        G.fx.push({kind:'boom',x:A?A.x:e.x,y:A?A.y:e.y,r:A?Math.max(A.w,A.h)*0.6:400,t:0.5,dur:0.5});
-       for(const p of G.players)if(!p.dead){p.hurtCd=0;p.invuln=0;bossHit(p,0.20);}
+       for(const p of G.players)if(!p.dead){p.hurtCd=0;p.bigCd=0;p.invuln=0;bossHit(p,0.20);}
      }
    }
    // the devoured floor bites like Pyraxis creep, but forever
@@ -9436,7 +9436,7 @@ const WORLDEATER={
        a.wipes++;a.enrageT=20;a.lastTick=99;G.shake=16;sfx('oblivion');flash('OBLIVION');
        const A=G.arena;
        G.fx.push({kind:'boom',x:A?A.x:e.x,y:A?A.y:e.y,r:A?Math.max(A.w,A.h):500,t:0.6,dur:0.6});
-       for(const p of G.players)if(!p.dead){p.hurtCd=0;p.invuln=0;bossHit(p,a.wipes>=2?3.0:0.55);}
+       for(const p of G.players)if(!p.dead){p.hurtCd=0;p.bigCd=0;p.invuln=0;bossHit(p,a.wipes>=2?3.0:0.55);}
        return;
      }
      a.ringT-=dt;
@@ -13203,11 +13203,11 @@ function yardRise(p){
 const SAFE_T=1.3;
 function shoveOff(p){
   p.hurtCd=SAFE_T;
-  for(const e of G.enemies){
+  after(0.04,()=>{for(const e of G.enemies){ // a beat later: what a build does when hit (STONE ANSWERS) still finds them close
     if(e.dead||e.boss||e.fixed||e.noTouch||e.msp!=null)continue;
     const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy)||1;if(d>72)continue;
-    const k=(86-d)*(e.r>8?0.5:1);e.x+=dx/d*k;e.y+=dy/d*k;e.stunT=Math.max(e.stunT||0,0.8);
-  }
+    const k=(86-d)*(e.r>8?0.5:1);e.x+=dx/d*k;e.y+=dy/d*k;e.offT=0.8;
+  }});
   G.fx.push({kind:'boom',x:p.x,y:p.y,r:44,t:0.2,dur:0.2,col:'#e8ecf2'});
 }
 // low on health: a heart comes up on the open side, close by, not more than one in a while
@@ -14080,6 +14080,7 @@ function update(dt){
     if(e.slowT>0){e.slowT-=dt;sp*=e.slow;}else e.slow=1;
     // dazed by a Bizarre Mirage: rooted, wearing a crown of stars, +30% damage
     // taken (applied in damageEnemy). Bosses only carry the vuln window.
+    if(e.offT>0){e.offT-=dt;sp=0;} // thrown off a hero: catching its feet
     if(e.stunT>0){
       e.stunT-=dt;
       if(!e.boss)sp=0;

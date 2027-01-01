@@ -4339,7 +4339,7 @@ definePath('storm',{
       // the tallest thing near draws the bolt: a boss you run past, not over, is struck from the end of the line
       if(b&&!on&&!b.dead&&b.vulnMul!==0&&dist2(b.x,b.y,x2,y2)<(150+b.r)*(150+b.r)){stFx(x2,y2,b.x,b.y,3);damageEnemy(b,dmg*1.2,p);}
       G.fx.push({kind:'stline',x:x1,y:y1,x1,y1,x2,y2,w,seed:(x1|0)&63,t:0.42,dur:0.42});
-      if(c.alt&&!c.echo)plant(p,{kind:'strail',x:x1,y:y1,x1,y1,x2,y2,r:w,dps:dmg*0.85,tick:0.25,seed:(x1|0)&63,t:2.6},2);
+      if(c.alt&&!c.echo)plant(p,{kind:'stlive',x:x1,y:y1,x1,y1,x2,y2,r:w,dps:dmg*0.85,tick:0.25,seed:(x1|0)&63,t:2.6},2);
       G.shake=Math.max(G.shake,2);sfx('stline');c.crText(x2,y2);
     },
     clap(p,c){
@@ -4391,7 +4391,7 @@ definePath('storm',{
         g.globalAlpha=1;},
       glow(f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],f.w*1.4,STORM.mid,0.4*k);}
     },
-    strail:{ // LIVE RAIL: the line that stays
+    stlive:{ // LIVE RAIL: the line that stays. Not 'strail': that name is Infernal Evocation's, and it took this one's tick
       tick(f,dt){f.tick-=dt;if(f.tick<=0){f.tick+=0.25;foesOnLine(f.x1,f.y1,f.x2,f.y2,f.r*0.7,e=>damageEnemy(e,f.dps*0.25,f.own));}},
       draw(g,f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);g.globalAlpha=Math.min(0.85,f.t*2);stBolt(g,a[0],a[1],b[0],b[1],f.seed,1,4);stBolt(g,a[0],a[1],b[0],b[1],f.seed+31,1,7);g.globalAlpha=1;},
       glow(f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],12,STORM.mid,0.16);}

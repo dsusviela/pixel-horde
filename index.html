@@ -1155,7 +1155,7 @@ const ES={
   // mode select
   'CHOOSE YOUR QUEST':'ELIGE TU GESTA',
   // the PATH (school) screen
-  'CHOOSE YOUR PATH':'ELIGE TU SENDA','PICK YOUR FIRST SPELL':'ELIGE TU PRIMER HECHIZO',
+  'CHOOSE YOUR PATH':'ELIGE TU SENDA','PICK YOUR FIRST SPELL':'ELIGE TU PRIMER HECHIZO','PICK ITS FIRST SPELL':'ELIGE SU PRIMER HECHIZO','MISSED!':'¡FALLÓ!','SHOVED':'¡EMPUJÓN!',
   'YOU WILL FIND THE OTHER TWO LATER':'LOS OTROS DOS LOS ENCONTRARÁS MÁS ADELANTE',
   'PATH OF DESTRUCTION':'SENDA DE LA DESTRUCCIÓN','PATH OF ILLUSION':'SENDA DE LA ILUSIÓN','PATH OF NECROMANCY':'SENDA DE LA NIGROMANCIA',
   'heavy fire — easy to start, hard to stop':'fuego pesado — fácil de empezar, difícil de parar',
@@ -9739,6 +9739,10 @@ const SLAUGHTERHULK={
        knockPlayer(t,Math.atan2(t.y-e.y,t.x-e.x),34);
        G.fx.push({kind:'boom',x:t.x,y:t.y,r:26,t:0.25,dur:0.25});
        sfx('slam');G.shake=Math.max(G.shake,6);
+     }else if(G.players.length===1){
+       // alone, out of his reach is where you were told to be: he misses and stands winded
+       addText(e.x,e.y-e.r-10,'MISSED!','#ffe94a');addParticles(e.x,e.y,'#ffe94a',12,90);
+       a.walk=e.phase===2?1.6:2.2;return;
      }else{
        // nobody in reach: it works itself up instead
        e.dmg*=1.12;flash('IT GROWS IMPATIENT');subFlash('NOBODY IN REACH — IT HITS HARDER NOW',2.4);
@@ -15993,7 +15997,7 @@ function renderLevelup(vw,vh){
   let title='LEVEL UP!  CHOOSE A BOON',tcol='#ffe94a',sub=null;
   if(secondPath){title='CHOOSE A SECOND PATH';tcol='#ffd23e';sub='IT JOINS THE FIRST: FROM NOW ON IT CHANGES EVERY HIT YOU LAND';}
   else if(schoolPick){title='CHOOSE YOUR PATH';tcol='#c9a4ff';sub='ALL YOUR SPELLS COME FROM IT. A SECOND ONE OPENS WHEN THE FIRST BOSS FALLS';}
-  else if(firstSpell){title='PICK YOUR FIRST SPELL';tcol='#c9a4ff';sub='IT CASTS BY ITSELF. YOU WILL FIND THE OTHERS LATER';}
+  else if(firstSpell){title=G.levelupPicks.some(pk=>!pk.done&&pk.chain&&pk.p.school2)?'PICK ITS FIRST SPELL':'PICK YOUR FIRST SPELL';tcol='#c9a4ff';sub='IT CASTS BY ITSELF. YOU WILL FIND THE OTHERS LATER';}
   const ts=Math.min(13*k,(vw-16*k)/uiTextW(tr(title),1));
   text(ctx,title,vw/2,8*k,ts,tcol,'center');
   if(sub){const s=Math.min(8*k,(vw-16*k)/uiTextW(tr(sub),1));text(ctx,sub,vw/2,24*k,s,'#d8c9a3','center');}

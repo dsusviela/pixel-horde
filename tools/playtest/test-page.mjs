@@ -64,8 +64,8 @@ async function pickCard(i,pic){
     q=await spot(i,false)||await spot(3,false);if(!q)return;await pg.touchscreen.tap(...q);await pg.waitForTimeout(250);if(pic)await shot('more'+n);
   }
 }
-let down=false,drafts=0,moved=0,last=null,ang=0,shots=0,res='ran';await pg.waitForTimeout(250);if(A.pad)await ev(p=>{const [m,l]=p.split(':');ptPadSet('mode',m);if(l)ptPadSet('place',l);},A.pad);
-let [ox,oy]=await ev(()=>PT.pad.mode==='fixed'?[PT.stick.ox,PT.stick.oy]:[innerWidth*0.7,innerHeight*0.78]);const log=[],states={};
+let down=false,drafts=0,moved=0,last=null,ang=0,shots=0,res='ran';await pg.waitForTimeout(250);
+let [ox,oy]=await ev(()=>[innerWidth*0.7,innerHeight*0.78]);const log=[],states={};
 const touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y,id:1,force:1}]});
 if(+A.fast>1)await ev(n=>{const u=update;update=dt=>{for(let i=0;i<n&&!PT.frozen&&G.state!=='levelup';i++)u(1/60);if(G.state==='levelup'||PT.frozen)u(1/60);};},+A.fast);
 if(A.guard){ // a thumb that is steering when the cards open must choose nothing, nor a tap in the first 0.4 s

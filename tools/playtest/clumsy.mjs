@@ -58,7 +58,7 @@ export function clumsy(seed){
     if(t>=dn){dn=t+2.5+rnd()*2;const q=rnd()*6.283,m=60*rnd();dv=[(Math.cos(q)*m-dr[0])/2.5,(Math.sin(q)*m-dr[1])/2.5];}
     if(t<dn-0.5){dr[0]+=dv[0]*dt;dr[1]+=dv[1]*dt;}
     if(n%3===0){const q=rnd()*6.283,m=6+rnd()*4;j=[Math.cos(q)*m,Math.sin(q)*m];}
-    const C=PT.pad.mode==='fixed'?[PT.stick.ox,PT.stick.oy]:[innerWidth*0.6,innerHeight*0.8],k=1-Math.exp(-dt/0.045);
+    const C=[innerWidth*0.6,innerHeight*0.8],k=1-Math.exp(-dt/0.045);
     if(!down){X=C[0]+dr[0]*0.3;Y=C[1]+dr[1]*0.3;send('pointerdown',X,Y);down=true;} // it finds the pad again when it comes back
     X+=(C[0]+mx*R+dr[0]+j[0]-X)*k;Y+=(C[1]+my*R+dr[1]+j[1]-Y)*k;send('pointermove',X,Y);
   };

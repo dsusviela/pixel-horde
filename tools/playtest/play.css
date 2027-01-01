@@ -16,11 +16,7 @@ canvas#screen{position:fixed;inset:0;width:100%;height:100%;touch-action:none;}
 #ptBase,#ptKnob{position:fixed;left:0;top:0;border-radius:50%;pointer-events:none;z-index:2;opacity:0;transition:opacity .12s;}
 #ptBase{width:112px;height:112px;margin:-56px 0 0 -56px;border:2px solid rgba(255,255,255,.22);background:rgba(10,8,16,.18);}
 #ptKnob{width:52px;height:52px;margin:-26px 0 0 -26px;background:rgba(232,224,208,.38);}
-#pt.playing.fixed #ptBase,#pt.playing.fixed #ptKnob{opacity:.62;}
-#pt.playing.fixed.bare #ptBase,#pt.playing.fixed.bare #ptKnob{opacity:0;}
-#pt.stick #ptBase,#pt.stick #ptKnob,#pt.stick.playing.fixed #ptBase,#pt.stick.playing.fixed #ptKnob{opacity:1;}
-#pt.ping #ptBase{animation:ptPing .5s;}
-@keyframes ptPing{30%{border-color:#ffe94a;background:rgba(255,233,74,.3);}}
+#pt.stick #ptBase,#pt.stick #ptKnob{opacity:1;}
 /* full-screen panels: start, pick, draft, pause, end */
 #ptPanel{position:fixed;inset:0;z-index:5;display:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;
   background:rgba(11,8,16,.94);padding:calc(var(--safe-t) + 14px) calc(var(--safe-r) + 16px) calc(var(--safe-b) + 18px) calc(var(--safe-l) + 16px);}

@@ -2708,10 +2708,10 @@ const CLASSIC_WAVES=[
 // before the count is spent (see tickSets). hp: health against the ETYPES column,
 // authored, so that a level makes you stronger. souls: what the whole count pays. sp: how fast they walk. keep: chest
 // carriers. lv.b: levels the wave's gems add up to. name: said by the banner.
-{n:34,dur:54,floor:24,pace:18,souls:200,hp:3.2,sp:0.62,dmg:0.6,mix:{chaser:1,swarm:0.12},elite:0,lv:{b:3,x:0},name:'THE DEAD WALK'},
-{n:52,dur:56,floor:28,pace:26,souls:300,hp:3.4,sp:0.7,dmg:0.6,keep:1,mix:{chaser:1,swarm:0.4},elite:0,lv:{b:3,x:0},name:'THE DEAD KEEP COMING'},
-{n:84,dur:58,floor:33,pace:34,souls:380,hp:3.9,sp:0.8,dmg:0.7,keep:1,mix:{chaser:0.85,swarm:0.6,spitter:0.12},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
-{n:118,dur:60,floor:36,pace:40,souls:460,hp:4.9,sp:0.9,dmg:0.8,keep:1,mix:{chaser:0.6,swarm:1.1,spitter:0.12,tank:0.04},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
+{n:46,dur:54,floor:24,pace:18,souls:200,hp:2.9,sp:0.85,dmg:0.6,mix:{chaser:1,swarm:0.12},elite:0,lv:{b:3,x:0},name:'THE DEAD WALK'},
+{n:68,dur:56,floor:28,pace:26,souls:300,hp:3.2,sp:0.9,dmg:0.6,keep:1,mix:{chaser:1,swarm:0.4},elite:0,lv:{b:3,x:0},name:'THE DEAD KEEP COMING'},
+{n:98,dur:58,floor:33,pace:34,souls:380,hp:3.7,sp:0.95,dmg:0.7,keep:1,mix:{chaser:0.85,swarm:0.6,spitter:0.12},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
+{n:125,dur:60,floor:36,pace:40,souls:460,hp:4.8,sp:0.98,dmg:0.8,keep:1,mix:{chaser:0.6,swarm:1.1,spitter:0.12,tank:0.04},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
 {boss:0,dur:90,adds:17},
 {n:235,dur:62,floor:44,pace:48,souls:600,hp:5,sp:0.9,dmg:1.3,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.14,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
 {n:215,dur:60,floor:46,pace:48,souls:700,hp:10,sp:1,dmg:2.4,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.1,burster:0.14,spitter:0.07},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
@@ -4174,7 +4174,7 @@ PATHS.destro={gait:'herd',spells:{},
       setSrc(was);
     },
     power:(p,id)=>WEAPONS[id].school==='destro'&&id!=='fwave'&&!WEAPONS[id].ult&&!blazing(p)?ruleMul(p,'destro',0.25*(p.pv.heat||0))*(G.time<p.pv.snuff?0.62:1):1, // hands that are beating off a crowd throw a weaker fire
-    hurt(p){if(!p.pv.big)p.pv.snuff=G.time+1.5;}, // a touch snuffs a flame that is still growing: lead them, do not wade through them. A full one survives it
+    hurt(p,dmg){if(!p.pv.big)p.pv.snuff=G.time+1.5;if(G.boss&&isBurning(G.boss)&&G.boss.burnBy===p)return dmg*0.7;}, // a boss you set alight hits softer, like any foe on fire; // a touch snuffs a flame that is still growing: lead them, do not wade through them. A full one survives it
     hit(p,e,dmg){if(SRC&&SRC!=='fwave'&&WEAPONS[SRC]&&WEAPONS[SRC].school==='destro')ignite(p,e,dmg*(SRC==='cflame'?2:1)*(blazing(p)?0.04+0.04*lvOf(p,SRC):0.04));},
     partyKill(p,e){ // a body that dies burning among others goes up, and may take them along
       if(!(e.burnT>0)||e.burnBy!==p||lvOf(p,'fwave')<5)return; // a grown fire only
@@ -13637,7 +13637,7 @@ function tickSets(dt){
   if(G.roundT>0.25){G.roundT=0;if(thin)comeRound(Math.ceil(4*K),70);}
   G.setAcc=Math.min(4,(G.setAcc||0)+dt*(rate+(thin?REFILL*K:0)));
   // pace: the seconds the horde takes to arrive, however fast it dies
-  const due=def.pace?own*Math.min(1,0.14+0.86*G.waveT/def.pace):own;
+  const due=def.pace?own*Math.min(1,(q=>q+(1-q)*G.waveT/def.pace)(G.wave<5?0.3:0.14)):own;
   while(G.setAcc>=1&&G.waveSpawned-G.feastS<due&&G.enemies.length<cap){
     G.setAcc-=1;const pt=spawnPoint();if(pt)spawnWaveMob(pt,pickEnemyType());
   }

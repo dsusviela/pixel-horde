@@ -1723,7 +1723,7 @@ function setTerrain(mode){
 }
 function lavaAt(tx,ty){
   const band=Math.abs(vnoise(tx*0.075,ty*0.075,44)-0.5);
-  if(band>0.040)return false;
+  if(band>(G.yard?0.030:0.040))return false;
   if(vnoise(tx*0.45,ty*0.45,55)>0.78)return false; // a gap to step across
   return true;
 }
@@ -2662,10 +2662,10 @@ const CLASSIC_WAVES=[
 {n:380,dur:62,floor:46,hp:2.2,sp:0.95,keep:1,mix:{chaser:0.8,swarm:0.7,spitter:0.14},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
 {n:460,dur:64,floor:55,hp:3.3,sp:1.08,keep:1,mix:{chaser:0.5,swarm:1.3,spitter:0.16,tank:0.05},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
 {boss:0,dur:90,adds:17},
-{n:400,dur:60,floor:42,hp:5.5,sp:1.0,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.16,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
-{n:500,dur:46,floor:42,hp:7.5,sp:1.0,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.12,burster:0.16,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
-{n:450,dur:64,floor:48,hp:10,sp:1.1,keep:1,mix:{chaser:0.6,swarm:1,fireslug:0.1,spitter:0.14,bomber:0.1},elite:0.02,pattern:'pressure',lv:{b:1,x:0}},
-{n:450,dur:66,floor:46,hp:13,sp:1.1,keep:1,mix:{chaser:0.7,swarm:0.9,smasher:0.1,fireslug:0.08,burster:0.1,spitter:0.12,bomber:0.08},elite:0.02,pattern:'augur',event:'slagstorm',lv:{b:1,x:0}},
+{n:640,dur:62,floor:56,pace:48,hp:10,sp:1.12,dmg:1.3,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.16,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
+{n:760,dur:60,floor:56,pace:48,hp:14,sp:1.24,dmg:1.9,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.12,burster:0.16,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
+{n:880,dur:64,floor:62,pace:48,hp:19,sp:1.32,dmg:2.2,keep:1,mix:{chaser:0.7,swarm:1,spitter:0.12,bomber:0.06},elite:0.02,pattern:'pressure',lv:{b:1,x:0}},
+{n:880,dur:66,floor:60,pace:48,hp:24,sp:1.32,dmg:2.4,keep:1,mix:{chaser:0.7,swarm:0.9,smasher:0.1,fireslug:0.08,burster:0.1,spitter:0.12,bomber:0.08},elite:0.02,pattern:'augur',event:'slagstorm',lv:{b:1,x:0}},
 {boss:1,dur:120},
 {n:54,dur:52,mix:{chaser:0.7,swarm:1.0,spitter:1.0,tank:0.4,bomber:0.5},elite:0.05,pattern:'stonefall',lv:{b:2,x:1}},
 {n:58,dur:55,mix:{chaser:0.7,swarm:1.1,spitter:1.0,tank:0.45,bomber:0.6},elite:0.06,pattern:'wards',lv:{b:3,x:1}},
@@ -2753,7 +2753,7 @@ const CLASSIC_GROWTH=[2.6,2.6,1.8];
 // closer to true throughput and every ρ had to come down with it.
 // Slagmaw 0.75 -> 0.36 with THE WAVES: a crowd of 45 flatters every area spell, he is one body.
 // Pyraxis and the Worldeater follow in step (1.2, 1.85 before) until waves 11-20 get their own crowds.
-const CLASSIC_RHO=[0.75,0.36,0.75,1.1]; // hulk, slagmaw, pyraxis, worldeater
+const CLASSIC_RHO=[0.75,0.29,0.75,1.1]; // hulk, slagmaw, pyraxis, worldeater
 // classic and rush share the wave machine, the arena and the boss roster
 const waveTable=()=>G.mode==='rush'?RUSH_WAVES:CLASSIC_WAVES;
 const waveCount=()=>waveTable().length;
@@ -3049,7 +3049,7 @@ function starRing(x,y,r,n,col,prism){
 // Loose gems share one screen no matter how many players produced them.
 // Merge values sooner at full tables: progression is identical, while the
 // pickup field keeps a 350/310/270/230 object budget for 1/2/3/4 players.
-const gemSoftCap=()=>350-40*(Math.max(1,G.players.length)-1);
+const gemSoftCap=()=>G.view?130:350-40*(Math.max(1,G.players.length)-1);
 function dropLoot(e){
   if(!e.boss&&e.xp<=0)return; // xp:0 mobs (pattern chaff) drop nothing
   // ring champions fountain like a boss — their gem burst is a whole wave's
@@ -8286,7 +8286,7 @@ const SLAGMAW={
  // the L5 arrival; 25000 was the L7-10 v1 price). Probe-checked.
  // (20000 sat on the wrong side of the P2 heal cliff for a weak solo — the
  // fight stalled once un-intercepted offerings out-healed the party's dps)
- id:'slagmaw',silent:1,name:'SLAGMAW',hp:9500,hpClassic:78000,classicParty:0.9,dur:120,r:20,sp:40,dmg:16,xp:120,
+ id:'slagmaw',silent:1,name:'SLAGMAW',hp:9500,hpClassic:68000,classicParty:0.9,dur:120,r:20,sp:40,dmg:16,xp:120,
  spr:slagmawSprite,scale:2,barCol:VOLC.slam,phaseCount:3,gates:[0.66,0.33],minCasts:4,
  transName:e=>e.phase>=3?'THE CAULDRON CRACKS':'THE FORGE OPENS',
  aiInit:()=>({mode:'intro',t:2.5,cast:null,castT:0,castLen:0,walk:2.2,next:'slam',cyc:0,pupT:12,step:0,
@@ -12445,8 +12445,17 @@ function pressureTick(P,dt,alive){
     // vent you would run to. Rings off-screen teach nothing. (v1 alternated
     // the inward ring here and fired two vents at once — two opposite rules
     // from the same object; the inward ring is left to the boss.)
-    const c=G.cam,on=R.vols.filter(v=>Math.abs(v.x-c.x)<c.w*0.55&&Math.abs(v.y-c.y)<c.h*0.55);
-    if(!on.length||!alive.length)return;
+    const c=seen(),on=R.vols.filter(v=>Math.abs(v.x-c.x)<c.w*0.55&&Math.abs(v.y-c.y)<c.h*0.55);
+    if(!alive.length)return;
+    if(!on.length){ // the party walked out of the field: a vent goes down far off and comes up near
+      for(let i=0;i<12;i++){
+        const a=Math.random()*TAU,x=c.x+Math.cos(a)*Math.min(100,c.w*0.4),y=c.y+Math.sin(a)*Math.min(100,c.h*0.4);
+        if(solidAt(x,y)||hazardAt(x,y)==='lava'||G.yard&&G.yard.spots.some(s=>dist2(x,y,s.x,s.y)<50*50))continue;
+        let v=R.vols[0],fd=0;for(const u of R.vols){const d=dist2(u.x,u.y,c.x,c.y);if(d>fd){fd=d;v=u;}}
+        v.x=x;v.y=y;v.rise=0;v.scale=0.3;addParticles(x,y,'#3a3238',24,120);sfx('crack');break;
+      }
+      R.t=2.6;return;
+    }
     let cx=0,cy=0;for(const p of alive){cx+=p.x;cy+=p.y;}cx/=alive.length;cy/=alive.length;
     let v=on[0],bd=1e18;for(const u of on){const d=dist2(u.x,u.y,cx,cy);if(d<bd){bd=d;v=u;}}
     R.k++;
@@ -13053,8 +13062,8 @@ const SPOTS={
   cast:{x:-150,y:-36,name:'QUICK HANDS',desc:'SPELLS 12% FASTER',p:[130,280,480,750],give:p=>{p.haste=(p.haste||1)+0.12;}},
   // the forge wakes early and costs a wave's souls: the one thing worth saving for.
   // the chest opens when the first boss falls
-  chest:{x:-150,y:112,wake:5,name:'THE HUNGRY CHEST',desc:'ONE BOSS POWER, AT RANDOM',p:[150,190,240,300,370,450]},
-  forge:{x:150,y:112,wake:2,name:'THE SOUL FORGE',desc:'YOUR BEST SPELL HITS TWICE AS HARD',p:[420,900,1500]},
+  chest:{x:-150,y:112,wake:5,name:'THE HUNGRY CHEST',desc:'ONE BOSS POWER, AT RANDOM',p:[250,400,600,850,1150,1500]},
+  forge:{x:150,y:112,wake:2,name:'THE SOUL FORGE',desc:'YOUR BEST SPELL HITS TWICE AS HARD',p:[420,900,1500,2200]},
   life:{x:0,y:128,name:'SECOND LIFE',desc:'RISE ONCE WHEN YOU FALL',p:[160,320,520,750],give:null}
 };
 function openYard(){
@@ -13090,6 +13099,9 @@ function tickYard(dt,alive){
     if(s.k>=1)buySpot(s,B);
   }
 }
+// Slagmaw tires: past 75 s in a wave run he takes more and more, so a build that hits
+// one body poorly ends him in about two minutes instead of four.
+FOE_MUL.push(e=>e.boss&&G.yard&&G.wave===10&&G.waveState==='boss'&&G.waveT>75?1+Math.min(2,(G.waveT-75)/35):1);
 // ---- the chest and the forge ----
 const CHEST_SPIN=2.2;
 // the powers it can hold: every relic but those the four bosses of the run give themselves
@@ -13189,10 +13201,10 @@ function soulKill(e){
   }
 }
 // the next thing to look forward to in the yard: the cheapest boon not yet paid
-// what the purse counts toward: the forge while it is open and cold, else the cheapest
+// what the purse counts toward: the cheaper of forge and chest once one is open, else the cheapest place
 function goalSpot(){
-  const f=G.yard&&G.yard.spots.find(s=>s.id==='forge');
-  return f&&f.price!=null&&!f.rank?f:nextSpot();
+  let b=null;if(G.yard)for(const s of G.yard.spots)if((s.id==='forge'||s.id==='chest')&&s.price!=null&&(!b||s.price<b.price))b=s;
+  return b||nextSpot();
 }
 function nextSpot(){
   let b=null;const Y=G.yard;if(Y)for(const s of Y.spots)if(s.price!=null&&(!b||s.price<b.price))b=s;
@@ -13288,7 +13300,9 @@ function tickSets(dt){
   const thin=nearCam(8)<floor;G.roundT=(G.roundT||0)+dt;
   if(G.roundT>0.25){G.roundT=0;if(thin)comeRound(Math.ceil(4*K),70);}
   G.setAcc=Math.min(4,(G.setAcc||0)+dt*(rate+(thin?REFILL*K:0)));
-  while(G.setAcc>=1&&G.waveSpawned<G.waveQuota&&G.enemies.length<cap){
+  // pace: the seconds the horde takes to arrive, however fast it dies
+  const due=def.pace?G.waveQuota*Math.min(1,0.14+0.86*G.waveT/def.pace):G.waveQuota;
+  while(G.setAcc>=1&&G.waveSpawned<due&&G.enemies.length<cap){
     G.setAcc-=1;const pt=spawnPoint();if(pt)spawnWaveMob(pt,pickEnemyType());
   }
   // the KEEPER: one big body with a chest on its back. Kill it, run to the chest.
@@ -13329,7 +13343,7 @@ function spawnKeeper(pt,def){
 // together pay the wave's levels (lv.b): every body drops a gem, however big the horde.
 function spawnWaveMob(pt,type){
   const def=waveDef(G.wave),e=spawnEnemy(type,pt.x,pt.y,Math.random()<def.elite?2.6:1);G.waveSpawned++;
-  e.sp*=def.sp||1;
+  e.sp*=def.sp||1;e.dmg*=def.dmg||1;
   if(G.xpK)e.xp*=G.xpK;
   return e;
 }
@@ -13390,6 +13404,21 @@ function edgePointer(ctx,q,sx,sy,w,h,col,spr){
   ctx.beginPath();ctx.moveTo(7,0);ctx.lineTo(-4,-5);ctx.lineTo(-4,5);ctx.closePath();ctx.fill();ctx.restore();
   if(spr)drawSpriteC(ctx,spr,ax-Math.cos(an)*13,ay-Math.sin(an)*13,1);
 }
+// the two arrows worth having right now, best first: a chest on the ground, a rare drop, the
+// chest carrier, what the souls can buy, the nearest of the last few. Only what is out of sight.
+function guides(){
+  const v=seen(),o=[],add=(x,y,col,kind,id)=>{if(o.length<2&&(Math.abs(x-v.x)>v.w/2-4||Math.abs(y-v.y)>v.h/2-4))o.push({x,y,col,kind,id});};
+  if(G.slotChest)add(G.slotChest.x,G.slotChest.y,'#ffd23e','chest');
+  for(const r of G.pickups)if(RARES[r.type])add(r.x,r.y,RARES[r.type].col,'rare',r.type);
+  for(const e of G.enemies)if(e.keeper&&!e.dead)add(e.x,e.y,'#ffd23e','keeper');
+  const g=goalSpot(),n=nextSpot(),s=g&&G.souls>=g.price?g:n&&G.souls>=n.price?n:null;if(s)add(s.x,s.y,YARD_VIO,'spot',s.id);
+  if(G.waveState==='fight'&&G.waveSpawned>=G.waveQuota){
+    let b=null,bd=1e9,inView=0;
+    for(const e of G.enemies){if(e.dead||e.keeper)continue;if(Math.abs(e.x-v.x)<v.w/2&&Math.abs(e.y-v.y)<v.h/2)inView=1;const d=dist2(e.x,e.y,v.x,v.y);if(d<bd){bd=d;b=e;}}
+    if(b&&(G.lastFew||!inView))add(b.x,b.y,'#fff0c0','foe');
+  }
+  return o;
+}
 function renderYardPointers(ctx,W2V,sx,sy,w,h){
   const Y=G.yard;if(!Y||G.arena||G.descent)return;
   let k=null;for(const e of G.enemies)if(e.keeper&&!e.dead)k=e;
@@ -13398,10 +13427,8 @@ function renderYardPointers(ctx,W2V,sx,sy,w,h){
     const d=Math.hypot(f.x-p.x,f.y-p.y),m=Math.floor(d/12);
     for(let i=1;i<m;i++){const t=((i+G.time*4)%m)/m,q=W2V(p.x+(f.x-p.x)*t,p.y+(f.y-p.y)*t);ctx.fillStyle=i%3?'#a76bff':'#e0ccff';ctx.fillRect(Math.round(q[0])-1,Math.round(q[1])-1,2,2);}
   }
-  if(k){const q=W2V(k.x,k.y);drawSpriteC(ctx,crateSprite,q[0],q[1]-24+Math.sin(G.time*5));glow(q[0],q[1]-24,12,'#ffd23e',0.3);edgePointer(ctx,q,sx,sy,w,h,'#ffd23e',crateSprite);}
-  for(const r of G.pickups)if(RARES[r.type])edgePointer(ctx,W2V(r.x,r.y),sx,sy,w,h,RARES[r.type].col);
-  for(const s of Y.spots)if(s.price!=null&&G.souls>=s.price)edgePointer(ctx,W2V(s.x,s.y),sx,sy,w,h,YARD_VIO);
-  if(G.lastFew&&G.waveState==='fight')for(const e of G.enemies)if(!e.dead)edgePointer(ctx,W2V(e.x,e.y),sx,sy,w,h,'#b3a184');
+  if(k){const q=W2V(k.x,k.y);drawSpriteC(ctx,crateSprite,q[0],q[1]-24+Math.sin(G.time*5));glow(q[0],q[1]-24,12,'#ffd23e',0.3);}
+  for(const g of guides())edgePointer(ctx,W2V(g.x,g.y),sx,sy,w,h,g.col,g.kind==='chest'||g.kind==='keeper'?crateSprite:null);
 }
 // words on the places, at native resolution: near one, or the one the party can pay
 function renderYardWords(W2U,w,h){
@@ -14361,8 +14388,8 @@ function update(dt){
         g.x+=(best.x-g.x)/d*pull*dt;
         g.y+=(best.y-g.y)/d*pull*dt;
         if(Math.random()<dt*8)addSparkles(g.x,g.y,'#8ef0ff',1,30);
-      }else if(d<best.magnet){
-        const pull=lerp(60,320,1-d/best.magnet);
+      }else if(d<best.magnet*(G.sets&&G.wave>5?1.8:1)){ // the late crowds bury the floor: gems come sooner
+        const pull=lerp(60,320,1-Math.min(1,d/best.magnet));
         g.x+=(best.x-g.x)/d*pull*dt;
         g.y+=(best.y-g.y)/d*pull*dt;
       }

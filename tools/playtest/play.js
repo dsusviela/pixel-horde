@@ -242,16 +242,8 @@ renderHUD=function(){
     g.fillStyle=PCOLORS[me0.col];g.strokeStyle='#0b0910';g.lineWidth=3;g.beginPath();g.moveTo(mx-7,my-8);g.lineTo(mx+7,my-8);g.lineTo(mx,my);g.closePath();g.stroke();g.fill();}
   G.players.forEach((p,i)=>{if(i)edge(p.x,p.y,PCOLORS[p.col],p.dead?11+2*Math.sin(G.time*8):8,p.dead?tr('DOWN'):null);});
   if(b)edge(b.x,b.y,b.barCol||'#e33',14);
-  if(G.slotChest)edge(G.slotChest.x,G.slotChest.y,'#ffd23e',13,ptL('CHEST','COFRE'));
-  const kp=G.enemies.find(e=>e.keeper&&!e.dead);if(kp)edge(kp.x,kp.y,'#ffd23e',11,ptL('CHEST','COFRE'));
-  if(G.yard&&!G.arena&&!G.descent){
-    // the last ones: an upright phone sees half as far to the sides as the TV, so the arrows start
-    // a little earlier than the game's, when a dozen are left and none of them is in the picture
-    if(G.waveState==='fight'&&G.waveSpawned>=G.waveQuota){
-      const L=G.enemies.filter(e=>!e.dead&&!e.keeper);
-      if(G.lastFew||L.length<=12&&!L.some(e=>Math.abs(e.x-v.x)<v.w/2&&Math.abs(e.y-v.y)<v.h/2))for(const e of L.sort((a,c)=>dist2(a.x,a.y,v.x,v.y)-dist2(c.x,c.y,v.x,v.y)).slice(0,5))edge(e.x,e.y,'#fff0c0',9);
-    }
-    const n=nextSpot();for(const q of G.yard.spots)if(q.price!=null&&G.souls>=q.price)edge(q.x,q.y,'#a76bff',q===n?14:9,q===n?tr(SPOTS[q.id].name):null);
+  if(G.yard&&!G.arena&&!G.descent){ // the two most useful arrows (guides() in index.html)
+    for(const q of guides())edge(q.x,q.y,q.col,q.kind==='foe'?9:13,q.kind==='spot'?tr(SPOTS[q.id].name):q.kind==='chest'||q.kind==='keeper'?ptL('CHEST','COFRE'):null);
     ptAltars(g,W,H,hud+10);
   }
   // banners

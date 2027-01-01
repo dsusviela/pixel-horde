@@ -191,7 +191,8 @@ wave ends when its horde is dead; then a short breath, a sting, and a bigger,
 faster one. PATH is picked as the first walkers come in. Waves 1-9 are authored
 crowds (`CLASSIC_WAVES`: `n` bodies, `floor` = foes kept on screen, `hp`, `sp`,
 `lv` = levels the gems add up to) fed in sets by `tickSets`; 6-9 add the Slagmaw
-rehearsals on top (lava, offering and forge, cinder vents, Augur). Counts and
+rehearsals on top (lava, offering and forge, cinder vents, Augur). In 6-9 `pace` is the
+seconds the horde takes to arrive, however fast it dies. Counts and
 prices grow with the party (`partyK`), mob hp and damage never do. Bosses:
 SLAUGHTERHULK 5, SLAGMAW 10, PYRAXIS 15, WORLDEATER 20; GEMINOX lives only in
 BOSS RUSH. Waves 11-19 still run the older, sparser terrain-wave roster.

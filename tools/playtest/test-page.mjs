@@ -4,12 +4,16 @@
 //   --size 390x844   --scene second|path|power|boss|full|duet|yard   --seconds 60   --same (allow-same-origin)
 //   --once (stop at the first end screen and print each wave as it begins: one whole run is --scene full --once --seconds 1500)
 //   --scene full --once --to 5 --path destro|stone|storm   walks the waves and prints one line for each
+//   --scene full --thumb clumsy --to 5 --path destro --seed 1 --turbo   a person's hands (clumsy.mjs) instead of the pace bot:
+//       deaths per wave and what killed. --turbo: no pictures, many times faster; without it, real time and screenshots.
+//       --turbo --runs 10 --path destro,stone,storm   ten seeds of each path, one summary for each
 //   --cpu 4          --boss 5   --path frost   --mates 2   --tag name   --fast N (N game steps per frame)
 //   --quality 1..4 (force the picture down that many steps)   --lang es   --pad fixed:left|fixed:right|follow
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
+import {clumsy,wire,report,table} from './clumsy.mjs';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT||'/opt/node-tools/node_modules/playwright');
 const [,,PAGE,OUT,...rest]=process.argv,A={size:'390x844',scene:'second',seconds:60,cpu:1,mates:0,fast:1,seed:1};
 for(let i=0;i<rest.length;i++){const k=rest[i].slice(2);A[k]=rest[i+1]&&!rest[i+1].startsWith('--')?rest[++i]:true;}
@@ -73,6 +77,23 @@ if(A.guard){ // a thumb that is steering when the cards open must choose nothing
   await pg.touchscreen.tap(...q);await pg.waitForTimeout(60);out.push('tap after 0.4 s: '+await hold());console.log(out.join('\n').replace(/ undefined/g,''));
 }
 const t0=Date.now();let nextShot=2500,perf=[];
+if(A.thumb==='clumsy'){
+  await fr.evaluate(new Function('a','const CLUMSY='+clumsy+';('+wire+')(a)'),[+A.seed,A.path,!!A.turbo]);
+  if(A.turbo){
+    const to=+A.to||5,n=+A.runs||1,seed0=+A.seed;
+    for(const way of String(A.path||'destro').split(',')){
+      const all=[];
+      for(let i=0;i<n;i++){
+        await ev(([s,w])=>window.__start(s,w),[seed0+i,way]);const t1=Date.now();let on=true;
+        while(on&&Date.now()-t1<+A.seconds*1000)on=await ev(to=>window.__run(1800,to),to);
+        if(on)console.log('seed',seed0+i,way,'not finished in --seconds',A.seconds,'at wave',await ev(()=>G.wave));
+        all.push(await ev(()=>window.__c));if(n===1)console.log(way,'seed',seed0+'\n'+report(all[0]));
+      }
+      if(n>1)console.log(table(way,all,to));
+    }
+    console.log('errors:',JSON.stringify([...await ev(()=>PT.errors),...errs]));
+    await br.close();srv.close();process.exit(0);}
+}
 let was=0;while(Date.now()-t0<+A.seconds*1000){
   if(A.once){const w=await ev(()=>G.wave);if(w!==was){was=w;console.log(((Date.now()-t0)/1000|0)+' s',w,await ev(()=>JSON.stringify({game:Math.round(G.time),lv:G.level,down:G.players.filter(p=>p.dead).length,deaths:G.players.map(p=>p.deaths||0),wide:PT.q,paths:G.players.map(p=>p.schools||p.school||0),kills:G.kills})));}}
   const s=await ev(()=>({st:G.state,scr:PT.screen,wave:G.wave,ws:G.waveState,t:G.time,lv:G.level,gap:PT.gapMs,busy:PT.busyMs,draw:drawEma,q:PT.q,foes:G.enemies.length,
@@ -110,13 +131,14 @@ let was=0;while(Date.now()-t0<+A.seconds*1000){
     }
   }
   if(A.quality!=null)await ev(q=>{while(PT.q<q)PT_STEPS[PT.q++]();},+A.quality);
-  if(!down){await touch('touchStart',ox,oy);down=true;}
-  await touch('touchMove',ox+Math.cos(ang)*lean,oy+Math.sin(ang)*lean);
+  if(A.thumb!=='clumsy'){if(!down){await touch('touchStart',ox,oy);down=true;}
+  await touch('touchMove',ox+Math.cos(ang)*lean,oy+Math.sin(ang)*lean);}
   if(last&&s.P[0]&&!s.P[0].dead&&Math.hypot(s.P[0].x-last.x,s.P[0].y-last.y)>1)moved++;last=s.P[0];
   if(Date.now()-t0>nextShot&&shots<8){await shot('play'+shots++);nextShot=nextShot*1.7+1500;}
   await pg.waitForTimeout(PACE?50:110);if(PACE&&A.to&&s.wave>+A.to)break;
 }
 for(const q of rows)console.log(`wave ${q.w}: ${(q.t1-q.t0).toFixed(0)} s, level ${q.lv0}>${q.lv}, cards ${q.cards}, foes in the picture ${(q.on/(q.n||1)).toFixed(0)} (most ${q.max}; ${q.mn?(q.mon/q.mn).toFixed(0):0} while they still arrive; TV window ${(q.cam/(q.n||1)).toFixed(0)}), mopping up the last ones ${(q.tail||0).toFixed(0)} s, under 6 for ${Math.round(q.thin/(q.n||1)*100)}% (last few ${Math.round((q.few||0)/(q.n||1)*100)}%), lowest health ${Math.round(q.hpMin*100)}%, altars ${q.buys}, souls left ${q.souls}, second lives used ${q.life}`);
+if(A.thumb==='clumsy')console.log(report(await ev(()=>window.__c)));
 if(down)await touch('touchEnd');
 const f=await ev(()=>({wave:G.wave,ws:G.waveState,t:+G.time.toFixed(0),lv:G.level,kills:G.kills,deaths:G.deaths,gap:+PT.gapMs.toFixed(1),idle:+PT.idleMs.toFixed(1),upd:+PT.busyMs.toFixed(2),draw:+drawEma.toFixed(2),q:PT.q,DEN,duets:G.duetLog||0,errs:PT.errors,P:G.players.map(p=>[p.school,p.school2,'k'+p.kills,'r'+p.revives,p.dead?'dead':Math.round(p.hp)+'/'+Math.round(p.maxhp),'rng'+Math.round(Math.hypot(p.x-G.players[0].x,p.y-G.players[0].y))].join(' '))}));
 // and back to the start screen

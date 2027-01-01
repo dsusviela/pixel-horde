@@ -1253,7 +1253,7 @@ const ES={
   'LEVEL UP!  CHOOSE A BOON':'¡SUBES DE NIVEL!  ELIGE UNA MEJORA',
   'D-PAD/STICK/WASD: choose   (A)/SPACE or any button: confirm':'CRUCETA/STICK/WASD: elegir   (A)/ESPACIO o cualquier botón: confirmar',
   'GOLDEN SIGIL':'SELLO DORADO','+12% damage':'+12% de daño',
-  'GOLDEN GREAVES':'GREBAS DORADAS','+8% speed':'+8% de velocidad',
+  'GOLDEN GREAVES':'GREBAS DORADAS','+5% speed':'+5% de velocidad',
   'GOLDEN HEART':'CORAZÓN DORADO','+40 max hp':'+40 vida máx',
   'GOLDEN CHALICE':'CÁLIZ DORADO','full heal':'cura completa',
   'upgrade!':'¡mejora!','OK!':'¡OK!',
@@ -1971,11 +1971,11 @@ const SCHOOL_SPELLS={
   lavaray:{name:'LAVA RAY',col:'#ff5a3d',max:6,school:'destro',
     desc:'a molten ray that burns through the rank',
     evoName:'CORE LANCE',evoDesc:'a ray from the world’s heart',
-    sp:{a:26,b:14,c:1.5,r:0.90,h:2,hp:0.4,fx:'lance'}},
+    sp:{d1:24,a:24,b:0,c:1.5,r:0.92,one:1,h:2,g:0.8,hp:1.2,fx:'lance'}},
   meteor:{name:'METEOR SHOWER',col:'#ff9040',max:6,school:'destro',
     desc:'stones of fire fall on the horde',
     evoName:'EXTINCTION RAIN',evoDesc:'the sky simply falls',
-    sp:{a:15,b:6.5,c:1.9,r:0.92,h:4,hp:0.5,fx:'meteor'}},
+    sp:{d1:28,a:24,b:0,c:1.9,r:0.95,h:1,hp:0.55,fx:'meteor'}},
   // v0.1 was a body aura (radius 32+lv*5), which benched enormously — the swarm
   // fixture parks 12 dummies at r=44, i.e. entirely inside it — while playing
   // as a card you had to hug the horde to use and that could not touch a boss
@@ -1988,12 +1988,12 @@ const SCHOOL_SPELLS={
   cflame:{name:'CONSTANT FLAME',col:'#ffb62e',max:6,school:'destro',
     desc:'a fan of fire that never gutters',
     evoName:'WILDFIRE MANTLE',evoDesc:'the fan becomes a firestorm',
-    sp:{a:26,b:4.5,c:1.2,r:0.93,h:5,hp:1,fx:'cone'}},
+    sp:{d1:13,a:13,b:0,c:1.2,r:0.985,g:1.3,h:3,hp:1,fx:'cone'}},
   fwave:{name:'FLAME WAVE',col:'#ff8a4a',max:6,school:'destro',
     desc:'lead them until your flame is full, then turn: fire jumps through the crowd',
     evoName:'FIRESTORM',evoDesc:'a much wider, longer wave',
     alt:{name:'SLOW BURN',desc:'the wave is weaker, the fire it lights far hotter',dmg:0.7},
-    sp:{a:36,b:15,c:0.9,r:0.95,h:1,hp:0,fx:'fwave'}},
+    sp:{d1:25,a:28,b:0,g:0.72,c:0.9,r:0.95,h:1,hp:0,fx:'fwave'}},
   evocation:{name:'INFERNAL EVOCATION',col:'#ff3c1e',max:4,ult:1,school:'destro',
     desc:'your steps leave rivers of lava',
     evoName:'',evoDesc:'',
@@ -2060,7 +2060,7 @@ const SCHOOLS={
     desc:'heavy fire — easy to start, hard to stop',
     how:'BIG AREA FIRE. STAND YOUR GROUND AND BURN CROWDS.',tag:'GOOD FIRST PICK',
     actives:['lavaray','meteor','cflame'],first:['lavaray','meteor','cflame'],
-    passives:['ba','hh','cr'],ult:'evocation',basic:'fwave',body:{hp:115,speed:86,magnet:44}},
+    passives:['ba','hh','cr'],ult:'evocation',basic:'fwave',body:{hp:115,speed:68,magnet:44}},
   illusion:{name:'PATH OF ILLUSION',short:'ILLUSION',ready:1,light:['#c9a4ff',0.12],col:'#c9a4ff',
     desc:'starlight, mirrors and stolen time',
     how:'HOMING BOLTS AND MIRROR CLONES. KEEP MOVING, THEY HUNT.',
@@ -2161,7 +2161,7 @@ function definePath(id,d){
 // its own first weapon (basic, in the place of Magic Missile) and its own body.
 // As a second path it is more forgiving: two rules are hard to keep at once.
 const RULE_OFF=0.3,RULE_OFF2=0.6;
-const ruleMul=(p,sid,k)=>{const o=p.school===sid?RULE_OFF:RULE_OFF2;return o+(1-o)*k;};
+const ruleMul=(p,sid,k)=>{const o=p.school!==sid?RULE_OFF2:sid==='destro'?0.5:RULE_OFF;return o+(1-o)*k;};
 const RULE_SAY={stone:['STAND STILL: YOUR STONES RISE','QUIETO: TUS PIEDRAS SE ALZAN'],storm:['RUN TO CHARGE, THEN THROUGH THEM','CORRE, CÁRGATE Y ATRAVIÉSALOS'],destro:['LET THEM FOLLOW, THEN TURN','QUE TE SIGAN, Y DATE LA VUELTA']};
 const basicOf=p=>p.school&&SCHOOLS[p.school].basic||'blaster';
 function takeBody(p){ // called once, when the first path is chosen
@@ -2170,11 +2170,11 @@ function takeBody(p){ // called once, when the first path is chosen
   if(!b)return;
   const was=p.maxhp;p.maxhp=Math.round(was*b.hp/100);p.hp=Math.min(p.maxhp,p.hp*p.maxhp/was);p.speed=b.speed;p.magnet+=b.magnet-34;
 }
-// a first weapon while its rule is not kept: one weak shot at the nearest foe, every 0.6 s
+// a first weapon while its rule is not kept: one weak shot at the nearest foe, every 0.8 s
 function weakShot(p,c,o){
   const v=p.pv;if(c.echo||G.time<(v.weakT||0))return false;
   const t=nearestEnemy(p.x,p.y,230);if(!t)return false;
-  v.weakT=G.time+0.6;const a=Math.atan2(t.y-p.y,t.x-p.x);
+  v.weakT=G.time+0.8;const a=Math.atan2(t.y-p.y,t.x-p.x);
   G.bullets.push(Object.assign({x:p.x,y:p.y-3,vx:Math.cos(a)*230,vy:Math.sin(a)*230,r:3,dmg:c.dmg*0.6,life:1.1,owner:p},o));
   return true;
 }
@@ -2536,7 +2536,7 @@ function makePlayer(idx,padIndex,x,y){
   return {
     idx, padIndex, x, y, r:5, col:freeCol(colPref(padIndex)),
     hp:100, maxhp:100, dead:false, reviveP:0,
-    speed:85, speedMul:1, regen:0, dmgMul:1, magnet:34,
+    speed:68, speedMul:1, regen:0, dmgMul:1, magnet:34,
     hurtCd:0, invuln:2, acidT:0, faceX:1, faceY:0, anim:0,
     weapons:{blaster:{lv:1,t:0.3,ang:Math.random()*TAU}},
     relics:{},
@@ -2571,7 +2571,7 @@ function joinPlayer(padIndex,joinBtn){
   }
   if(G.state==='play'&&G.level>2){
     p.maxhp=Math.min(280,100+15*(G.level-1));p.hp=p.maxhp;
-    p.dmgMul=1+0.04*(G.level-1);p.speedMul=Math.min(1.5,1+0.012*(G.level-1));
+    p.dmgMul=1+0.04*(G.level-1);p.speedMul=Math.min(1.25,1+0.007*(G.level-1));
     p.magnet+=Math.min(30,2*G.level);
     const wlv=clamp(Math.floor(G.level/5),1,4),extra=clamp(Math.floor(G.level/6),0,3);
     p.weapons.blaster.lv=wlv;
@@ -2596,7 +2596,7 @@ function startRun(mode){
   let pads=G.players.map(p=>p.padIndex).filter(i=>live.indexOf(i)>=0);
   if(!pads.length)pads=live.slice(0,4);
   G.players=[];G.enemies=[];G.bullets=[];G.ebullets=[];G.gems=[];G.pickups=[];G.grand=null;G.duetLog=null;
-  G.crates=[];G.particles=[];G.texts=[];G.fx=[];G.timers=[];G.hitRef=0;G.dpsT=0;G.tallyW=0;G.tallyT=0;
+  G.crates=[];G.particles=[];G.texts=[];G.fx=[];G.timers=[];G.dpsT=0;G.tallyW=0;G.tallyT=0;
   G.xp=0;G.level=1;G.kills=0;G.time=0;G.shake=0;
   G.boss=null;G.bossTint='#e33';
   G.levelupPicks=null;G.levelupT=0;G.levelupFree=false;G.freeLevels=0;G.podDebt=0;G.podEvery=1;G.relics=[];
@@ -2990,22 +2990,28 @@ function nearestEnemy(x,y,maxR){
 
 // ---------- combat ----------
 function addText(x,y,str,col){if(G.texts.length<160)G.texts.push({x,y,str,col,t:0.7,dur:0.7,vy:-22,size:7});}
-// damage numbers are graded against the party's typical hit (a slow running
-// mean): routine chip is small and faint, a hit 3x the norm pops big, white,
-// outlined and hangs longer. Reading the board tells you what's carrying.
+// Damage numbers stand on fixed steps (shown values: damage/UNIT), so the first two
+// digits, the first hundred and the first white one are moments of the run. Blows on
+// one body within NUM_MERGE become one number, chip is kept back until it adds up to
+// something, and only so many stand at a time: the heaviest win.
+const NUM_STEPS=[[300,16,'#ffffff',1.3,2],[100,12,'#ff8b3d',1.05,1],[30,9,'#ffb62e',0.85,1],[10,7,'#ffd23e',0.7,0],[0,5.5,'#cdbf9a',0.5,0]],NUM_MERGE=0.35,NUM_MAX=14;
 function addDmgText(e,dmg){
-  G.hitRef=G.hitRef?G.hitRef+(dmg-G.hitRef)*0.02:dmg;
-  const r=dmg/Math.max(1,G.hitRef);
-  let size,col,dur,big=0,vy=-22;
-  if(r<0.5){if(G.texts.length>90||Math.random()<0.5)return;size=5;col='#a88a3a';dur=0.45;}
-  else if(r<1.6){size=7;col='#ffd23e';dur=0.7;}
-  else if(r<3){size=10;col='#ffb62e';dur=0.9;big=1;vy=-26;}
-  else if(r<6){size=13;col='#ff8b3d';dur=1.1;big=1;vy=-28;}
-  else{size=17;col='#ffffff';dur=1.4;big=2;vy=-30;}
-  if(G.texts.length<160)G.texts.push({x:e.x+(Math.random()-0.5)*6,y:e.y-e.r-3,str:fmtDmg(dmg),col,t:dur,dur,vy,size,big});
+  const now=G.time;e._nd=(e._nd||0)+dmg;
+  let t=e._nt,v=e._nd/UNIT;
+  const same=t&&t.t>0&&now-e._na<NUM_MERGE;
+  if(!same){
+    if(t&&e._nc!==e._na){e._nc=e._na;e._nd=dmg;v=dmg/UNIT;} // the last number is closed: count anew
+    if(v<1||(e.hp>0&&e._nd<(e.boss?0.002:0.12)*e.maxhp&&now-(e._na||-9)<1.2))return; // not worth a number yet
+    const L=G.texts,C=G.cam;if(C&&(Math.abs(e.x-C.x)>C.w/2+20||Math.abs(e.y-C.y)>C.h/2+20)){e._nd=0;return;}
+    let n=0,low=null;for(const q of L)if(q.num&&q.t>0){n++;if(!low||q.num<low.num)low=q;}
+    if(n>=NUM_MAX){if(low.num*1.5>v){return;}low.t=0;}
+    t={x:e.x+(Math.random()-0.5)*6,y:e.y-e.r-3,num:0};L.push(t);e._nt=t;e._na=now;
+  }
+  const k=NUM_STEPS.find(q=>v>=q[0]);t.num=v;t.str=fmtDmg(e._nd);
+  if(t.size!==k[1]){t.size=k[1];t.col=k[2];t.t=t.dur=k[3];t.big=k[4];t.vy=-22-k[4]*4;}
 }
-function fmtDmg(d){return d>=10000?(d/1000).toFixed(0)+'k':d>=1000?(d/1000).toFixed(1)+'k':String(Math.round(d));}
-function fmtDps(d){return d>=1000?(d/1000).toFixed(d>=10000?0:1)+'k':String(Math.round(d));}
+function fmtDmg(d){d/=UNIT;return d>=10000?(d/1000).toFixed(0)+'k':d>=1000?(d/1000).toFixed(1)+'k':String(Math.max(1,Math.round(d)));}
+function fmtDps(d){d/=UNIT;return d>=1000?(d/1000).toFixed(d>=10000?0:1)+'k':String(Math.round(d));}
 function addParticles(x,y,col,n,sp){
   if(G.particles.length>900)return;
   for(let i=0;i<n;i++){
@@ -3528,21 +3534,39 @@ function fireWeapon(p,id,w,dt){
 // One data-driven caster for all sixteen school spells (Magic Missile
 // included in school modes). castSpell() does the actual throw so a Mirror
 // Friend can echo any cast from the clone's spot at reduced power.
-const BLASTER_SP={a:10,b:2,c:0.72,r:0.90,h:1,hp:0.5,fx:'seek'};
+const BLASTER_SP={a:24,b:0,c:0.9,r:0.93,h:1,hp:0.5,fx:'seek'};
 const spellDef=id=>id==='blaster'?BLASTER_SP:WEAPONS[id].sp;
 // what a level is worth. The casts and the cards read the same lines, so a card cannot be wrong
-const rawDmg=(id,lv)=>{const d=spellDef(id);return d.a+d.b*lv;};
+// A spell starts small: GROW is what its hits, pace and damage together are worth at each
+// level (8: evolved), so most of its strength lies in the late levels and the evolution.
+// What more bodies or a quicker hand already give is not given again as damage.
+// sp.a + sp.b is the first level's blow before START; `one`: its count is not extra blows. g: how steep (a
+// spell whose width grows a lot in a crowd climbs less in damage).
+const GROW=[1,1.3,1.75,2.4,3.3,4.4,6.3,9],START=0.6,GREW={};
+const rawDmg=(id,lv)=>{
+  const d=spellDef(id);if(d.ult||WEAPONS[id].ult||lv<1)return d.a+d.b*lv;
+  let T=GREW[id];
+  if(!T){
+    T=GREW[id]=[];const pace=l=>Math.pow(d.r,l-1)*(l>7?0.8:1),n=l=>(d.one?1:spellHits(id,l)/spellHits(id,1))*(id==='inflict'?painMul(l):1)/pace(l);
+    for(let l=1;l<=8;l++)T.push(Math.max(l>1?T[l-2]:0,(d.d1||(d.a+d.b)*(id==='blaster'?1:START))*Math.pow(GROW[l-1],d.g||1)/n(l)));
+  }
+  return T[Math.min(8,Math.floor(lv))-1];
+};
+// what a player reads: a fixed scale, the same at minute one and minute thirty
+const UNIT=5;
 const spellCd=(id,lv,m)=>{const d=spellDef(id);return d.c*Math.pow(d.r,lv-1)*m.cd;};
-const painMul=lv=>1+Math.floor(0.4*(lv-1)),lanceLen=hits=>180+hits*42;
+const painMul=lv=>1+Math.floor(0.4*(lv-1)),lanceLen=lv=>90+lv*26;
 // what an evolution does beyond evoMod: [first form, second form]. A claw all the way round hits a little softer
 const EVO_DMG={rend:[0.7,1]},EVO_SIZE={rend:[1,1.05],heartburst:[1.2,1],briar:[1.35,1],strangle:[1.4,1],lifebloom:[1.35,1],twindawn:[1.2,1.35]};
 const evoPart=(T,id,mod)=>mod===EVO_NONE||!T[id]?1:T[id][mod.alt?1:0];
-const RAD={ // px, before an evolution's own size
-  stones:lv=>40+lv*3,flashst:lv=>25+lv*1.6,fwave:lv=>92+lv*6,
-  meteor:lv=>26+lv*2.5,eblast:lv=>28+lv*4,mirage:lv=>44+lv*4,decay:lv=>auraRad('decay',lv),plague:lv=>36+lv*3,
-  fnova:lv=>52+lv*5,blizzard:lv=>40+lv*4,clap:lv=>58+lv*6,wall:lv=>24+lv*4.5,boulder:lv=>5+lv*0.65,swell:lv=>40+lv*3.6,
+const RAD={ // px, before an evolution's own size. They start small and every level is a wider one
+  stones:lv=>30+lv*5,flashst:lv=>17+lv*2.6,fwave:lv=>44+lv*14,
+  meteor:lv=>16+lv*4,eblast:lv=>28+lv*4,mirage:lv=>44+lv*4,decay:lv=>auraRad('decay',lv),plague:lv=>36+lv*3,
+  fnova:lv=>52+lv*5,blizzard:lv=>40+lv*4,clap:lv=>34+lv*10,wall:lv=>14+lv*6.2,boulder:lv=>3.2+lv,swell:lv=>26+lv*6,
   rend:lv=>47+lv*3.5,heartburst:lv=>50+lv*4.5,briar:lv=>15+lv*0.6,strangle:lv=>26+lv*1.5,lifebloom:lv=>36+lv*2,twindawn:lv=>38+lv*3.5
 };
+const SMALL=lv=>Math.min(1.1,0.66+0.08*lv); // the other paths: the same widths at level 4 to 5, less before, more after
+for(const id of ['eblast','mirage','plague','fnova','blizzard','rend','heartburst','briar','strangle','twindawn']){const f=RAD[id];RAD[id]=lv=>f(lv)*SMALL(lv);}
 // Knowledge Aura: the best ring covering you wins — deliberately no stacking
 function kaHaste(p){
   let best=0;
@@ -3558,11 +3582,11 @@ function spellHits(id,lv){const d=spellDef(id);return d.h+Math.floor((d.hp||0)*(
 // player sees. v0.1 started at 24/30px, which is inside the player's own
 // sprite — the spell did nothing at all until level 4 or so. It now covers
 // contact range from the first cast and grows to FLAME SIGIL's reach.
-function auraRad(id,lv){return (id==='decay'?36:32)+lv*5;}
+function auraRad(id,lv){return id==='decay'?((36+lv*5)*Math.min(1.1,0.66+0.08*lv)):32+lv*5;}
 // CONSTANT FLAME's fan: reach and spread both climb, so the card goes from a
 // short defensive puff to a wide torrent that clears a lane in front of you.
 // `len` is the distance the sparks live for, `half` the half-angle of the fan.
-function coneGeom(lv){return {len:66+lv*11,half:0.40+lv*0.035};}
+function coneGeom(lv){return {len:42+lv*14,half:0.26+lv*0.055};}
 // METEOR SHOWER's landing: shake, smoke, embers, and a scorch mark that
 // outlives the impact so the ground remembers. Lives here (not at the cast
 // site) because the stone detonates wherever its flight actually ends —
@@ -3697,7 +3721,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
         if(d<360*360)cands.push({e,d});
       }
       cands.sort((u,v)=>u.d-v.d);
-      const lenS=lanceLen(hits),WS=(4+lv*1.1)*M.size;
+      const lenS=lanceLen(lv),WS=(2+lv*1.5)*M.size;
       let tgt=near,bestScore=-1;
       for(const c of cands.slice(0,8)){
         const ca=Math.atan2(c.e.y-oy,c.e.x-ox),cx=Math.cos(ca),cy=Math.sin(ca);
@@ -3715,28 +3739,26 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
       // should spear a whole column front to back, not mow a swathe — so the
       // extra targets come from the line running further, and the beam itself
       // stays a thin molten thread.
-      const len=lanceLen(hits);
-      const ex=ox+Math.cos(a)*len,ey=oy+Math.sin(a)*len;
+      const len=lanceLen(lv);
+      // a young ray goes no further than the last body it can pierce: 2 at first
+      const hitL=[];{const cx=Math.cos(a),cy=Math.sin(a),W=(2+lv*1.5)*M.size;queryEnemies(ox+cx*len/2,oy+cy*len/2,len/2+40,e=>{if(e.dead)return;const t=clamp((e.x-ox)*cx+(e.y-oy)*cy,0,len);if(dist2(e.x,e.y,ox+cx*t,oy+cy*t)<(W+e.r)*(W+e.r))hitL.push([t,e]);});}
+      hitL.sort((u,v)=>u[0]-v[0]);const stop=hitL.length>hits?Math.min(len,hitL[hits-1][0]+10):len;
+      const ex=ox+Math.cos(a)*stop,ey=oy+Math.sin(a)*stop;
       // Narrow on purpose, and narrowest at rank 1. Widening this to a flat 22
       // did fix the card's numbers, but it bought them the wrong way — a fat
       // beam reads as a flamethrower and stops being a lance. Reach is where
       // the targets come from; the width is what GROWS, so the card starts as
       // a hairline that spears one file and ends as a bar that takes a rank
       // with it. lv1 5px -> lv6 11px -> 13px evolved.
-      const W=(4+lv*1.1)*M.size;
+      const W=(2+lv*1.5)*M.size;
       // the art is driven off the real hitbox so the beam can never look wider
       // than it hits — the old draw bloomed to 26px over a 16px box
       G.fx.push({kind:'lance',w:W,x1:ox,y1:oy,x2:ex,y2:ey,col:'#ff5a3d',col2:'#ffb62e',t:0.3,dur:0.3});
-      queryEnemies((ox+ex)/2,(oy+ey)/2,len/2+40,e=>{
-        const dx=ex-ox,dy=ey-oy,L2=dx*dx+dy*dy||1;
-        let t=((e.x-ox)*dx+(e.y-oy)*dy)/L2;t=clamp(t,0,1);
-        const px=ox+dx*t,py=oy+dy*t;
-        if(dist2(e.x,e.y,px,py)<(W+e.r)*(W+e.r)){
-          damageEnemy(e,dmg,p);
-          addParticles(e.x,e.y,Math.random()<0.5?'#ff5a3d':'#ffb62e',5,80);
-          addSparkles(e.x,e.y-4,'#fff6c8',2,50);
-        }
-      });
+      for(const [,e] of hitL.slice(0,hits)){
+        damageEnemy(e,dmg,p);
+        addParticles(e.x,e.y,Math.random()<0.5?'#ff5a3d':'#ffb62e',5,80);
+        addSparkles(e.x,e.y-4,'#fff6c8',2,50);
+      }
       // molten spatter along the whole beam, hottest at the muzzle, with the
       // embers dragging so the ray leaves a hanging wall of heat behind it
       for(let i=0;i<10;i++){
@@ -4062,6 +4084,7 @@ const holdFire=(p,id)=>p.school==='destro'&&WEAPONS[id].school==='destro'&&id!==
 // bites harder the more neighbours burn, and a foe that dies burning in a crowd
 // blows up. A lone foe barely burns. Whoever burns bites half as hard. A giant
 // feeds the flame by being there: it never follows, and there is only one of it.
+const lvOf=(p,id)=>{const w=p.weapons[id];return w?w.lv+(w.evo?2:0):4;}; // 4: a second path, which has no first weapon to grow
 const BLAZE=2.1,BURN_T=3,BURN_R=27,blazing=p=>p.pv.blaze>G.time;
 const isBurning=e=>e.burnT>0&&!e.dead;
 function ignite(p,e,dps){if(e.dead||e.vulnMul===0)return;e.burn=e.burnT>0?Math.max(e.burn,dps):dps;e.burnT=BURN_T;e.burnBy=p;e.burnSrc=SRC||e.burnSrc||'fwave';}
@@ -4077,9 +4100,9 @@ function knotAhead(x,y,a,R,half,full){
   return best===null?null:{a:best,n:bn,far};
 }
 PATH_CAST.fwave=(p,c)=>{
-  const v=p.pv;let R=RAD.fwave(c.lv)*c.mod.size*(c.mod!==EVO_NONE&&!c.alt?1.2:1);const half=(c.mod!==EVO_NONE&&!c.alt?1:0.8),face=Math.atan2(p.faceY,p.faceX);
+  const v=p.pv;let R=RAD.fwave(c.lv)*c.mod.size*(c.mod!==EVO_NONE&&!c.alt?1.2:1);const half=c.mod!==EVO_NONE&&!c.alt?1:0.45+0.06*c.lv,face=Math.atan2(p.faceY,p.faceX);
   const k=c.echo?v.lastHeat||0:v.heat||0,at=c.echo||v.hot?knotAhead(c.ox,c.oy,face,R*0.9,1.5,k>=0.8):null;
-  if(!at)return weakShot(p,c,{col:'#ff9a5a',pierce:1,trail:true,trailCol:'#ff5a3d'});
+  if(!at)return weakShot(p,c,{col:'#ff9a5a',trail:true,trailCol:'#ff5a3d'});
   R=Math.max(R,at.far); // it reaches out for a giant
   foesIn(c.ox,c.oy,R,e=>{
     const b=Math.atan2(e.y-c.oy,e.x-c.ox)-at.a;if(Math.abs(Math.atan2(Math.sin(b),Math.cos(b)))>half+e.r/Math.max(8,Math.hypot(e.x-c.ox,e.y-c.oy)))return;
@@ -4111,7 +4134,7 @@ PATHS.destro={gait:'herd',spells:{},
       if(p.moving&&v.fol>0&&v.L.length>2)for(const e of v.L)if(!e.dead&&stHolds(e)){ // moths to a flame: what follows you draws together
         const dx=v.cx-e.x,dy=v.cy-e.y,d=Math.hypot(dx,dy);if(d>16)moveCollide(e,dx/d*34*dt,dy/d*34*dt);}
       if(G.time<v.snuff){if(!v.hot)v.heat=Math.max(0,v.heat-dt);}
-      else if(p.moving&&!blazing(p))v.heat=clamp(v.heat+dt*(v.fol>=1.2&&v.nf>=v.ahead?0.08+0.02*v.fol+(v.big?0.15:0):G.time<v.hot?0:v.ahead>v.nf?-1:-0.7),0,1); // run at them and it shrinks: they have to follow
+      else if(p.moving&&!blazing(p))v.heat=clamp(v.heat+dt*(v.fol>=1.2&&v.nf>=v.ahead?0.16+0.03*v.fol+(v.big?0.15:0):G.time<v.hot?0:v.ahead>v.nf?-1:-0.7),0,1); // run at them and it shrinks: they have to follow
       else if(!blazing(p))v.heat=Math.max(0,v.heat-dt/5);
       if(v.heat>=0.8){if(!v.hot)sfx('emberpop');v.hot=G.time+3;}else if(G.time>v.hot)v.hot=0; // full stays full for a while: the turn need not be sharp
       if((v.burnTick=(v.burnTick||0)-dt)>0)return;v.burnTick+=0.25;if(v.burnTick<0)v.burnTick=0;
@@ -4120,17 +4143,17 @@ PATHS.destro={gait:'herd',spells:{},
       for(const e of L){
         let n=0;const near=[];foesIn(e.x,e.y,BURN_R,o=>{if(o===e)return;if(isBurning(o))n++;else near.push(o);});
         setSrc(e.burnSrc); // the fire belongs to whoever lit it
-        for(const o of near)if(!o.boss&&e.burn>2)ignite(p,o,e.burn*0.85); // it jumps, a little cooler each time
-        damageEnemy(e,e.burn*0.25*(e.boss?1.8:0.15+0.3*Math.min(7,n)),p);
+        if(lvOf(p,'fwave')>2)for(const o of near)if(!o.boss&&e.burn>2)ignite(p,o,e.burn*0.85); // it jumps, a little cooler each time
+        damageEnemy(e,e.burn*0.25*(e.boss?1.8:0.15+0.3*Math.min(1+lvOf(p,'fwave'),n)),p);
         if(Math.random()<0.3&&G.particles.length<700)G.particles.push({x:e.x+Math.random()*8-4,y:e.y-4,vx:0,vy:-26,t:0.4,col:Math.random()<0.4?'#fff0d8':'#ff8a4a',size:1,drag:1});
       }
       setSrc(was);
     },
     power:(p,id)=>WEAPONS[id].school==='destro'&&id!=='fwave'&&!WEAPONS[id].ult&&!blazing(p)?ruleMul(p,'destro',0.25*(p.pv.heat||0))*(G.time<p.pv.snuff?0.62:1):1, // hands that are beating off a crowd throw a weaker fire
     hurt(p){if(!p.pv.big)p.pv.snuff=G.time+1.5;}, // a touch snuffs a flame that is still growing: lead them, do not wade through them. A full one survives it
-    hit(p,e,dmg){if(SRC&&SRC!=='fwave'&&WEAPONS[SRC]&&WEAPONS[SRC].school==='destro')ignite(p,e,dmg*(blazing(p)?0.3:0.06));},
+    hit(p,e,dmg){if(SRC&&SRC!=='fwave'&&WEAPONS[SRC]&&WEAPONS[SRC].school==='destro')ignite(p,e,dmg*(SRC==='cflame'?2:1)*(blazing(p)?0.04+0.04*lvOf(p,SRC):0.04));},
     partyKill(p,e){ // a body that dies burning among others goes up, and may take them along
-      if(!(e.burnT>0)||e.burnBy!==p)return;
+      if(!(e.burnT>0)||e.burnBy!==p||lvOf(p,'fwave')<5)return; // a grown fire only
       let n=0;foesIn(e.x,e.y,BURN_R+6,o=>{if(o!==e&&isBurning(o))n++;});if(n<2)return;
       const x=e.x,y=e.y,d=e.burn*(0.9+0.15*Math.min(6,n)),src=e.burnSrc;
       after(0.09,()=>{const was=setSrc(src);foesIn(x,y,BURN_R+8,o=>damageEnemy(o,d,p));setSrc(was);
@@ -4408,6 +4431,12 @@ function stCable(g,x1,y1,x2,y2,w,sag){
   for(let i=0;i<5;i++){const t=(G.time*1.1+i/5)%1,u=1-t,X=Math.round(u*u*x1+2*u*t*mx+t*t*x2),Y=Math.round(u*u*y1+2*u*t*my+t*t*y2);g.fillRect(X-2,Y-0.5,5,2);g.fillRect(X-0.5,Y-2,2,5);}
 }
 function stFx(x1,y1,x2,y2,w){if(fxRoom())G.fx.push({kind:'stbolt',x:x1,y:y1,x1,y1,x2,y2,w,seed:(x2|0)&63,t:0.2,dur:0.2});}
+// the n nearest within r, nearest first: a small spell reaches few of a crowd
+function nearestN(x,y,r,n,cb){
+  const L=[];foesIn(x,y,r,e=>{L.push(e);});
+  if(L.length>n)L.sort((a,b)=>dist2(a.x,a.y,x,y)-dist2(b.x,b.y,x,y));
+  for(let i=0;i<L.length&&i<n;i++)cb(L[i]);
+}
 // every living foe within w px of a segment, once each
 function foesOnLine(x1,y1,x2,y2,w,cb){
   const dx=x2-x1,dy=y2-y1,l2=dx*dx+dy*dy||1;
@@ -4430,19 +4459,19 @@ function stChain(p,x,y,first,n,dmg,w){
 }
 // THE RULE: running fills p.chg, standing empties it, a hit costs a part. At the
 // full, coming NEAR a foe sets it off (well before it can touch you, and for
-// SURGE_OUT after, so that it never leaves you in the middle of them): for SURGE seconds
+// SURGE_OUT after, so that it never leaves you in the middle of them): for SURGE seconds (longer as FLASH STRIKE grows)
 // you are lightning, no body can hurt you, all your storm spells are ready at once,
 // and then it is spent.
-const SURGE=1.4,SURGE_R=44,SURGE_OUT=0.5,surging=p=>p.pv.surge>G.time||p.pv.ride>G.time;
+const SURGE=lv=>0.7+0.12*lv,SURGE_R=44,SURGE_OUT=0.5,surging=p=>p.pv.surge>G.time||p.pv.ride>G.time;
 const chgNeed=p=>p.weapons.clap&&p.weapons.clap.evo===2?0.55:0.99; // ROLLING THUNDER goes off half full
 function startSurge(p){
-  const v=p.pv;v.sd=SURGE*Math.max(0.65,p.chg);v.surge=G.time+v.sd;v.safe=v.surge+SURGE_OUT;v.s0=p.chg;v.struck=new Set();v.bossN=0;
+  const v=p.pv;v.sd=SURGE(lvOf(p,'flashst'))*Math.max(0.65,p.chg);v.surge=G.time+v.sd;v.safe=v.surge+SURGE_OUT;v.s0=p.chg;v.struck=new Set();v.bossN=0;
   stEndLine(p);v.ln=null;
   for(const id in p.weapons)if(WEAPONS[id].school==='storm'&&!WEAPONS[id].ult&&id!=='wire')p.weapons[id].t=0;
   addSparkles(p.x,p.y-4,STORM.lit,10,110);G.shake=Math.max(G.shake,2);sfx('stsurge');
 }
 const STRIDE_FIRST=1.7;                       // the body the fork leaves you for takes more: that is the boss, usually
-const LINE_MIN=46,lineMax=lv=>120+lv*11;      // shortest line that strikes; length at which a line strikes by itself
+const LINE_MIN=46,lineMax=lv=>70+lv*20;      // shortest line that strikes; length at which a line strikes by itself
 const JOLT_T=3.2,JOLT_NEAR=36,JOLT_WAIT=2.2;  // seconds a friend stays jolted, how close you pass, how often per friend
 // lend the charge to q: for JOLT_T their hits throw a bolt. The stronger jolt stays, two never add up.
 function giveJolt(p,q){
@@ -4464,34 +4493,34 @@ definePath('storm',{
   desc:'lightning that lives in your legs',
   how:'RUN TO CHARGE. LONG STRAIGHT LINES STRIKE HARDEST. RUN PAST FRIENDS TO CHARGE THEM TOO.',
   actives:['stride','tline','clap','wire'],first:['stride','tline','clap'],ult:'ride',
-  basic:'flashst',body:{hp:100,speed:98,magnet:44},
+  basic:'flashst',body:{hp:100,speed:76,magnet:44},
   spells:{
     flashst:{name:'FLASH STRIKE',col:'#eef4ff',max:6,desc:'run until charged, then run through them: each one is struck',
       evoName:'SHEET LIGHTNING',evoDesc:'it strikes much wider as you pass',
       alt:{name:'FORKED TONGUE',desc:'every foe you strike passes it on to another',dmg:0.75},
-      sp:{a:30,b:13,c:0.12,r:1,h:1,hp:0,fx:'flashst'}},
+      sp:{d1:36,a:36,b:0,g:0.85,c:0.12,r:1,h:1,hp:0,fx:'flashst'}},
     stride:{name:'FORKED STRIDE',col:'#9dbcff',max:6,desc:'as you run, lightning forks to your left and right',
       evoName:'STORM GAIT',evoDesc:'the forks leap from foe to foe to foe',
       alt:{name:'SKYSPLITTER',desc:'one foe on each side, struck by the whole sky',hits:-9,dmg:2},
-      sp:{a:19,b:11.9,c:0.92,r:0.92,h:2,hp:0.4,fx:'stride'}},
+      sp:{d1:18,a:18,b:0,g:0.75,c:0.92,r:0.985,h:1,one:1,hp:0.45,fx:'stride'}},
     tline:{name:'THUNDERLINE',col:'#4f7bff',max:6,desc:'run a straight line and it erupts behind you',
       evoName:'STORMFRONT',evoDesc:'longer lines, wider thunder',
       alt:{name:'LIVE RAIL',desc:'the line stays on the ground and burns whoever crosses',dmg:0.62},
-      sp:{a:65,b:33.8,c:0.8,r:0.94,h:1,hp:0,fx:'tline'}},
+      sp:{d1:45,a:45,b:0,c:0.8,r:0.985,g:1.25,h:1,hp:0,fx:'tline'}},
     clap:{name:'THUNDERCLAP',col:'#eef4ff',max:6,desc:'at full charge, run INTO the horde: it blows them apart',
       evoName:'HAMMER OF THE SKY',evoDesc:'a clap that empties the street',
       alt:{name:'ROLLING THUNDER',desc:'half a charge is enough: clap after clap',dmg:0.6},
-      sp:{a:57,b:25.7,c:1.3,r:0.95,h:1,hp:0,fx:'clap'}},
+      sp:{d1:40,a:40,b:0,c:1.3,r:0.985,g:1.1,h:1,hp:0,fx:'clap'}},
     wire:{name:'LIVE WIRE',col:'#6f94ff',max:6,desc:'a rod in the ground, a burning wire to you and every friend near: sweep it',
       evoName:'TWIN RODS',evoDesc:'two rods, and a wire between them',
       alt:{name:'SNAPWIRE',desc:'run until the wire snaps: all of it explodes',dmg:0.8},
-      sp:{a:57,b:28.4,c:1.2,r:0.95,h:1,hp:0,fx:'wire'}},
+      sp:{d1:38,a:38,b:0,c:1.2,r:0.96,h:1,hp:0,fx:'wire'}},
     ride:{name:'RIDE THE LIGHTNING',col:'#eef4ff',max:4,ult:1,desc:'you ARE the bolt: run through the horde',
       evoName:'',evoDesc:'',sp:{a:46,b:15,c:10.5,r:0.93,h:1,hp:0,fx:'ride'}}
   },
   pas:{
-    tailwind:{name:'TAILWIND',col:'#9dbcff',ranks:3,vals:[0.08,0.13,0.18],
-      desc:['charge carries you: up to 8% faster on your feet','up to 13% faster','up to 18% faster']},
+    tailwind:{name:'TAILWIND',col:'#9dbcff',ranks:3,vals:[0.05,0.08,0.11],
+      desc:['charge carries you: up to 5% faster on your feet','up to 8% faster','up to 11% faster']},
     overch:{name:'OVERCHARGE',col:'#eef4ff',ranks:3,vals:[0.16,0.28,0.4],
       desc:['the more charge you carry the harder you hit: up to +16%','up to +28% spell damage','up to +40% spell damage']},
     circuit:{name:'CLOSED CIRCUIT',col:'#4f7bff',ranks:3,vals:[1.35,1.7,2.1],
@@ -4499,10 +4528,10 @@ definePath('storm',{
   },
   cast:{
     flashst(p,c){ // while you ARE the lightning: whoever you pass, once each
-      const v=p.pv;if(!surging(p))return weakShot(p,c,{dmg:c.dmg,col:STORM.body,pierce:1,trail:true,trailCol:STORM.mid});
+      const v=p.pv;if(!surging(p))return weakShot(p,c,{dmg:c.dmg*1.5,col:STORM.body,trail:true,trailCol:STORM.mid});
       const R=RAD.flashst(c.lv)*c.mod.size*(c.mod!==EVO_NONE&&!c.alt?1.4:1),S=c.echo?new Set():v.struck||(v.struck=new Set());let n=0;
       foesIn(c.ox,c.oy,R,e=>{
-        if(S.has(e)||e.vulnMul===0)return;S.add(e);n++;
+        if(S.has(e)||e.vulnMul===0||S.size>=(c.lv>5?99:c.lv+2))return;S.add(e);n++;
         stFx(c.ox,c.oy-4,e.x,e.y,3);damageEnemy(e,c.dmg*(e.boss?2.2:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),20);
         if(c.alt){let q=null,bd=80*80;queryEnemies(e.x,e.y,80,o=>{if(o===e||o.dead||o.vulnMul===0)return;const d=dist2(e.x,e.y,o.x,o.y);if(d<bd){bd=d;q=o;}});if(q){stFx(e.x,e.y,q.x,q.y,2);damageEnemy(q,c.dmg*0.8,p);}}
       });
@@ -4514,7 +4543,7 @@ definePath('storm',{
     stride(p,c){
       const v=p.pv,chg=c.echo?v.fc||0:p.chg;
       if(chg<0.12)return false; // empty legs, no lightning
-      const fl=Math.hypot(p.faceX,p.faceY)||1,fx=p.faceX/fl,fy=p.faceY/fl,R=(150+c.lv*5)*(G.aimScale||1);
+      const fl=Math.hypot(p.faceX,p.faceY)||1,fx=p.faceX/fl,fy=p.faceY/fl,R=(70+c.lv*16)*(G.aimScale||1);
       let L=null,Rr=null,ld=R*R,rd=R*R;
       queryEnemies(c.ox,c.oy,R,e=>{
         if(e.vulnMul===0)return;
@@ -4535,7 +4564,7 @@ definePath('storm',{
       let [x1,y1,x2,y2]=h;
       if(c.echo){const dx=c.ox-p.x,dy=c.oy-p.y;x1+=dx;x2+=dx;y1+=dy;y2+=dy;}
       else{v.lnOld=h;v.lnHit=null;}
-      const len=Math.hypot(x2-x1,y2-y1),dmg=c.dmg*(0.45+0.55*Math.min(1,len/90)),w=(c.alt?12:16)+c.lv*1.4,b=G.boss;let on=0;
+      const len=Math.hypot(x2-x1,y2-y1),dmg=c.dmg*(0.45+0.55*Math.min(1,len/90)),w=(c.alt?5:8)+c.lv*2.4,b=G.boss;let on=0;
       foesOnLine(x1,y1,x2,y2,w,e=>{if(e===b)on=1;damageEnemy(e,dmg,p);addSparkles(e.x,e.y-3,STORM.lit,2,60);});
       // the tallest thing near draws the bolt: a boss you run past, not over, is struck from the end of the line
       if(b&&!on&&!b.dead&&b.vulnMul!==0&&dist2(b.x,b.y,x2,y2)<(150+b.r)*(150+b.r)){stFx(x2,y2,b.x,b.y,3);damageEnemy(b,dmg*1.2,p);}
@@ -4554,7 +4583,7 @@ definePath('storm',{
       sfx('stclap');c.crText(c.ox,c.oy);
     },
     wire(p,c){
-      const reach=135+c.lv*7,max=c.mod!==EVO_NONE&&!c.alt?2:1;
+      const reach=80+c.lv*15,max=c.mod!==EVO_NONE&&!c.alt?2:1;
       if(!nearestEnemy(p.x,p.y,300))return false;
       let mine=null,n=0,far=0;
       for(const f of G.fx)if(f.kind==='strod'&&f.own===p&&f.t>0.3){n++;mine=f;if(dist2(f.x,f.y,p.x,p.y)>reach*reach)far++;}
@@ -4705,7 +4734,7 @@ definePath('storm',{
       v.hx=lerp(v.hx||0,fx,Math.min(1,dt*7));v.hy=lerp(v.hy||0,fy,Math.min(1,dt*7));
       v.run=same>0.8?Math.min(1,(v.run||0)+dt):Math.max(0,(v.run||0)-dt*4);
       if(!(v.surge>G.time))p.chg=Math.min(1,p.chg+px/230*(1+0.8*v.run)*(G.boss&&!G.boss.dead?1.7:1)); // the air round a giant is half charged already
-      const fast=(p.pas.tailwind?PASSIVES.tailwind.vals[p.pas.tailwind-1]*p.chg:0)+(riding||v.surge>G.time?0.4:0);
+      const fast=(p.pas.tailwind?PASSIVES.tailwind.vals[p.pas.tailwind-1]*p.chg:0)+(riding||v.surge>G.time?0.35:0);
       if(fast)moveCollide(p,fx*px*fast,fy*px*fast);
       const w=p.weapons.tline;if(!w)return;
       if(!v.ln){v.ln=[p.x,p.y];return;}
@@ -4783,7 +4812,7 @@ definePath('storm',{
     'TWIN RODS':'VARAS GEMELAS','two rods, and a wire between them':'dos varas, y un cable entre ellas',
     'SNAPWIRE':'CABLE TENSO','run until the wire snaps: all of it explodes':'corre hasta romper el cable: estalla entero',
     'RIDE THE LIGHTNING':'CABALGA EL RAYO','you ARE the bolt: run through the horde':'TÚ eres el rayo: atraviesa la horda',
-    'TAILWIND':'VIENTO A FAVOR','charge carries you: up to 8% faster on your feet':'la carga te lleva: hasta un 8% más rápido',
+    'TAILWIND':'VIENTO A FAVOR','charge carries you: up to 5% faster on your feet':'la carga te lleva: hasta un 5% más rápido',
     'up to 13% faster':'hasta un 13% más rápido','up to 18% faster':'hasta un 18% más rápido',
     'OVERCHARGE':'SOBRECARGA','the more charge you carry the harder you hit: up to +16%':'cuanta más carga llevas, más fuerte pegas: hasta +16%',
     'up to +28% spell damage':'hasta +28% de daño de hechizos','up to +40% spell damage':'hasta +40% de daño de hechizos',
@@ -4866,14 +4895,14 @@ function inLee(x,y,tx,ty,q,r){
   return d<r&&(d<14||(dx*tx+dy*ty)/d<0.4);
 }
 const LEE_R=64,SWELL_MAX=4;
-// THE RULE: stand, and five stones rise one by one (pv.root 0..1, half a second
-// each). Each takes one hit for you and bursts over whoever struck. Walk and they
+// THE RULE: stand, and your stones rise one by one (pv.root 0..1, two of them at
+// first, five once STANDING STONES is grown). Each takes one hit for you and bursts over whoever struck. Walk and they
 // fall, one for every 20 px. They are the gauge: what stands round you is what you have.
-const STONE_UP=2.4,STONE_AT=i=>-Math.PI/2+(i*2+1)*TAU/10;
-const stones=p=>Math.floor(stRoot(p)*5+0.01);
+const STONE_UP=2.4,stoneMax=p=>Math.min(5,2+Math.floor(lvOf(p,'stones')/2)),STONE_AT=i=>-Math.PI/2+(i*2+1)*TAU/10,STONE_SEAT=[1,3,0,4,2]; // the first two stand left and right
+const stones=p=>Math.floor(stRoot(p)*stoneMax(p)+0.01);
 function breakStone(p){ // one stone gives its life; the ring does not grow for a second
-  const v=p.pv;v.root=Math.max(0,v.root-0.2);v.hold=G.time+1;
-  const a=STONE_AT(stones(p)),x=p.x+Math.cos(a)*17,y=p.y+Math.sin(a)*13,hit=(12+2.2*G.level)*p.dmgMul;
+  const v=p.pv;v.root=Math.max(0,v.root-1/stoneMax(p));v.hold=G.time+1;
+  const a=STONE_AT(STONE_SEAT[stones(p)]),x=p.x+Math.cos(a)*17,y=p.y+Math.sin(a)*13,hit=(12+2.2*G.level)*p.dmgMul;
   stBits(x,y,10,130);sfx('stcrack');
   after(0.02,()=>{if(p.dead)return;const was=setSrc('stones');foesIn(p.x,p.y,40,e=>{damageEnemy(e,hit,p);if(!e.dead)knockFoe(e,Math.atan2(e.y-p.y,e.x-p.x),30);});setSrc(was);});
 }
@@ -4891,28 +4920,28 @@ definePath('stone',{
   desc:'the one the horde breaks on',
   how:'PLANT YOUR FEET BETWEEN THE HORDE AND YOUR FRIENDS. STANDING STILL MAKES YOU STRONGER.',
   actives:['wall','boulder','swell','guard'],first:['wall','boulder','swell'],ult:'mountain',
-  basic:'stones',body:{hp:150,speed:86,magnet:70},
+  basic:'stones',body:{hp:150,speed:62,magnet:70},
   spells:{
     stones:{name:'STANDING STONES',col:'#c49a6c',max:6,desc:'stand still: five stones rise and crush whoever comes near',
       evoName:'HENGE',evoDesc:'a taller ring that reaches much further',
       alt:{name:'MILLSTONES',desc:'every slam of the ring is followed by another',again:0.6,dmg:0.85},
-      sp:{a:24,b:10,c:0.95,r:0.94,h:1,hp:0,fx:'stones'}},
+      sp:{g:0.62,d1:28,a:26,b:0,c:0.95,r:0.95,h:1,hp:0,fx:'stones'}},
     wall:{name:'RAISE WALL',col:'#a08d78',max:6,desc:'a wall between you and the horde; friends behind it are shielded',
       evoName:'RAMPART',evoDesc:'a long wall that grinds what leans on it',
       alt:{name:'MARCHING WALL',desc:'the wall walks forward and ploughs the horde away',dmg:1.1},
-      sp:{a:30,b:28.4,c:3.8,r:0.93,h:1,hp:0,fx:'wall'}},
+      sp:{d1:28,a:28,b:0,c:3.8,r:0.94,h:1,hp:0,fx:'wall'}},
     boulder:{name:'ROLLING BOULDER',col:'#c49a6c',max:6,desc:'a boulder bowls a lane through them; bigger when you stand firm',
       evoName:'LANDSLIDE',evoDesc:'the whole hillside comes along',
-      alt:{name:'MONOLITH',desc:'one stone the size of a house',hits:-9,dmg:1.9,size:1.8},
-      sp:{a:40,b:17.6,c:1.7,r:0.93,h:1,hp:0.34,fx:'boulder'}},
+      alt:{name:'MONOLITH',desc:'one stone the size of a house',hits:-9,dmg:1.3,size:1.8},
+      sp:{d1:30,a:30,b:0,c:1.7,r:0.95,h:1,hp:0.34,fx:'boulder'}},
     swell:{name:'GROUNDSWELL',col:'#d9c7ae',max:6,desc:'the ground heaves; stay put and every heave is bigger than the last',
       evoName:'WORLDHEAVE',evoDesc:'the ground forgets it was flat',
-      alt:{name:'EPICENTRE',desc:'a tight, brutal quake right around you',dmg:1.35,size:0.72},
-      sp:{a:19,b:8.6,c:1.55,r:0.94,h:1,hp:0,fx:'swell'}},
+      alt:{name:'EPICENTRE',desc:'a tight, brutal quake right around you',dmg:1.15,size:0.72},
+      sp:{d1:14,a:14,b:0,g:0.88,c:1.55,r:0.95,h:1,hp:0,fx:'swell'}},
     guard:{name:'GUARDIAN SLABS',col:'#d9c7ae',max:6,desc:'slabs shield you and every friend near, then fly at a foe',
       evoName:'COLOSSUS GUARD',evoDesc:'thicker slabs, heavier throws',
       alt:{name:'BURSTING SLABS',desc:'a slab that breaks blows the horde off your friend',dmg:0.85},
-      sp:{a:84,b:45.9,c:4.8,r:0.94,h:1,hp:0,fx:'guard'}},
+      sp:{d1:70,a:70,b:0,c:4.8,r:0.94,h:1,hp:0,fx:'guard'}},
     mountain:{name:'WAKE THE MOUNTAIN',col:'#d9c7ae',max:4,ult:1,desc:'a ring of peaks: the horde outside, your friends inside',
       evoName:'',evoDesc:'',sp:{a:80,b:32,c:12,r:0.94,h:1,hp:0,fx:'mountain'}}
   },
@@ -4929,9 +4958,9 @@ definePath('stone',{
       const n=stones(p);if(!n)return weakShot(p,c,{col:STONE.body,path:'stone'});
       const R=(RAD.stones(c.lv)+n*2)*c.mod.size*(c.mod!==EVO_NONE&&!c.alt?1.25:1);let near=false;foesIn(c.ox,c.oy,R,()=>{near=true;});
       if(!near)return weakShot(p,c,{col:STONE.body,path:'stone'});
-      foesIn(c.ox,c.oy,R,e=>{damageEnemy(e,c.dmg*(0.25+0.15*n)*(e.boss?1.6:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),14+2*n);});
+      nearestN(c.ox,c.oy,R,c.lv>5?99:[3,4,5,7,9][c.lv-1],e=>{damageEnemy(e,c.dmg*(0.4+0.6*n/stoneMax(p))*(e.boss?1.6:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),14+2*n);});
       if(!c.echo)p.pv.slam=G.time;
-      for(let i=0;i<n;i++){const a=STONE_AT(i);stBits(c.ox+Math.cos(a)*R*0.7,c.oy+Math.sin(a)*R*0.6,2,70);}
+      for(let i=0;i<n;i++){const a=STONE_AT(STONE_SEAT[i]);stBits(c.ox+Math.cos(a)*R*0.7,c.oy+Math.sin(a)*R*0.6,2,70);}
       sfx(n>3?'stheave':'stswell');c.crText(c.ox,c.oy);
     },
     wall(p,c){
@@ -4952,12 +4981,12 @@ definePath('stone',{
       const root=stRoot(p),r=RAD.boulder(c.lv)*(1+0.4*root)*c.mod.size,a0=Math.atan2(t.y-c.oy,t.x-c.ox);
       for(let i=0;i<c.hits;i++){
         const a=a0+(i&1?-1:1)*Math.ceil(i/2)*0.4; // the first goes straight at them, the rest fan out
-        G.fx.push({kind:'strock',x:c.ox+Math.cos(a)*16,y:c.oy+Math.sin(a)*16,ang:a,r,spd:c.alt?105:135,dmg:c.dmg,own:p,rad:0,seed:i*5+((G.time*3)&7),t:2.1,dur:2.1});
+        G.fx.push({kind:'strock',x:c.ox+Math.cos(a)*16,y:c.oy+Math.sin(a)*16,ang:a,r,spd:c.alt?105:135,dmg:c.dmg,own:p,rad:0,seed:i*5+((G.time*3)&7),t:Math.min(2.1,0.7+0.25*c.lv),dur:2.1});
       }
       sfx('stroll');c.crText(c.ox,c.oy);
     },
     swell(p,c){
-      const v=p.pv,k=c.echo?Math.max(1,v.swell||1):Math.min(SWELL_MAX,(v.swell||0)+1),R0=RAD.swell(c.lv)*c.mod.size,R=R0*(1+0.2*(k-1));let near=false;
+      const v=p.pv,k=c.echo?Math.max(1,v.swell||1):Math.min(1+Math.ceil(Math.min(6,c.lv)/2),(v.swell||0)+1),R0=RAD.swell(c.lv)*c.mod.size,R=R0*(1+0.2*(k-1));let near=false;
       foesIn(c.ox,c.oy,R0*1.6,()=>{near=true;}); // it starts for whoever the last heave would reach
       if(!near)return false;
       if(!c.echo)v.swell=k;
@@ -5074,10 +5103,11 @@ definePath('stone',{
     stfeet:{ // THE RING round the feet: also what shows how much of it you have. Ground art: heroes, foes and boss tells all go over it
       draw(g,f,x,y,k,W){
         const L=[];
-        for(let i=0;i<5;i++){ // five places; a stone stands in each you have earned, the next one is coming up, the rest are stubs
-          const a=STONE_AT(i),u=clamp(f.n*5-i,0,1),out=17+(f.hit||0)*13;
-          L.push([x+Math.cos(a)*out,y+5+Math.sin(a)*out*0.72,u>=0.99?15:2+u*6,i+3]);}
-        L.sort((a,b)=>a[1]-b[1]);for(const q of L)stSlab(g,q[0],q[1]+3,q[2]>12?9:6,q[2],q[3]);
+        const N=f.m||5,H=9+Math.min(8,f.lv||6)*1.3,B=f.lv<3?6:f.lv<7?9:11;
+        for(let i=0;i<N;i++){ // a stone stands in each place you have earned, the next one is coming up, the rest are stubs
+          const a=STONE_AT(STONE_SEAT[i]),u=clamp(f.n*N-i,0,1),out=17+(f.hit||0)*13;
+          L.push([x+Math.cos(a)*out,y+5+Math.sin(a)*out*0.72,u>=0.99?H:2+u*(H*0.5),i+3,u>=0.99]);}
+        L.sort((a,b)=>a[1]-b[1]);for(const q of L)stSlab(g,q[0],q[1]+3,q[4]?B:B-2,q[2],q[3]);
         const p=f.own;
         if(p&&p.pas&&p.pas.bedrock&&f.n>0.5)for(const q of G.players){ // a smaller guard for whoever shelters behind
           if(q===p||q.dead||!inLee(f.x,f.y,Math.cos(f.ang),Math.sin(f.ang),q,LEE_R))continue;
@@ -5119,7 +5149,7 @@ definePath('stone',{
       const d=Math.hypot(p.x-v.ax,p.y-v.ay); // a shuffle of a few steps is free; after that the ground lets go of you
       if(d>14){v.root=Math.max(0,v.root-(d-14)/(boss?330:100));const k=14/d;v.ax=p.x+(v.ax-p.x)*k;v.ay=p.y+(v.ay-p.y)*k;v.walkT=G.time;}
       else if(!(G.time<v.hold))v.root=Math.min(1,v.root+dt/(boss?STONE_UP*0.45:STONE_UP)*(p.moving?0.4:1)); // no giant lets you stand for long
-      const n=stones(p);if(n>(v.n||0)){sfx('stset');const a=STONE_AT(n-1);stBits(p.x+Math.cos(a)*17,p.y+Math.sin(a)*13,4,50);}
+      const n=stones(p);if(n>(v.n||0)){sfx('stset');const a=STONE_AT(STONE_SEAT[n-1]);stBits(p.x+Math.cos(a)*17,p.y+Math.sin(a)*13,4,50);}
       else if(n<(v.n||0)&&v.walkT===G.time)stBits(p.x,p.y+8,4,40);
       v.n=n;
       if(v.root<0.5)v.swell=0;
@@ -5127,7 +5157,7 @@ definePath('stone',{
       if(v.root>0.02){ // what everybody sees of it lives in G.fx, so guests do too
         let f=v.feet;
         if(!f||!(f.t>0)||G.fx.indexOf(f)<0){f=v.feet={kind:'stfeet',ground:1,own:p,dur:0.3};G.fx.push(f);}
-        f.t=0.3;f.x=p.x;f.y=p.y;f.n=v.root;f.hit=v.slam&&G.time-v.slam<0.3?1-(G.time-v.slam)/0.3:0;f.ang=Math.atan2(v.th[1],v.th[0]);
+        f.t=0.3;f.x=p.x;f.y=p.y;f.n=v.root;f.m=stoneMax(p);f.lv=lvOf(p,'stones');f.hit=v.slam&&G.time-v.slam<0.3?1-(G.time-v.slam)/0.3:0;f.ang=Math.atan2(v.th[1],v.th[0]);
       }
       p.lure=1-0.6*v.root; // the horde picks its target by distance x this
       const r=p.pas.bedrock;
@@ -7245,9 +7275,10 @@ function relicTarget(p,range){
 // carries the six most recent signatures; the oldest fades when a new one is
 // claimed, so every kill still changes how the next fight plays.
 const RELIC_CAP=6;
+const SPEED_MAX=1.45,speedUp=(p,k)=>Math.min(SPEED_MAX,p.speedMul+k); // boosts are felt because they are few and there is an end to them
 function applyAura(p,d){
   if(d.dmg)p.dmgMul+=d.dmg;
-  if(d.speed)p.speedMul=Math.min(1.9,p.speedMul+d.speed);
+  if(d.speed)p.speedMul=speedUp(p,d.speed);
   if(d.maxhp){p.maxhp+=d.maxhp;p.hp+=d.maxhp;}
   if(d.regen)p.regen+=d.regen;
   if(d.magnet)p.magnet+=d.magnet;
@@ -7510,7 +7541,7 @@ function applyOffer(p,o){
     flash((o.kind==='evob'?WEAPONS[o.id].alt.name:WEAPONS[o.id].evoName)+' AWAKENS');
   }
   else if(o.kind==='gdmg')p.dmgMul+=0.12;
-  else if(o.kind==='gspd')p.speedMul=Math.min(1.9,p.speedMul+0.08);
+  else if(o.kind==='gspd')p.speedMul=speedUp(p,0.05);
   else if(o.kind==='gmhp'){p.maxhp+=40;p.hp+=40;}
   else if(o.kind==='gheal')p.hp=p.maxhp;
 }
@@ -7549,7 +7580,7 @@ function finishLevelup(){
 const PARTY_BUFFS=new Set(['speed','regen','maxhp','damage','magnet']);
 function applyBuff(p,type){
   switch(type){
-    case 'speed':p.speedMul=Math.min(1.9,p.speedMul+0.09);addText(p.x,p.y-12,'+SPEED','#ffe94a');break;
+    case 'speed':p.speedMul=speedUp(p,0.03);addText(p.x,p.y-12,'+SPEED','#ffe94a');break;
     case 'regen':p.regen+=0.6;addText(p.x,p.y-12,'+REGEN','#57e86b');break;
     case 'maxhp':p.maxhp+=20;p.hp=Math.min(p.maxhp,p.hp+20);addText(p.x,p.y-12,'+MAX HP','#ff4d6d');break;
     case 'damage':p.dmgMul+=0.1;addText(p.x,p.y-12,'+DAMAGE','#ff8b3d');break;
@@ -13283,7 +13314,7 @@ const YARD_W=1000,YARD_H=640,SPOT_R=17,SPOT_HOLD=0.9;
 // p: base price per rank (solo). wake: the wave whose end opens the place.
 const SPOTS={
   hp:{x:0,y:-66,name:'THICK SKIN',desc:'+30 MAX HP',p:[70,170,330,550],give:p=>{p.maxhp+=30;if(!p.dead)p.hp=Math.min(p.maxhp,p.hp+60);}},
-  feet:{x:150,y:-36,name:'SWIFT FEET',desc:'WALK 10% FASTER',p:[90,210,400],give:p=>{p.speedMul=Math.min(1.9,p.speedMul+0.1);}},
+  feet:{x:150,y:-36,name:'SWIFT FEET',desc:'WALK 10% FASTER',p:[90,210,400],give:p=>{p.speedMul=speedUp(p,0.1);}},
   cast:{x:-150,y:-36,name:'QUICK HANDS',desc:'SPELLS 12% FASTER',p:[130,280,480,750],give:p=>{p.haste=(p.haste||1)+0.12;}},
   // the forge wakes early and costs a wave's souls: the one thing worth saving for.
   // the chest opens when the first boss falls
@@ -16108,7 +16139,7 @@ function render(){
     const q=W2U(t.x,t.y-(num&&on?10:0));
     sctx.globalAlpha=Math.min(1,t.t*2)*(num?0.7:on?0.5:1);
     let sz=(t.size||7)*(num?calmV('num'):calm?0.8:1);
-    if(!calm&&sz>7&&digit(t))sz=7+(sz-7)*0.45; // a big hit still stands out, without covering three foes
+    if(!calm&&sz>7&&digit(t))sz=7+(sz-7)*0.75; // a big hit still stands out, without covering three foes
     if(t.big&&!num){
       // a punch-in on arrival, then settle
       const age=t.dur-t.t;
@@ -16490,7 +16521,7 @@ function runGrade(){
 // End-screen charm accounting: how many of each party-wide charm the run
 // banked and what they add up to per player, so the post-game math is visible.
 const BUFF_SUMMARY=[
-  ['speed','+SPEED',n=>{const v=Math.round(n*9);return v>=90?'+90% MAX':'+'+v+'%';},'#ffe94a'],
+  ['speed','+SPEED',n=>{const v=Math.round(n*3);return v>=45?'+45% MAX':'+'+v+'%';},'#ffe94a'],
   ['regen','+REGEN',n=>'+'+(n*0.6).toFixed(1)+'/s','#57e86b'],
   ['maxhp','+MAX HP',n=>'+'+(n*20),'#ff4d6d'],
   ['damage','+DAMAGE',n=>'+'+Math.round(n*10)+'%','#ff8b3d'],
@@ -16716,7 +16747,7 @@ function renderModeSelect(vw,vh){
 const SAY={
   blaster:{en:'Shoots straight at the nearest foe.',es:'Dispara recto al enemigo más cercano.',n:['bolt','bolts','proyectil','proyectiles'],
     a:['Many more bolts.','Muchos más proyectiles.'],b:['Fewer bolts, each much heavier.','Menos proyectiles, cada uno mucho más pesado.']},
-  lavaray:{en:'A beam that burns a whole line of foes.',es:'Un rayo que quema a toda una fila.',w:'longer',
+  lavaray:{en:'A beam that burns a whole line of foes.',es:'Un rayo que quema a toda una fila.',n:['foe burned','foes burned','enemigo quemado','enemigos quemados'],w:'longer',
     a:['A longer, thicker beam.','Un rayo más largo y grueso.'],b:['A second beam follows every beam.','Un segundo rayo sigue a cada rayo.']},
   meteor:{en:'Throws burning rocks that burst among them.',es:'Lanza rocas ardientes que estallan entre ellos.',n:['rock','rocks','roca','rocas'],
     a:['A storm of rocks.','Una tormenta de rocas.'],b:['Few rocks, each one huge.','Pocas rocas, cada una enorme.']},
@@ -16952,7 +16983,7 @@ function paintRunIcons(g,p,x,y,s,k,n){
 function spellFacts(id,w){
   const d=spellDef(id),m=evoMod(id,w),lv=Math.min(w.lv,WEAPONS[id].max||6)+m.lv,hits=Math.max(1,spellHits(id,lv)+m.hits);
   return {dmg:rawDmg(id,lv)*(id==='inflict'?painMul(lv):id==='stride'?STRIDE_FIRST:1)*m.dmg*evoPart(EVO_DMG,id,m),hits,cd:spellCd(id,lv,m),again:m.again||0,
-    size:(id==='lavaray'?lanceLen(hits):id==='cflame'?coneGeom(lv).len:RAD[id]?RAD[id](lv):0)*m.size*evoPart(EVO_SIZE,id,m)};
+    size:(id==='lavaray'?lanceLen(lv):id==='cflame'?coneGeom(lv).len:RAD[id]?RAD[id](lv):0)*m.size*evoPart(EVO_SIZE,id,m)};
 }
 const num=v=>v>=10?String(Math.round(v)):v.toFixed(1).replace('.0','');
 const WIDER={wider:'más ancho',longer:'más largo',bigger:'más grande'};
@@ -16972,7 +17003,7 @@ const sayWhat=(id,d)=>{const f=SAY[id]&&SAY[id].f;return f&&G.players.length>1?s
 const joinNews=L=>L.length?say2(L.map(l=>l[0]).join(', '),L.map(l=>l[1]).join(', ')):'';
 // a spell you do not own yet, in numbers: its count, its damage with your bonuses, its pace
 function spellSheet(p,id,w){
-  const s=SAY[id]||{},F=spellFacts(id,w),k=p.dmgMul*pathMul(p,'power',id)*(p.pas.ba?PASSIVES.ba.vals[p.pas.ba-1]:1),D=num(F.dmg*k),c=num(F.cd),L=[];
+  const s=SAY[id]||{},F=spellFacts(id,w),k=p.dmgMul*pathMul(p,'power',id)*(p.pas.ba?PASSIVES.ba.vals[p.pas.ba-1]:1),D=num(F.dmg*k/UNIT),c=num(F.cd),L=[];
   if(s.n&&F.hits>1)L.push([F.hits+' '+s.n[1],F.hits+' '+s.n[3]]);
   L.push(s.s?[D+' damage a second',D+' de daño por segundo']:[D+' damage',D+' de daño']);
   if(!s.q&&!(s.s&&F.cd<3))L.push(['every '+c+'s','cada '+c+' s']);
@@ -16995,7 +17026,7 @@ function cardFor(p,o){
     return C;
   }
   if(o.kind==='gdmg'){C.name='GOLDEN SIGIL';C.big='+12% damage';}
-  else if(o.kind==='gspd'){C.name='GOLDEN GREAVES';C.big='+8% speed';}
+  else if(o.kind==='gspd'){C.name='GOLDEN GREAVES';C.big='+5% speed';}
   else if(o.kind==='gmhp'){C.name='GOLDEN HEART';C.big='+40 max hp';}
   else if(o.kind==='gheal'){C.name='GOLDEN CHALICE';C.big='full heal';}
   else if(o.kind==='pas'){
@@ -17339,7 +17370,7 @@ function prWatch(g,W,H,k,up){
   const line=(o,v)=>{
     const s=rh-3*k,bx=x+s+4*k,bw=w-s-44*k;g.fillStyle='#2a2134';g.fillRect(bx,y+rh-6*k,bw,2.5*k);g.fillStyle=o.col;if(top>0)g.fillRect(bx,y+rh-6*k,bw*v/top,2.5*k);
     if(WEAPONS[o.k])paintIcon(g,o.k,x,y,s,p.weapons[o.k]);else paintTile(g,o,x,y,s,p);
-    prFit(g,o.name,bx,y,bw,7.5*k,o.col);text(g,v<10?v.toFixed(1):fmtDps(v),x+w,y+2*k,9*k,v>0?'#ffffff':'#6a6070','right');
+    prFit(g,o.name,bx,y,bw,7.5*k,o.col);text(g,v<10*UNIT?(v/UNIT).toFixed(1):fmtDps(v),x+w,y+2*k,9*k,v>0?'#ffffff':'#6a6070','right');
   };
   for(const id of own){const e=p.weapons[id].evo,d=WEAPONS[id];line({k:id,col:d.col,name:e?(e===2?d.alt.name:d.evoName):d.name+' LV'+p.weapons[id].lv},D[id]||0);P.hit.push([x,y,w,rh,()=>{P.solo=P.solo===id?null:id;prBuild();sfx('select');}]);y+=rh;}
   for(const o of rest){line(o,o.dmg);y+=rh;}

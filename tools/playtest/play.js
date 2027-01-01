@@ -136,13 +136,11 @@ renderYardPointers=function(g,W2V){ // the chest on its carrier's back stays; th
   const q=W2V(k.x,k.y);drawSpriteC(g,crateSprite,q[0],q[1]-24+Math.sin(G.time*5));glow(q[0],q[1]-24,12,'#ffd23e',0.3);
 };
 function ptAltars(g,W,H,top){
-  const Y=G.yard,v=PT.view;if(!Y||G.arena||G.descent)return;
-  for(const s of Y.spots){
+  const v=PT.view;
+  for(const {s,L,up} of spotSigns()){
     const x=(s.x-v.x)*v.s+W/2,y=(s.y-v.y)*v.s+H/2;if(x<-20||y<top||x>W+20||y>H-20)continue;
-    const B=SPOTS[s.id],can=s.price!=null&&G.souls>=s.price,near=G.players.some(p=>!p.dead&&dist2(p.x,p.y,s.x,s.y)<90*90),f=s.r*v.s+6;
-    ptAt(g,B.name,x,y+f,13,s.on?'#e0ccff':'#8d8399');
-    ptAt(g,!s.on?(B.wake%5?'WAKES AFTER WAVE '+B.wake:'WAKES WHEN BOSS '+(B.wake/5)+' FALLS'):s.spin>0?(s.show?RELICS[s.show].name:'...'):s.full?(s.id==='life'?'READY':'FULL'):can?'STAND HERE: '+s.price+' SOULS':(s.price-G.souls)+' MORE SOULS',x,y+f+15,12,can?'#ffffff':'#c9bfae');
-    if(near)ptAt(g,B.desc,x,y+f+29,12,'#c9a4ff');
+    const y0=up?y-SIGN_UP*v.s-15*L.length:y+s.r*v.s+6;
+    L.forEach((l,i)=>ptAt(g,l[0],x,y0+15*i,i?12:13,l[1]));
   }
 }
 // the purse and what it is for, at the top right: the bottom belongs to the thumb

@@ -13471,17 +13471,32 @@ function renderYardPointers(ctx,W2V,sx,sy,w,h){
   if(k){const q=W2V(k.x,k.y);drawSpriteC(ctx,crateSprite,q[0],q[1]-24+Math.sin(G.time*5));glow(q[0],q[1]-24,12,'#ffd23e',0.3);}
   for(const g of guides())edgePointer(ctx,W2V(g.x,g.y),sx,sy,w,h,g.col,g.kind==='chest'||g.kind==='keeper'?crateSprite:null);
 }
-// words on the places, at native resolution: near one, or the one the party can pay
-function renderYardWords(W2U,w,h){
-  const Y=G.yard,ctx=sctx;if(!Y||G.arena||G.descent||G.state!=='play')return;
+// The words of an altar: all of them only on the one nearest to a hero, a name on the others,
+// one short line on a sleeper. They stand on the far side from the hero, never over anyone.
+function spotSigns(){
+  const Y=G.yard,out=[];if(!Y||G.arena||G.descent)return out;
+  let b=null,bp=null,bd=150*150;
+  for(const s of Y.spots)for(const p of G.players)if(!p.dead){const d=dist2(p.x,p.y,s.x,s.y);if(d<bd){bd=d;b=s;bp=p;}}
   for(const s of Y.spots){
-    const B=SPOTS[s.id],q=W2U(s.x,s.y);if(q[0]<-60||q[1]<-40||q[0]>w+60||q[1]>h+40)continue;
-    let near=0;for(const p of G.players)if(!p.dead&&dist2(p.x,p.y,s.x,s.y)<80*80)near=1;
-    const can=s.price!=null&&G.souls>=s.price;
-    text(ctx,B.name,q[0],q[1]+20,6,s.on?'#e0ccff':'#7a7086','center');
-    const line=!s.on?(B.wake%5?'WAKES AFTER WAVE '+B.wake:'WAKES WHEN BOSS '+(B.wake/5)+' FALLS'):s.spin>0?(s.show?RELICS[s.show].name:'...'):s.full?(s.id==='life'?'READY':'FULL'):can?'STAND HERE: '+s.price+' SOULS':(s.price-G.souls)+' MORE SOULS';
-    text(ctx,line,q[0],q[1]+27,5,can?'#ffffff':'#b3a184','center');
-    if(near)text(ctx,B.desc,q[0],q[1]+33,5,'#c9a4ff','center');
+    const B=SPOTS[s.id],can=s.price!=null&&G.souls>=s.price,L=[];
+    if(s===b&&Math.abs(bp.y-s.y)>7)s.up=bp.y>s.y&&bp.y-s.y<75; // farther down there is room under it
+    if(s!==b)s.up=false;
+    if(!s.on){if(s===b)L.push([B.wake%5?'WAKES AFTER WAVE '+B.wake:'WAKES WHEN BOSS '+(B.wake/5)+' FALLS','#a79db3']);}
+    else{
+      L.push([B.name,'#e0ccff']);
+      if(s===b||can||s.spin>0)L.push([s.spin>0?(s.show?RELICS[s.show].name:'...'):s.full?(s.id==='life'?'READY':'FULL'):can?'STAND HERE: '+s.price+' SOULS':(s.price-G.souls)+' MORE SOULS',can?'#ffffff':'#c9bfae']);
+      if(s===b)L.push([B.desc,'#c9a4ff']);
+    }
+    if(L.length)out.push({s,L,up:!!s.up});
+  }
+  return out;
+}
+const SIGN_UP=44; // an altar's art stands this high over its ring's centre
+function renderYardWords(W2U,w,h){
+  if(G.state!=='play')return;
+  for(const {s,L,up} of spotSigns()){
+    const q=W2U(s.x,s.y);if(q[0]<-60||q[1]<-40||q[0]>w+60||q[1]>h+40)continue;
+    L.forEach((l,i)=>text(sctx,l[0],q[0],up?q[1]-SIGN_UP-7*(L.length-i):q[1]+20+7*i,i?5:6,l[1],'center'));
   }
 }
 // the edge tide: the side a front will break from glows while the set swells,

@@ -24,7 +24,7 @@ const dt=1/60;
   say(G.state==='levelup'&&!G.levelupPicks[0].done,'solo: chained row still open 15s later (clock re-armed, never forces)');
   for(let f=0;f<60;f++)g.step(dt);
   g.press(0,0);g.step(dt);g.release(0,0);g.step(dt);
-  const p=G.players[0],owned=Object.keys(p.weapons).filter(w=>w!=='blaster');
+  const p=G.players[0],owned=Object.keys(p.weapons).filter(w=>w!==g.ev('basicOf')(p));
   say(owned.length===1&&G.state==='play','solo: the spell was the player\'s own press ('+owned+')');
 }
 // --- 2p: P1 picks, P2 idles → forced after the window ---

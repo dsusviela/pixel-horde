@@ -200,7 +200,12 @@ BOSS RUSH. Waves 11-19 still run the older, sparser terrain-wave roster.
 The yard (`SPOTS`, `openYard`) is a fixed fenced field. Souls are one shared
 purse and every boon goes to the whole party. Keepers carry a chest. Rare drops
 (`RARES`) change ten seconds: kill everything, double souls, one-hit kills, every
-gem. `node tools/wave-pace.mjs` measures it all with bots and real hp (foes on
+gem. Few foes, worth more: `souls` is what a whole wave pays, and each set walks in
+from one side. A hit throws the bodies back and protects for 1.3 s; a heart comes when
+a hero is low. Judge difficulty with a person's hands, not the pace bot:
+`node tools/playtest/test-page.mjs page.html out --scene full --thumb clumsy --turbo --to 10
+--path destro,stone,storm --runs 20`, or `wave-pace.mjs --clumsy` for the TV and parties.
+`node tools/wave-pace.mjs` measures it all with bots and real hp (foes on
 screen, seconds between levels, close calls, souls, boss times), and
 `tools/wave-shots.mjs` takes frames in a browser.
 

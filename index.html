@@ -13278,7 +13278,7 @@ function renderWavePattern(ctx,W2V,vw,vh){
 // a fixed place: stand on an altar until its ring closes. Movement stays the only
 // input. One pot of souls and one boon for the whole party, so nobody races a
 // friend; prices grow with the party exactly as the horde does (partyK).
-const partyK=()=>0.5+0.5*Math.max(1,G.players.length);
+const partyK=()=>0.35+0.65*Math.max(1,G.players.length);
 const YARD_W=1000,YARD_H=640,SPOT_R=17,SPOT_HOLD=0.9;
 // p: base price per rank (solo). wake: the wave whose end opens the place.
 const SPOTS={
@@ -13508,7 +13508,8 @@ function nearCam(m){
   return n;
 }
 // the same crowd for its area: a tall or a small picture against the 16:9 frame the floors were tuned on
-const viewK=()=>{const v=seen(),c=G.cam;return clamp(v.w*v.h/(c.w*c.w*0.5625),0.75,1.7);};
+// (a wide one is walked into from above and below in a moment, so it needs fewer to look as full)
+const viewK=()=>{const v=seen(),c=G.cam;return clamp(v.w*v.h/(c.w*c.w*0.5625),0.75,1.7)*(v.w>v.h?0.85:1);};
 // a body the hero has left behind comes round to an edge again, hp and all, so the
 // horde never trails off somewhere outside the picture
 function comeRound(max,m){
@@ -13573,7 +13574,7 @@ function tickSets(dt){
 const BAND_GAP=2.8;
 function bossCrowd(dt,def){
   if(!G.boss||G.boss.dead||G.boss.ai.mode==='intro')return;
-  const K=partyK(),A=G.arena;
+  const K=Math.min(1.8,partyK()),A=G.arena;
   if((G.setAcc=(G.setAcc||0)-dt)>0)return;G.setAcc=BAND_GAP;
   // a small band every few seconds, all from one side, which goes slowly round the ring:
   // from just outside the picture, because a phone shows a third of the arena

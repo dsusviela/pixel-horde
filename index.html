@@ -2477,6 +2477,7 @@ function setSrc(id){
   for(;srcF<F.length;srcF++)if(F[srcF].src===undefined)F[srcF].src=SRC;
   const was=SRC;SRC=id;return was;
 }
+const srcOf=o=>{setSrc(SRC);setSrc(o.src||null);}; // stamp what is new first: it may be o itself
 function after(sec,fn){G.timers.push({t:sec,fn,src:SRC});}
 
 // each controller remembers its colour between sessions; duplicates resolve
@@ -7531,7 +7532,7 @@ function clearPools(x,y,r){
 function tickBossFx(dt,alive){
   for(const f of G.fx){
     if(f.t<=0)continue;
-    setSrc(f.src||null);
+    srcOf(f);
     switch(f.kind){
       case 'tel':
         f.t-=dt;
@@ -14033,7 +14034,7 @@ function update(dt){
 
   // ---- player bullets ----
   for(const b of G.bullets){
-    setSrc(b.src||null);
+    srcOf(b);
     // ---- homing ----
     // b.home is a turn rate in rad/s, not a snap: a seeker banks toward its
     // mark at a fixed angular speed, so a bolt launched sideways visibly
@@ -15677,7 +15678,7 @@ function renderWeMood(vw,vh){
 function renderHUD(vw,vh){
   const ctx=sctx; // UI draws on the native-res screen canvas (see uiBegin)
   const k=vw/680; // keep the HUD a constant size on screen as the camera zooms
-  const F=s=>Math.max(5,Math.round(s*k));
+  const F=s=>Math.max(5,Math.round(s*k)),bw=Math.min(300*k,vw*0.4);
   for(let i=0;i<G.players.length;i++){
     const p=G.players[i];
     const x=5*k,y=(5+i*17)*k;
@@ -15703,7 +15704,7 @@ function renderHUD(vw,vh){
      text(ctx,'DPS',x+72*k,y+2*k,F(5),'#b3a184');
      text(ctx,'PK '+fmtDps(p.dpsPeak),x+100*k,y+9*k,F(5),'#b3a184','right');}
     // your spells, in the order you took them: each hops when it fires (paintIcon)
-    let wi=0;const is=Math.min(13*k,(vw/2-60*k-x-108*k)/Math.max(9,Object.keys(p.weapons).length+1));
+    let wi=0;const is=Math.min((G.players.length>1?13:17)*k,((i===1?vw/2-bw/2-4*k:vw/2-56*k)-x-108*k)/Math.max(1,Object.keys(p.weapons).length)-2*k); // the second row stops short of the level bar
     for(const id in p.weapons){
       const w=p.weapons[id],ix=x+108*k+wi*(is+2*k);paintIcon(ctx,id,ix,y,is,w);
       const n=Math.min(w.lv,WEAPONS[id].max||6);ctx.fillStyle=w.evo?'#ffd23e':'#d8c9a3';for(let j=0;j<n;j++)ctx.fillRect(ix+j*is/6,y+is+0.5*k,is/6-0.5*k,1.2*k); // a tick a level
@@ -15744,7 +15745,7 @@ function renderHUD(vw,vh){
       text(ctx,(G.mode==='rush'?'NEXT BOSS IN ':'NEXT WAVE IN ')+Math.ceil(G.interLen-G.waveT)+tag,vw/2,17*k,F(7),'#57e86b','center');
     }
   }
-  const bw=Math.min(300*k,vw*0.4),by=26*k;
+  const by=26*k;
   ctx.fillStyle='rgba(0,0,0,0.5)';ctx.fillRect(vw/2-bw/2-1,by,bw+2,6*k);
   ctx.fillStyle='#2a1b42';ctx.fillRect(vw/2-bw/2,by+k,bw,4*k);
   const bk=bankedLevels();
@@ -16063,9 +16064,9 @@ function renderGameover(vw,vh){
     if(G.players.length>1)paintRunIcons(ctx,p,vw/2+66*k,y,10*k,k,5);
     pathNames(p,vw/2-100*k,y+9*k,k,F);
   });
-  let yb=y0+G.players.length*16*k+10*k;
-  if(G.players.length===1){text(ctx,'WHAT YOUR SPELLS DID',vw/2-110*k,yb,F(7),'#ffd23e');yb+=11*k;yb+=paintRunTally(ctx,G.players[0],vw/2-150*k,yb,300*k,vh*0.8-yb-56*k,k)+5*k;}
-  renderBuffSummary(vw/2-110*k,yb,k,F);
+  let yb=y0+G.players.length*16*k+(G.players.length>1?10:4)*k;const charms=G.players.length>1||Object.keys(G.buffTally).some(t=>G.buffTally[t]);
+  if(G.players.length===1){text(ctx,'WHAT YOUR SPELLS DID',vw/2-110*k,yb,F(7),'#ffd23e');yb+=11*k;yb+=paintRunTally(ctx,G.players[0],vw/2-150*k,yb,300*k,vh*0.8-yb-(charms?60:4)*k,k)+5*k;}
+  if(charms)renderBuffSummary(vw/2-110*k,yb,k,F);
   if(Math.floor(performance.now()/400)%2===0)
     text(ctx,'(START/ESC) RUN IT BACK     (BACK/BACKSPACE) TITLE',vw/2,vh*0.8,F(10),'#ffe94a','center');
 }
@@ -16392,14 +16393,14 @@ function paintTile(g,o,x,y,s,p){if(WEAPONS[o.k])paintIcon(g,o.k,x,y,s,{evo:p.wea
 const pctOf=v=>v<0.01?'<1%':Math.round(v*100)+'%';
 // one line a player: the round just won, spell by spell
 function renderTally(g,vw,vh,k){
-  if(!(G.tallyT>0))return;const P=G.players.filter(p=>p.round&&Object.keys(p.round).length);if(!P.length)return;
-  const h=17*k,s=13*k,y0=vh-20*k-P.length*h;g.globalAlpha=Math.min(1,G.tallyT*1.5);
-  g.fillStyle='rgba(18,11,26,0.82)';g.fillRect(vw/2-170*k,y0-13*k,340*k,P.length*h+14*k);
+  if(!(G.tallyT>0)||G.state!=='play')return;const P=G.players.filter(p=>p.round&&Object.keys(p.round).length);if(!P.length)return;
+  const h=(P.length>2?14:17)*k,s=(P.length>2?12:13)*k,y0=vh-20*k-P.length*h;g.globalAlpha=Math.min(1,G.tallyT*1.5);
+  g.fillStyle='rgba(18,11,26,0.82)';g.fillRect(vw/2-144*k,y0-13*k,288*k,P.length*h+14*k);
   text(g,'YOUR SPELLS THIS ROUND',vw/2,y0-10*k,7*k,'#ffd23e','center');
   P.forEach((p,i)=>{
-    const y=y0+i*h;let x=vw/2-164*k;if(G.players.length>1){text(g,'P'+(p.idx+1),x,y+3*k,8*k,PCOLORS[p.col]);x+=17*k;}
+    const y=y0+i*h;let x=vw/2-138*k;if(G.players.length>1){text(g,'P'+(p.idx+1),x,y+3*k,8*k,PCOLORS[p.col]);x+=17*k;}
     for(const o of damageRows(p,p.round)){
-      if(x>vw/2+122*k)break;paintTile(g,o,x,y,s,p);
+      if(x>vw/2+100*k)break;paintTile(g,o,x,y,s,p);
       text(g,pctOf(o.part),x+s+2.5*k,y,7.5*k,'#ffffff');text(g,fmtDps(o.dmg),x+s+2.5*k,y+7.5*k,5.5*k,'#b3a184');x+=45*k;
     }
   });
@@ -16586,7 +16587,7 @@ function tickBoxes(){ // once a frame, from the screens that show cards
 function paintBox(g,show,col,x,y,w,h){
   const B=boxFor(show,col);g.fillStyle='#16211a';g.fillRect(x,y,w,h);if(B.dead)return;
   const s=Math.max(w/BOX_W,h/BOX_H),sw=w/s,sh=h/s,V=B.view,D=V.width/B.vw;
-  const off=boxGait(show)==='stand'?Math.min((BOX_W-sw)/2,18):0; // a narrow picture keeps the hero in it
+  const lim=(BOX_W-sw)/2,off=boxGait(show)==='stand'?Math.min(lim,18):clamp(-0.75*B.g.players[0].x,-lim,lim); // a narrow picture keeps the hero in it
   g.drawImage(V,((B.vw-sw)/2-off)*D,(B.vh-sh)/2*D,sw*D,sh*D,x,y,w,h);
 }
 // -- drawing a card --

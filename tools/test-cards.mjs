@@ -18,7 +18,7 @@ const PART={evocation:0.25,blizzard:0.3,wire:0.3,souls:0.3,sunrise:0.3};
 const bad=[],cds=[],counts=[],quiet=[],lost=[];let seen=0;
 for(const [s,id] of SPELLS)for(const evo of FORMS(id))for(const lv of evo?[W[id].max]:[1,Math.min(3,W[id].max),W[id].max]){
   const r=g.ev(`(()=>{const p=G.players[0],w={lv:${lv},t:0,ang:0,evo:${evo}};G.box=1;G.state='play';
-    G.enemies.length=G.fx.length=G.bullets.length=G.timers.length=0;LOG.length=0;p.bySrc={};
+    G.enemies.length=G.timers.length=0;G.fx=[];G.bullets=[];LOG.length=0;p.bySrc={};
     p.school='${s}';p.school2=null;p.dmgMul=1;p.pas={};p.pv={root:1};p.weapons={'${id}':w};p.faceX=1;p.faceY=0;p.dead=false;
     p.x=p.y=G.cam.x=G.cam.y=0;const X=0,Y=0,far=${/threads|tline/.test(id)}?230:${/sunthread|prism|twindawn|crosslight|sunrise/.test(id)}?95:40;
     for(let i=0;i<9;i++){const e=spawnEnemy('chaser',X+34+i*3,Y+(i%3)*4-4);if(e){e.hp=e.maxhp=1e6;e.sp=0;e.noTouch=true;e.dmg=1e4;}}

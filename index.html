@@ -2659,10 +2659,10 @@ const CLASSIC_WAVES=[
 // before the count is spent (see tickSets). hp: health against the ETYPES column,
 // authored, so that a level makes you stronger. souls: what the whole count pays. sp: how fast they walk. keep: chest
 // carriers. lv.b: levels the wave's gems add up to. name: said by the banner.
-{n:88,dur:54,floor:17,pace:36,souls:200,hp:1.8,sp:0.72,dmg:0.6,mix:{chaser:1,swarm:0.12},elite:0,lv:{b:3,x:0},name:'THE DEAD WALK'},
-{n:125,dur:56,floor:22,pace:38,souls:300,hp:3.2,sp:0.82,dmg:0.6,keep:1,mix:{chaser:1,swarm:0.4},elite:0,lv:{b:3,x:0},name:'THE DEAD KEEP COMING'},
-{n:150,dur:58,floor:26,pace:40,souls:380,hp:5.2,sp:0.9,dmg:0.7,keep:1,mix:{chaser:0.85,swarm:0.6,spitter:0.12},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
-{n:195,dur:60,floor:34,pace:42,souls:460,hp:9.4,sp:0.98,dmg:0.8,keep:1,mix:{chaser:0.6,swarm:1.1,spitter:0.12,tank:0.04},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
+{n:119,dur:54,floor:23,pace:36,souls:200,hp:1.44,sp:0.72,dmg:0.6,mix:{chaser:1,swarm:0.12},elite:0,lv:{b:3,x:0},name:'THE DEAD WALK'},
+{n:169,dur:56,floor:30,pace:38,souls:300,hp:2.56,sp:0.82,dmg:0.6,keep:1,mix:{chaser:1,swarm:0.4},elite:0,lv:{b:3,x:0},name:'THE DEAD KEEP COMING'},
+{n:202,dur:58,floor:35,pace:40,souls:380,hp:4.16,sp:0.9,dmg:0.7,keep:1,mix:{chaser:0.85,swarm:0.6,spitter:0.12},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
+{n:263,dur:60,floor:46,pace:42,souls:460,hp:7.52,sp:0.98,dmg:0.8,keep:1,mix:{chaser:0.6,swarm:1.1,spitter:0.12,tank:0.04},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
 {boss:0,dur:90,adds:11},
 {n:210,dur:62,floor:32,pace:48,souls:600,hp:25,sp:0.98,dmg:1.2,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.14,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
 {n:230,dur:60,floor:34,pace:48,souls:700,hp:37,sp:1.03,dmg:1.5,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.1,burster:0.14,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
@@ -13339,7 +13339,7 @@ function tickSets(dt){
   }
   // the drip along the envelope, and faster while the crowd is under its floor
   const rate=G.waveQuota/S.length*(1-s.share)/s.P*setEnv(u,s.cp)/setEnvInt(s.cp);
-  const floor=def.floor*K*vk*clamp(0.3+G.waveT/12,0,1)*(u>s.cp&&!F||!s.broken&&G.waveT>s.crest-5?0.6:1); // thinner before a swell and after it
+  const floor=def.floor*K*vk*clamp(0.3+G.waveT/12,0,1)*(u>s.cp&&!F||!s.broken&&G.waveT>s.crest-5?(G.wave<5?0.75:0.6):1); // thinner before a swell and after it
   const thin=nearCam(8)<floor;G.roundT=(G.roundT||0)+dt;
   if(G.roundT>0.25){G.roundT=0;if(thin)comeRound(Math.ceil(4*K),70);}
   G.setAcc=Math.min(4,(G.setAcc||0)+dt*(rate+(thin?REFILL*K:0)));

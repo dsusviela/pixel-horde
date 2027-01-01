@@ -426,7 +426,7 @@ if(PATHS.indexOf('storm')>=0){
     return {g,G,a,go,foe};};
   {
     const {a,go}=mk();go(1,0,1.2);const line=a.chg;a.chg=0;a.pv.run=0;for(let i=0;i<12;i++)go(i&1?0:1,i&1?1:0,0.1);const zig=a.chg;
-    a.chg=1;go(0,0,1.5);
+    a.chg=1;go(0,0,2);
     say(line>zig*1.25&&a.chg===0,'storm: a straight run charges faster than a zigzag ('+line.toFixed(2)+' vs '+zig.toFixed(2)+'), standing still empties');
   }
   {

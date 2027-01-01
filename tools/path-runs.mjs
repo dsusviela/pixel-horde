@@ -39,7 +39,8 @@
 // The bot is the `team` policy of the co-op probe (dodge what is about to land,
 // raise the fallen, soak, break prisons, kill what feeds a boss) plus a farming
 // layer for the horde: keep the crowd at arm's length, sweep the gems, stay in
-// reach of friends. It knows NOTHING of any path: a path that rewards a clever
+// reach of friends. Stone, Storm and Destruction walk the crowd by their own rule
+// (rule-walks.mjs); of the others it knows NOTHING: a path that rewards a clever
 // place to stand is under-read here, a path that works from anywhere is not.
 // It also takes hits a person would not and feeds Slagmaw more, hence --guard
 // and --bosshp: pick the setting where about half the runs win, compare paths
@@ -52,6 +53,7 @@
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {boot} from './headless.mjs';
+import {walker,OWN} from './rule-walks.mjs';
 
 console.log=(o=>(...a)=>{if(!String(a[0]).startsWith('PIXEL'))o(...a);})(console.log); // the game prints its own run record
 const STALL=600; // a boss that has not died in ten minutes out-heals this party
@@ -169,15 +171,17 @@ function pilot(g,p,s,i){
   }
   if(!goal&&p.hp<p.maxhp*.55){const h=closest(G.pickups,p.x,p.y,q=>q.type==='heart',240);if(h)goal=[h.x,h.y,4];}
   if(!goal&&B){ // ring the boss at arm's length
-    const dx=p.x-B.x,dy=p.y-B.y,d=Math.hypot(dx,dy)||1,rad=(95-d)/40;
-    ux=-dy/d*s.dir+dx/d*rad;uy=dx/d*s.dir+dy/d*rad;
+    const dx=p.x-B.x,dy=p.y-B.y,d=Math.hypot(dx,dy)||1,calm=p.school==='stone'&&d<B.r+110,rad=((p.school==='storm'&&(p.chg>=.98||p.pv.surge>G.time)?B.r+20:95)-d)/40; // stone stands while nothing is coming; storm, charged, goes to touch
+    if(!calm){    ux=-dy/d*s.dir+dx/d*rad;uy=dx/d*s.dir+dy/d*rad;}
   }else if(!goal){
     // the horde: gems if any are worth the walk, else circle its edge
-    const k=closest(G.pickups,p.x,p.y,q=>q.type!=='heart'||p.hp<p.maxhp*.8,160);
+    const rule=OWN[p.school],many=rule&&G.enemies.filter(e=>!e.dead&&e.vulnMul!==0&&near2(e,p.x,p.y)<200*200).length>2; // a path with a rule is walked by its rule while there is a crowd
+    const k=many?null:closest(G.pickups,p.x,p.y,q=>q.type!=='heart'||p.hp<p.maxhp*.8,160);
     let gem=null,gs=0;
-    if(!k&&G.gems.length){for(let j=(s.g=(s.g+1)%3);j<G.gems.length;j+=3){const q=G.gems[j];if(q.dead)continue;const d=Math.sqrt(near2(q,p.x,p.y));if(d>260)continue;
+    if(many)[ux,uy]=walker(rule,g,p,s.rule||(s.rule={t:0}),s.rnd||(s.rnd=g.ev('Math').random),DT*3);
+    if(!many&&!k&&G.gems.length){for(let j=(s.g=(s.g+1)%3);j<G.gems.length;j+=3){const q=G.gems[j];if(q.dead)continue;const d=Math.sqrt(near2(q,p.x,p.y));if(d>260)continue;
       const v=q.v/(30+d)*(closest(al,q.x,q.y)===p?1:.4);if(v>gs){gs=v;gem=q;}}}
-    if(k)goal=[k.x,k.y,3];else if(gem)goal=[gem.x,gem.y,3];
+    if(many);else if(k)goal=[k.x,k.y,3];else if(gem)goal=[gem.x,gem.y,3];
     else{
       const e=closest(G.enemies,p.x,p.y,q=>q.vulnMul!==0);
       if(e){const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,rad=(70-d)/40;ux=-dy/d*s.dir+dx/d*rad;uy=dx/d*s.dir+dy/d*rad;}
@@ -193,6 +197,7 @@ function pilot(g,p,s,i){
     const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,v=e.boss||e.stunT>0?0:Math.min(60,(e.sp||0)*(e.slow||1))*.8; // where the chase will have it
     return {x:e.x,y:e.y,vx:dx/d*v,vy:dy/d*v,d,r:e.r,boss:e.boss,fuse:e.fuse>=0};});
   const Bl=G.ebullets.filter(b=>near2(b,p.x,p.y)<150*150),A=G.arena,sp=(p.speed||SPD)*(p.speedMul||1),C=G.cam;
+  const through=p.pv.surge>G.time||p.school==='storm'&&p.chg>=.98; // charged, a crowd is a road
   let best=-1e9,mx=0,my=0;
   for(let c=0;c<17;c++){
     const an=c*TAU/16,vx=c<16?Math.cos(an):0,vy=c<16?Math.sin(an):0;let v=(vx*ux+vy*uy)*(goal?1.4:1)+.45*(vx*s.mx+vy*s.my); // commit: a bot that dithers with a foe on its heels dies there
@@ -202,7 +207,7 @@ function pilot(g,p,s,i){
       if(Math.abs(x-C.x)>C.w/2-26||Math.abs(y-C.y)>C.h/2-28)v-=.8; // the screen edge is where a crowd pins you
       const hz=g.haz(x,y);if(hz==='lava'||hz==='acid')v-=1.6;else if(hz==='mud')v-=.3;if(g.solid(x,y))v-=1.2;
       if(A&&(Math.abs(x-A.x)>A.w/2-14||Math.abs(y-A.y)>A.h/2-14))v-=1.5;
-      for(const e of E){const t=Math.min(T,e.d/60),q=e.r+(e.boss?22:14)+(e.fuse?30:0),ed=Math.hypot(e.x+e.vx*t-x,e.y+e.vy*t-y);if(ed<q)v-=(e.boss?3:1.3)*(1-ed/q+.35);else if(ed<q+36)v-=.12*(1-(ed-q)/36);}
+      for(const e of E){if(through&&!e.boss)continue;const t=Math.min(T,e.d/60),q=e.r+(e.boss?22:14)+(e.fuse?30:0),ed=Math.hypot(e.x+e.vx*t-x,e.y+e.vy*t-y);if(ed<q)v-=(e.boss?3:1.3)*(1-ed/q+.35);else if(ed<q+36)v-=.12*(1-(ed-q)/36);}
       for(const b of Bl){const ex=b.x+(b.vx||0)*T-x,ey=b.y+(b.vy||0)*T-y;if(ex*ex+ey*ey<15*15)v-=1.4;}
     }
     if(v>best){best=v;mx=vx;my=vy;}

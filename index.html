@@ -16879,7 +16879,7 @@ function prButton(g,x,y,w,h,label,k,fn,on,col){
 function prWatch(g,W,H,k,up){
   const P=G.prac,p=G.players[0],D=prDps(),sum=Object.values(D).reduce((a,b)=>a+b,0),x=6*k,w=(up?206:190)*k,rh=(up?17:14)*k,phone=typeof PT!=='undefined';
   const own=Object.keys(p.weapons),rest=damageRows(p,D).filter(o=>own.indexOf(o.k)<0);
-  const top=Math.max(0,...own.map(id=>D[id]||0),...rest.map(o=>o.dmg));let y=phone?58*H/innerHeight:6*k;
+  const top=Math.max(0,...own.map(id=>D[id]||0),...rest.map(o=>o.dmg));let y=phone?(58+ptInset.t)*H/innerHeight:6*k;
   g.fillStyle='rgba(18,11,26,0.78)';g.fillRect(x-3*k,y-3*k,w+6*k,(own.length+rest.length)*rh+17*k);
   text(g,'DAMAGE A SECOND',x,y,8*k,'#ffd23e');text(g,fmtDps(sum),x+w,y,9*k,'#ffffff','right');y+=13*k;
   const line=(o,v)=>{
@@ -16890,7 +16890,7 @@ function prWatch(g,W,H,k,up){
   for(const id of own){const e=p.weapons[id].evo,d=WEAPONS[id];line({k:id,col:d.col,name:e?(e===2?d.alt.name:d.evoName):d.name+' LV'+p.weapons[id].lv},D[id]||0);P.hit.push([x,y,w,rh,()=>{P.solo=P.solo===id?null:id;prBuild();sfx('select');}]);y+=rh;}
   for(const o of rest){line(o,o.dmg);y+=rh;}
   // below: whose turn it is, in words, and the buttons a thumb reaches
-  const bh=(up?36:26)*k,by=H-bh-(phone?10:6)*k-(phone&&typeof ptInset!=='undefined'?ptInset.b*H/innerHeight:0),S=P.solo,d=S&&WEAPONS[S],bw=Math.min(W-12*k,420*k),x0=(W-bw)/2,aw=42*k,mw=78*k;
+  const bh=(up?36:26)*k,by=H-bh-(phone?10:6)*k-(phone?ptInset.b*H/innerHeight:0),S=P.solo,d=S&&WEAPONS[S],bw=Math.min(W-12*k,420*k),x0=(W-bw)/2,aw=42*k,mw=78*k;
   prButton(g,x0,by,aw,bh,'<',k,()=>prSolo(-1));prButton(g,x0+bw-aw-mw-4*k,by,aw,bh,'>',k,()=>prSolo(1));prButton(g,x0+bw-mw,by,mw,bh,'BUILD',k,()=>prOpen(true),1,'#ffe94a');
   const cw=bw-2*aw-mw-12*k,cx=x0+aw+4*k;g.fillStyle='rgba(18,11,26,0.78)';g.fillRect(cx,by,cw,bh);
   const o=S&&p.weapons[S],nm=S?(o&&o.evo?(o.evo===2?d.alt.name:d.evoName):d.name):own.length?'ALL TOGETHER':'NO SPELLS: OPEN BUILD';
@@ -16902,17 +16902,17 @@ function prWatch(g,W,H,k,up){
   if(!phone&&!up)prFit(g,'MOVE: STICK OR WASD      (A) OR SPACE: BUILD      LB/RB OR Q/E: ONE SPELL ALONE',W/2,by-sh-14*k,bw-8*k,6.5*k,'#d8c9a3','center');
 }
 function prSheet(g,W,H,k,up){
-  const P=G.prac,R=prRows(),spells=R.filter(r=>r.id),phone=typeof PT!=='undefined',pad=8*k,cw=up?W-2*pad:(W-3*pad)/2,top=(phone?54*H/innerHeight:6*k)+(up||!phone?18*k:0),bot=H-pad-(phone&&typeof ptInset!=='undefined'?ptInset.b*H/innerHeight:0);
+  const P=G.prac,R=prRows(),spells=R.filter(r=>r.id),phone=typeof PT!=='undefined',pad=8*k,cw=up?W-2*pad:(W-3*pad)/2,top=24*k+(phone?ptInset.t*H/innerHeight:0),bot=H-pad-(phone?ptInset.b*H/innerHeight:0);
   P.row=clamp(P.row,0,R.length-1);tickBoxes();
   g.fillStyle='rgba(12,7,18,0.93)';g.fillRect(0,0,W,H);
-  text(g,'PRACTICE YARD',W/2,top-(up||!phone?15:0)*k,11*k,'#ffe94a','center');
-  const bh=(up?34:26)*k,rx=up?pad:2*pad+cw;let y=up||!phone?top:6*k;
+  text(g,'PRACTICE YARD',W/2,top-15*k,11*k,'#ffe94a','center');
+  const bh=(up?34:26)*k,rx=up?pad:2*pad+cw;let y=top;
   const pick=(r,i)=>()=>{P.row=i;sfx('select');};
   // the two paths, as name plates
-  const ph=(up?22:20)*k;
+  const ph=(up?27:21)*k;
   R.forEach((r,i)=>{
     if(!r.path)return;
-    const X=phone&&!up&&r.path===1?pad+44*k:pad;text(g,r.path===1?'YOUR PATH':'SECOND PATH',X,y+k,7.5*k,P.row===i?'#ffe94a':'#d8c9a3');y+=11*k;
+    text(g,r.path===1?'YOUR PATH':'SECOND PATH',pad,y+k,7.5*k,P.row===i?'#ffe94a':'#d8c9a3');y+=11*k;
     const n=5,tw=(cw-4*2*k)/n,ids=r.ids;
     ids.forEach((id,j)=>{const x=pad+(j%n)*(tw+2*k),yy=y+((j/n)|0)*(ph+2*k),on=r.cur===id,c=id?SCHOOLS[id].col:'#8a8296';
       g.fillStyle=on?c:'#241f2e';g.fillRect(x,yy,tw,ph);g.fillStyle=c;g.fillRect(x,yy+ph-2*k,tw,2*k);if(on&&P.row===i){g.strokeStyle='#ffffff';g.lineWidth=1.5*k;g.strokeRect(x,yy,tw,ph);}
@@ -16920,7 +16920,7 @@ function prSheet(g,W,H,k,up){
     y+=Math.ceil(ids.length/n)*(ph+2*k)+3*k;
   });
   // one line with a step down and a step up: spells on the right (below on an upright phone)
-  const rowsN=spells.length,others=R.filter(r=>r.name),avail=(up?bot-bh-6*k-y:bot-(phone?6*k:top)),rh=Math.min(up?27*k:24*k,avail/(up?rowsN+others.length:rowsN));
+  const rowsN=spells.length,others=R.filter(r=>r.name),avail=(up?bot-bh-6*k-y:bot-top),rh=Math.min(up?31*k:26*k,avail/(up?rowsN+others.length:rowsN));
   const line=(r,x,yy,h)=>{
     const i=R.indexOf(r),on=P.row===i,b=Math.min(34*k,h*1.35),n=r.id?PR.lv[r.id]||0:0,d=r.id&&WEAPONS[r.id],f=d&&n?prForm(r.id,n):null,vw=(up?104:110)*k,vx=x+cw-b-vw;
     g.fillStyle=on?'#332a48':'#1a1624';g.fillRect(x,yy,cw,h-2*k);
@@ -16933,7 +16933,7 @@ function prSheet(g,W,H,k,up){
     for(const [s,q,lab] of [[-1,vx-b,'-'],[1,vx+vw,'+']]){g.fillStyle='#3a3050';g.fillRect(q,yy+k,b,h-4*k);text(g,lab,q+b/2,yy+h/2-7*k,12*k,'#ffffff','center');P.hit.push([q,yy,b,h-2*k,()=>{P.row=i;r.step(s);sfx('select');}]);}
   };
   if(up){for(const r of spells.concat(others)){line(r,pad,y,rh);y+=rh;}}
-  else{let yy=phone?6*k:top;for(const r of spells){line(r,rx,yy,rh);yy+=rh;}const oh=Math.min(22*k,(bot-bh-4*k-y)/others.length);for(const r of others){line(r,pad,y,oh);y+=oh;}}
+  else{let yy=top;for(const r of spells){line(r,rx,yy,rh);yy+=rh;}const oh=Math.min(22*k,(bot-bh-4*k-y)/others.length);for(const r of others){line(r,pad,y,oh);y+=oh;}}
   // what is left of the room: the lit spell, playing, and what it does
   const ih=bot-bh-6*k-y-4*k,r=R[P.row],id=r.id||(PR.lv[SCHOOLS[PR.s1].first[0]]?SCHOOLS[PR.s1].first[0]:prOwned()[0]);
   if(id&&ih>24*k){

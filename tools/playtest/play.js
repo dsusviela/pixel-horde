@@ -492,7 +492,8 @@ update=function(dt){
   if(PT.hint>0){PT.hint-=dt;if(PT.stick.id!==null&&!PT.hold)PT.hint=Math.min(PT.hint,1.2);}
   else if(PT.tip){PT.hintMsg=PT.tip;PT.tip=null;PT.hold=true;PT.hint=9;}
   for(const f of PT.feed)f.t-=G.state==='play'?dt:0;PT.feed=PT.feed.filter(f=>f.t>0);
-  ptViewTick(dt);ptSync();if(PT.screen==='draft')ptDrawCards();
+  ptViewTick(dt);ptSync();ptRoot.classList.toggle('bare',!!(G.prac&&G.prac.open)); // the yard's sheet needs the corners
+  if(PT.screen==='draft')ptDrawCards();
   PT.busyMs+=(performance.now()-t0-PT.busyMs)*0.05;
 };
 // in the menus a pad or the arrow keys walk the buttons
@@ -656,6 +657,7 @@ function ptDrawCards(){ // every frame while a hand is up
   const on=L.filter(q=>q.b.style.display!=='none');let S=9;for(const q of on)S=Math.min(S,cardPlan(q.C,q.c.width,q.c.height,q.k).S);
   for(const q of on)drawCard(q.c.getContext('2d'),q.C,0,0,q.c.width,q.c.height,q.k,{sel:ptKeys&&q.pk.sel===q.i,done:false,edge:'#ffe94a',hero:q.pk.p.col},S);
 }
+const ptYardEnd0=prEnd;prEnd=function(){ptYardEnd0();ptHome();};
 ptTap(document.getElementById('ptMenu'),()=>ptToggleMenu());
 ptTap(document.getElementById('ptSnd'),()=>ptMute(!PT.muted));
 ptSndIcon();

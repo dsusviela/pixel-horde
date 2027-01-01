@@ -10,6 +10,7 @@ canvas#screen{position:fixed;inset:0;width:100%;height:100%;touch-action:none;}
 #pt .hudbtn{position:fixed;top:calc(var(--safe-t) + 6px);width:44px;height:44px;border-radius:10px;background:rgba(18,12,24,.62);display:none;align-items:center;justify-content:center;z-index:3;}
 #pt .hudbtn svg{width:22px;height:22px;display:block;}
 #pt.playing .hudbtn{display:flex;}
+#pt.bare .hudbtn{display:none;}
 #ptMenu{left:calc(var(--safe-l) + 6px);}
 #ptSnd{right:calc(var(--safe-r) + 6px);}
 #ptBase,#ptKnob{position:fixed;left:0;top:0;border-radius:50%;pointer-events:none;z-index:2;opacity:0;transition:opacity .12s;}

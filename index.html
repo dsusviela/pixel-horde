@@ -3580,8 +3580,9 @@ const painMul=lv=>1+Math.floor(0.4*(lv-1)),lanceLen=lv=>90+lv*26;
 // what an evolution does beyond evoMod: [first form, second form]. A claw all the way round hits a little softer
 const EVO_DMG={rend:[0.7,1]},EVO_SIZE={rend:[1,1.05],heartburst:[1.2,1],briar:[1.35,1],strangle:[1.4,1],lifebloom:[1.35,1],twindawn:[1.2,1.35]};
 const evoPart=(T,id,mod)=>mod===EVO_NONE||!T[id]?1:T[id][mod.alt?1:0];
+const FWAVE_R=[42,50,60,86,114,128,142,156],FWAVE_W=[0.3,0.4,0.51,0.63,0.75,0.81,0.87,0.93]; // FLAME WAVE: how far and how wide (radians each side). A puff at first, a wave from level 4
 const RAD={ // px, before an evolution's own size. They start small and every level is a wider one
-  stones:lv=>30+lv*5,flashst:lv=>17+lv*2.6,fwave:lv=>44+lv*14,
+  stones:lv=>30+lv*5,flashst:lv=>17+lv*2.6,fwave:lv=>FWAVE_R[Math.min(8,lv)-1],
   meteor:lv=>16+lv*4,eblast:lv=>28+lv*4,mirage:lv=>44+lv*4,decay:lv=>auraRad('decay',lv),plague:lv=>36+lv*3,
   fnova:lv=>52+lv*5,blizzard:lv=>40+lv*4,clap:lv=>34+lv*10,wall:lv=>14+lv*6.2,boulder:lv=>3.2+lv,swell:lv=>26+lv*6,
   rend:lv=>47+lv*3.5,heartburst:lv=>50+lv*4.5,briar:lv=>15+lv*0.6,strangle:lv=>26+lv*1.5,lifebloom:lv=>36+lv*2,twindawn:lv=>38+lv*3.5
@@ -3607,7 +3608,7 @@ function auraRad(id,lv){return id==='decay'?((36+lv*5)*Math.min(1.1,0.66+0.08*lv
 // CONSTANT FLAME's fan: reach and spread both climb, so the card goes from a
 // short defensive puff to a wide torrent that clears a lane in front of you.
 // `len` is the distance the sparks live for, `half` the half-angle of the fan.
-function coneGeom(lv){return {len:42+lv*14,half:0.26+lv*0.055};}
+function coneGeom(lv){return {len:lv<4?34+lv*12:42+lv*14,half:0.26+lv*0.055};}
 // METEOR SHOWER's landing: shake, smoke, embers, and a scorch mark that
 // outlives the impact so the ground remembers. Lives here (not at the cast
 // site) because the stone detonates wherever its flight actually ends —
@@ -4121,7 +4122,7 @@ function knotAhead(x,y,a,R,half,full){
   return best===null?null:{a:best,n:bn,far};
 }
 PATH_CAST.fwave=(p,c)=>{
-  const v=p.pv;let R=RAD.fwave(c.lv)*c.mod.size*(c.mod!==EVO_NONE&&!c.alt?1.2:1);const half=c.mod!==EVO_NONE&&!c.alt?1:0.45+0.06*c.lv,face=Math.atan2(p.faceY,p.faceX);
+  const v=p.pv;let R=RAD.fwave(c.lv)*c.mod.size*(c.mod!==EVO_NONE&&!c.alt?1.2:1);const half=c.mod!==EVO_NONE&&!c.alt?1:FWAVE_W[Math.min(8,c.lv)-1],face=Math.atan2(p.faceY,p.faceX);
   const k=c.echo?v.lastHeat||0:v.heat||0,at=c.echo||v.hot?knotAhead(c.ox,c.oy,face,R*0.9,1.5,k>=0.8):null;
   if(!at)return weakShot(p,c,{col:'#ff9a5a',trail:true,trailCol:'#ff5a3d'});
   R=Math.max(R,at.far); // it reaches out for a giant
@@ -4950,7 +4951,7 @@ definePath('stone',{
     stones:{name:'STANDING STONES',col:'#c49a6c',max:6,desc:'stand still: five stones rise and crush whoever comes near',
       evoName:'HENGE',evoDesc:'a taller ring that reaches much further',
       alt:{name:'MILLSTONES',desc:'every slam of the ring is followed by another',again:0.6,dmg:0.85},
-      sp:{g:0.62,e:1.2,d1:28,a:26,b:0,c:0.95,r:0.95,h:1,hp:0,fx:'stones'}},
+      sp:{g:0.38,e:1.2,d1:50,a:26,b:0,c:0.95,r:0.95,h:1,hp:0,fx:'stones'}},
     wall:{name:'RAISE WALL',col:'#a08d78',max:6,desc:'a wall between you and the horde; friends behind it are shielded',
       evoName:'RAMPART',evoDesc:'a long wall that grinds what leans on it',
       alt:{name:'MARCHING WALL',desc:'the wall walks forward and ploughs the horde away',dmg:1.1},
@@ -4962,7 +4963,7 @@ definePath('stone',{
     swell:{name:'GROUNDSWELL',col:'#d9c7ae',max:6,desc:'the ground heaves; stay put and every heave is bigger than the last',
       evoName:'WORLDHEAVE',evoDesc:'the ground forgets it was flat',
       alt:{name:'EPICENTRE',desc:'a tight, brutal quake right around you',dmg:1.15,size:0.72},
-      sp:{d1:14,a:14,b:0,g:0.88,c:1.55,r:0.95,h:1,hp:0,fx:'swell'}},
+      sp:{d1:21,a:21,b:0,g:0.88,c:2.3,r:0.95,h:1,hp:0,fx:'swell'}},
     guard:{name:'GUARDIAN SLABS',col:'#d9c7ae',max:6,desc:'slabs shield you and every friend near, then fly at a foe',
       evoName:'COLOSSUS GUARD',evoDesc:'thicker slabs, heavier throws',
       alt:{name:'BURSTING SLABS',desc:'a slab that breaks blows the horde off your friend',dmg:0.85},
@@ -4980,10 +4981,10 @@ definePath('stone',{
   },
   cast:{
     stones(p,c){ // the ring itself: the more of it stands, the harder it slams
-      const n=stones(p);if(!n)return weakShot(p,c,{col:STONE.body,path:'stone'});
+      const n=stones(p);if(!n)return weakShot(p,c,{dmg:c.dmg*0.5,col:STONE.body,path:'stone'});
       const R=(RAD.stones(c.lv)+n*2)*c.mod.size*(c.mod!==EVO_NONE&&!c.alt?1.25:1);let near=false;foesIn(c.ox,c.oy,R,()=>{near=true;});
-      if(!near)return weakShot(p,c,{col:STONE.body,path:'stone'});
-      nearestN(c.ox,c.oy,R,c.lv>5?99:[3,4,5,7,9][c.lv-1],e=>{damageEnemy(e,c.dmg*(0.4+0.6*n/stoneMax(p))*(e.boss?1.6:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),14+2*n);});
+      if(!near)return weakShot(p,c,{dmg:c.dmg*0.5,col:STONE.body,path:'stone'});
+      nearestN(c.ox,c.oy,R,c.lv>5?99:[2,3,5,7,9][c.lv-1],e=>{damageEnemy(e,c.dmg*(0.4+0.6*n/stoneMax(p))*(e.boss?1.6:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),14+2*n);});
       if(!c.echo)p.pv.slam=G.time;
       if(LOOK>2&&!c.echo&&fxRoom())G.fx.push({kind:'stswell',ground:1,own:p,x:c.ox,y:c.oy,r:R*0.9,n:1,seed:(G.time*10)&63,t:0.45,dur:0.45}); // evolved: the whole ring of ground jumps with them
       for(let i=0;i<n;i++){const a=STONE_AT(STONE_SEAT[i]);stBits(c.ox+Math.cos(a)*R*0.7,c.oy+Math.sin(a)*R*0.6,2,70);}
@@ -5044,7 +5045,8 @@ definePath('stone',{
       shakeBy(6);pflash(0.35,STONE.tan);setSlow(0.1);addText(p.x,p.y-16,'THE MOUNTAIN WAKES',STONE.lit);sfx('stmountain');
     }
   },
-  bulletHit(b,e){stBits(b.x,b.y,5,90);foesIn(b.x,b.y,26,o=>{if(o!==e)damageEnemy(o,b.dmg*0.5,b.owner);});knockFoe(e,Math.atan2(b.vy,b.vx),30);sfx('stcrack');},
+  bulletHit(b,e){stBits(b.x,b.y,5,90);if(lvOf(b.owner,'stones')>2)foesIn(b.x,b.y,26,o=>{if(o!==e)damageEnemy(o,b.dmg*0.5,b.owner);}); // a young stone hits one foe
+    knockFoe(e,Math.atan2(b.vy,b.vx),30);sfx('stcrack');},
   bulletDraw(g,b,x,y){const k=b.lk===undefined?1:b.lk;stSlab(g,x,y+5,4+k*1.5,6+k*2.5,((b.x*0.1)|0)&7);},
   fx:{
     stwall:{ // holds the walking horde on its far side; everybody else walks through
@@ -6491,7 +6493,7 @@ function dsTongues(g,L,al){
 }
 PATH_FX.dsflame={ // CONSTANT FLAME: a breath of fire fanning out of the hero
   draw(g,f,x,y,k){
-    const u=1-k,L=[],c0=u*u*f.r*0.2,w=(1-Math.max(0,u-0.6)*2.2)*[0.75,0.9,1,1.2][tierOf(f)],n=[3,4,6,9][tierOf(f)],fl=Math.floor(G.time*20);
+    const u=1-k,L=[],c0=u*u*f.r*0.2,w=(1-Math.max(0,u-0.6)*2.2)*[0.6,0.8,1,1.2][tierOf(f)],n=[3,3,6,9][tierOf(f)],fl=Math.floor(G.time*20);
     for(let i=0;i<n;i++){const s=(i/(n-1)*2-1),a=f.ang+s*f.half*1.05,d=(c0+6)*(1-0.15*Math.abs(s)),l=f.r*(0.34+0.5*Math.sqrt(u))*(0.75+0.35*h2(i,f.seed,fl));
       L.push([x+Math.cos(a)*d,y+Math.sin(a)*d,a,Math.min(l,f.r*1.08-d),(7+9*Math.sqrt(u))*w]);}
     dsTongues(g,L,1); // it thins out, it does not turn to haze

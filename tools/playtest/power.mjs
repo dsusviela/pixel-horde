@@ -3,19 +3,20 @@
 //   node tools/playtest/test-page.mjs page.html out --scene full --thumb clumsy --turbo --power --to 10 --path destro,stone,storm --runs 4
 // under a minute per path. Put into the page as text after wire() (clumsy.mjs); counts per wave, changes nothing in the run.
 export function power(draw){
-  const up=update,hurt=damageEnemy,C=()=>window.__c,N=()=>{const c=C();c.P=c.P||{};return c.P[G.wave]||(c.P[G.wave]={w:G.wave,lv:G.level,t:0,casts:0,hitn:0,kills:0,nk:0,hits:0,h0:0,n0:0,h1:0,n1:0,ttk:0,far:0,close:0,cover:0,flash:0,nums:0,born:0,n:0,hs:0,fs:0,fn:0,hp:0});};
+  const up=update,hurt=damageEnemy,C=()=>window.__c,N=()=>{const c=C();c.P=c.P||{};return c.P[G.wave]||(c.P[G.wave]={w:G.wave,lv:G.level,t:0,casts:0,hitn:0,kills:0,nk:0,hits:0,h0:0,n0:0,h1:0,n1:0,d0:0,d1:0,dt:0,b0:0,b1:0,evo:0,ttk:0,far:0,close:0,cover:0,flash:0,nums:0,born:0,n:0,hs:0,fs:0,fn:0,hp:0});};
   const cv=document.createElement('canvas');cv.width=98;cv.height=211;const cx=cv.getContext('2d',{willReadFrequently:true});
   let step=0,last=null;const blow=new Map();
   const body=e=>!e.boss&&!e.shed&&!e.keeper&&!e.elite&&(e.type==='chaser'||e.type==='swarm');
   damageEnemy=function(e,dmg,owner){
     if(e.dead)return hurt(e,dmg,owner);
-    const q=N(),t=G.time;hurt(e,dmg,owner);
+    const q=N(),t=G.time,had=e.hp;hurt(e,dmg,owner);
     if(e.boss||e.shed)return;
+    const z=G.killsWave/Math.max(1,G.waveQuota),took=Math.min(dmg,had);if(z<0.35)q.d0+=took;else if(z>0.65)q.d1+=took;q.dt+=took;
     // a cast that lands: everything one spell does without a quarter second's pause
     const k=SRC||'pas';let b=blow.get(k);if(!b||t-b.t>0.25||b.w!==q.w){b={w:q.w,set:new Set()};blow.set(k,b);q.casts++;}b.t=t;if(!b.set.has(e)){b.set.add(e);q.hitn++;}
     if(e._pf==null){e._pf=t;e._ph=0;e._pl={};}
-    if(!(t-e._pl[k]<0.5))e._ph++;e._pl[k]=t; // what ticks without a pause is one blow
-    if((e.dead||e.hp<=0)&&!e._pd){e._pd=1;q.kills++;if(!(e._pn<60))q.far++;if(body(e)){q.nk++;q.hits+=e._ph;q.ttk+=t-e._pf;q.hp+=e.maxhp;const z=G.killsWave/Math.max(1,G.waveQuota);if(z<0.35){q.h0+=e._ph;q.n0++;}else if(z>0.65){q.h1+=e._ph;q.n1++;}}}
+    if(!(t-e._pl[k]<0.5)){e._ph++;if(z<0.35)q.b0++;else if(z>0.65)q.b1++;}e._pl[k]=t; // what ticks without a pause is one blow
+    if((e.dead||e.hp<=0)&&!e._pd){e._pd=1;q.kills++;if(!(e._pn<60))q.far++;if(body(e)){q.nk++;q.hits+=e._ph;q.ttk+=t-e._pf;q.hp+=e.maxhp;const z=G.killsWave/Math.max(1,G.waveQuota);if(z<0.35){q.h0+=e.maxhp;q.n0++;}else if(z>0.65){q.h1+=e.maxhp;q.n1++;}}}
   };
   const shot=()=>{draw();cx.drawImage(screenC,0,0,98,211);return cx.getImageData(0,0,98,211).data;};
   // what the hero's spells paint: the same frame with and without them. The bars at the top are left out
@@ -31,7 +32,7 @@ export function power(draw){
     const p=G.players[0],T0=new Set(G.texts);
     if(C()!==last){last=C();blow.clear();step=0;}
     up(dt);if(!p||G.state!=='play')return;
-    const q=N(),v=PT.view;step++;q.t+=dt;q.lv2=G.level;
+    const q=N(),v=PT.view;step++;q.t+=dt;q.lv2=G.level;if(step%60===0){let n=0;for(const id in p.weapons)if(p.weapons[id].evo)n++;q.evo=n;}
     let near=0;for(const e of G.enemies)if(!e.dead&&!e.boss){const d=Math.hypot(e.x-p.x,e.y-p.y);if(!(e._pn<d))e._pn=d;if(d<40)near=1;}
     if(near)q.close+=dt;
     for(const t of G.texts)if(!T0.has(t)&&/^\d/.test(t.str))q.born++;
@@ -43,7 +44,7 @@ export function power(draw){
   };
 }
 export const powerTable=(name,all,to)=>{
-  const col=[['level',q=>q.lv2,1],['hits to kill a foe',q=>q.hits/q.nk,1],['   early in the wave',q=>q.h0/q.n0,1],['   late in the wave',q=>q.h1/q.n1,1],['seconds from first hit',q=>q.ttk/q.nk,1],['foes hit per cast',q=>q.hitn/q.casts,2],['foes killed per cast',q=>q.kills/q.casts,2],['casts that land a minute',q=>q.casts/q.t*60,0],
+  const col=[['level',q=>q.lv2,1],['hits to kill a foe',q=>q.hits/q.nk,1],['   by strength, early in it',q=>(q.h0/q.n0)/(q.d0/q.b0),1],['   by strength, late in it',q=>(q.h1/q.n1)/(q.d1/q.b1),1],['damage a second',q=>q.dt/q.t,0],['evolved spells',q=>q.evo,1],['seconds from first hit',q=>q.ttk/q.nk,1],['foes hit per cast',q=>q.hitn/q.casts,2],['foes killed per cast',q=>q.kills/q.casts,2],['casts that land a minute',q=>q.casts/q.t*60,0],
     ['kills a minute',q=>q.kills/q.t*60,0],['% dead before 60 px',q=>100*q.far/q.kills,0],['seconds with one within 40 px',q=>q.close,0],['% of the wave that is',q=>100*q.close/q.t,0],
     ['% of picture in spells',q=>100*q.cover/(q.cn||1),0],['   at most',q=>100*(q.cmax||0),0],['damage numbers in view',q=>q.nums/q.n,1],['   new ones a second',q=>q.born/q.t,1],
     ['hero speed',q=>q.hs/q.n,0],['foe speed',q=>q.fs/q.fn,0],['foe health',q=>q.hp/q.nk,0],['seconds',q=>q.t,0]];

@@ -3,6 +3,7 @@
 // path is checked to have words in both languages, and the little pictures are
 // checked to leave the running game exactly as they found it.
 import {boot} from './headless.mjs';
+import fs from 'fs';
 let fail=0;
 const say=(ok,msg)=>{console.log((ok?'PASS ':'FAIL ')+msg);if(!ok)fail=1;};
 const run=(np=1)=>{const g=boot(5);for(let i=0;i<np;i++)g.addPad();g.G.state='title';for(let i=0;i<np;i++)g.ev('joinPlayer')(i,0);g.ev('startRun')('classic');return g;};
@@ -40,6 +41,8 @@ say(!cds.length,'the pace on the card is the pace of the cast'+(cds.length?': '+
 say(!bad.length,'the damage on the card is the damage dealt'+(bad.length?': '+bad.join('; '):''));
 
 say(!lost.length,'a spell cast alone is credited with everything it does'+(lost.length?': '+lost.join('; '):''));
+// Live Rail shared its name with Infernal Evocation's river and did nothing for a while: a path effect may not reuse a name the old switch answers to
+{const SRCTXT=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),clash=JSON.parse(g.ev('JSON.stringify(Object.keys(PATH_FX))')).filter(k=>SRCTXT.includes("case '"+k+"':"));say(!clash.length,'no two effects share a name'+(clash.length?': '+clash.join(', '):''));}
 
 // ---- words: every card a run can deal, in English and Spanish ----
 const EN=/\b(the|you|your|foes?|hits|harder|was|more|every|damage|and|when)\b/i,miss=new Set(),same=new Set();let cards=0;

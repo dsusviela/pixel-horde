@@ -221,15 +221,18 @@ renderHUD=function(){
       if(p.shield>0){g.fillStyle='#e8f0ff';g.fillRect(bx,py,Math.min(w,w*p.shield/p.maxhp),2);}
     }
     pathsOf(p).forEach((sid,j)=>{g.fillStyle=SCHOOLS[sid].col;g.fillRect(bx+j*17,py+h+4,14,4);});
-    py+=me?29:22;
+    if(me){let ix=px;for(const id in p.weapons){paintIcon(g,id,ix,py+25,15,p.weapons[id]);ix+=18;}}
+    py+=me?47:22;
   });
   for(const f of PT.feed){g.globalAlpha=Math.min(1,f.t);text(g,f.str,px,py+2,11,f.col);py+=14;}
   g.globalAlpha=1;
   // what is off your screen: fallen friends, friends, the boss, the lucky chest
-  const v=PT.view,edge=(x,yw,col,r,lab)=>{
+  const v=PT.view,taken=[],edge=(x,yw,col,r,lab)=>{
     const sx=(x-v.x)*v.s+W/2,sy=(yw-v.y)*v.s+H/2;
     if(sx>0&&sy>0&&sx<W&&sy<H)return;
-    const ax=clamp(sx,I.l+20,W-I.r-20),low=PT.stick.id!==null&&Math.abs(ax-PT.stick.ox)<96?Math.max(H*0.5,Math.min(H-I.b-22,PT.stick.oy-74)):H-I.b-22,ay=clamp(sy,hud+16,low),an=Math.atan2(sy-ay,sx-ax);
+    const ax=clamp(sx,I.l+20,W-I.r-20),low=PT.stick.id!==null&&Math.abs(ax-PT.stick.ox)<96?Math.max(H*0.5,Math.min(H-I.b-22,PT.stick.oy-74)):H-I.b-22,up=sy>H/2?-1:1;let ay=clamp(sy,hud+16,low);
+    for(let n=0;n<4&&taken.some(t=>Math.abs(t[0]-ax)<90&&Math.abs(t[1]-ay)<(lab&&t[2]?34:16));n++)ay+=up*18; // two arrows for one corner stand apart
+    taken.push([ax,ay,lab]);const an=Math.atan2(sy-ay,sx-ax);
     g.save();g.translate(ax,ay);g.rotate(an);g.fillStyle=col;g.strokeStyle='rgba(0,0,0,0.7)';g.lineWidth=2;
     g.beginPath();g.moveTo(r,0);g.lineTo(-r*0.7,-r*0.8);g.lineTo(-r*0.7,r*0.8);g.closePath();g.stroke();g.fill();g.restore();
     if(lab)ptLine(g,lab,ax-Math.sign(ax-W/2)*r,ay+r+14>H-I.b?ay-r-14:ay+r,13,col==='#a76bff'?'#e6d6ff':col,110,ax<W/2?'left':'right');
@@ -242,7 +245,12 @@ renderHUD=function(){
   if(G.slotChest)edge(G.slotChest.x,G.slotChest.y,'#ffd23e',13,ptL('CHEST','COFRE'));
   const kp=G.enemies.find(e=>e.keeper&&!e.dead);if(kp)edge(kp.x,kp.y,'#ffd23e',11,ptL('CHEST','COFRE'));
   if(G.yard&&!G.arena&&!G.descent){
-    if(G.lastFew&&G.waveState==='fight')for(const e of G.enemies)if(!e.dead)edge(e.x,e.y,'#d8c9a3',7);
+    // the last ones: an upright phone sees half as far to the sides as the TV, so the arrows start
+    // a little earlier than the game's, when a dozen are left and none of them is in the picture
+    if(G.waveState==='fight'&&G.waveSpawned>=G.waveQuota){
+      const L=G.enemies.filter(e=>!e.dead&&!e.keeper);
+      if(G.lastFew||L.length<=12&&!L.some(e=>Math.abs(e.x-v.x)<v.w/2&&Math.abs(e.y-v.y)<v.h/2))for(const e of L.sort((a,c)=>dist2(a.x,a.y,v.x,v.y)-dist2(c.x,c.y,v.x,v.y)).slice(0,5))edge(e.x,e.y,'#fff0c0',9);
+    }
     const n=nextSpot();for(const q of G.yard.spots)if(q.price!=null&&G.souls>=q.price)edge(q.x,q.y,'#a76bff',q===n?14:9,q===n?tr(SPOTS[q.id].name):null);
     ptAltars(g,W,H,hud+10);
   }
@@ -261,6 +269,7 @@ renderHUD=function(){
   // what the souls are for, said once: until the first altar is paid
   const pay=G.yard&&!G.arena&&!G.yard.buys&&nextSpot();
   if(pay&&G.souls>=pay.price&&G.state==='play'&&!(G.flashT>0)&&!(G.subFlashT>0)&&G.waveState==='fight')ptWrap(g,ptL('YOUR SOULS CAN BUY: FOLLOW THE VIOLET ARROW, STAND ON THE ALTAR','TUS ALMAS YA COMPRAN: SIGUE LA FLECHA VIOLETA Y PÁRATE EN EL ALTAR'),cx,fy,14,'#ffffff',Math.min(420,W-40),3,1);
+  if(me0)renderTally(g,W,H-I.b,tall?W/330:W/680,[me0]);
   if(PT.hint>0&&G.state==='play'){g.globalAlpha=Math.min(1,PT.hint);ptWrap(g,PT.hintMsg,cx,H-I.b-120,15,'#ffffff',Math.min(420,W-50),3);g.globalAlpha=1;}
   g.restore();
 };
@@ -529,6 +538,8 @@ function ptQuiet(){G.texts.length=0;G.particles.length=0;G.flashMsg=null;G.flash
 const PT_SCENES=[
   // THE WAVES, the game itself. Every way back to a menu and every restart lands here first
   {id:'full',big:1,name:['Waves','Oleadas'],d:['A growing horde, souls to spend, a boss every five waves.','Una horda que crece, almas que gastar, un jefe cada cinco oleadas.'],go(){startRun('classic');}},
+  {id:'yard',name:['Practice yard','Patio de prácticas'],d:['Any path, any spell, any level, against a crowd that cannot hurt you. See what each spell does.','Cualquier senda, hechizo y nivel contra una horda que no hace daño. Mira qué hace cada hechizo.'],
+    go(){ptMates=[];prStart('me');PT.hint=3;}},
   {id:'boss',name:['Boss fight','Contra un jefe'],d:['Pick a boss. You arrive ready for it.','Elige un jefe. Llegas preparado.'],ask:'boss',
     go(){
       G.rushStart=PT.boss+1;startRun('rush');
@@ -588,7 +599,7 @@ update=function(dt){
   if(PT.hint>0){PT.hint-=dt;if(PT.stick.id!==null&&!PT.hold)PT.hint=Math.min(PT.hint,1.2);}
   else if(PT.tip){PT.hintMsg=PT.tip;PT.tip=null;PT.hold=true;PT.hint=9;}
   for(const f of PT.feed)f.t-=G.state==='play'?dt:0;PT.feed=PT.feed.filter(f=>f.t>0);
-  ptViewTick(dt);ptSync();
+  ptViewTick(dt);ptSync();ptRoot.classList.toggle('bare',!!(G.prac&&G.prac.open)); // the yard's sheet needs the corners
   PT.busyMs+=(performance.now()-t0-PT.busyMs)*0.05;
 };
 // in the menus a pad or the arrow keys walk the buttons
@@ -700,7 +711,7 @@ const PT_UI={
     box.appendChild(ptTap(ptEl('button','btn go',ptL('Keep playing','Seguir jugando')),()=>ptShow(null)));
     box.appendChild(ptTap(ptEl('button','btn',ptL('Try something else','Probar otra cosa')),ptHome));
     box.appendChild(ptTap(ptEl('button','btn',ptL('Start this one again','Empezar de nuevo')),ptAgain));
-    if(!G.boss&&!isBossWave(G.wave)&&G.state==='play'){
+    if(!G.prac&&!G.boss&&!isBossWave(G.wave)&&G.state==='play'){
       box.appendChild(ptTap(ptEl('button','btn',ptL('Give 3 level-ups now','Dar 3 mejoras ahora')),()=>{grantLevels(3);ptShow(null);}));
       box.appendChild(ptEl('p','small',ptL('Test shortcut, not in the real game.','Atajo de prueba, no existe en el juego.')));
     }
@@ -712,6 +723,10 @@ const PT_UI={
     box.appendChild(ptEl('h2',null,win?ptL('You won','Victoria'):G.players.length>1?ptL('The party fell','El grupo ha caído'):ptL('You fell','Has caído')));
     box.appendChild(ptEl('p',null,ptWhere()+' · '+ptL('level ','nivel ')+G.level+' · '+fmtTime(G.time)));
     const l=ptEl('div','mates');for(const p of G.players){const s=ptEl('span',null,(p.idx?'P'+(p.idx+1):ptL('You','Tú'))+': '+p.kills+ptL(' kills',' bajas')+(G.players.length>1?', '+p.revives+ptL(' revives',' reanimaciones'):G.yard?', '+G.soulsTotal+ptL(' souls',' almas'):''));s.style.color=PCOLORS[p.col];l.appendChild(s);}box.appendChild(l);
+    {const me=G.players[0],n=Math.min(7,damageRows(me,me.bySrc).length);if(n){ // which of your spells did it
+      box.appendChild(ptEl('span','small',ptL('What your spells did','Lo que hicieron tus hechizos')));
+      const c=ptEl('canvas'),w=Math.min(innerWidth-32,500),k=w/314;c.style.width=w+'px';c.style.height=n*11*k+'px';c.width=w*PT.res;c.height=n*11*k*PT.res;
+      paintRunTally(c.getContext('2d'),me,0,0,c.width,c.height+1,k*PT.res);box.appendChild(c);}}
     box.appendChild(ptTap(ptEl('button','btn go',ptL('Play it again','Otra vez')),ptAgain));
     box.appendChild(ptTap(ptEl('button','btn',ptL('Try something else','Probar otra cosa')),ptHome));
   }
@@ -719,6 +734,7 @@ const PT_UI={
 let ptKeys=false;addEventListener('keydown',()=>{ptKeys=true;});
 function ptAgain(){const L=PT.last;if(!L)return ptHome();PT.myPath=L.path;PT.boss=L.boss;PT.power=L.power;ptStart(L.sc);}
 function ptHome(){G.state='title';G.players=[];G.enemies=[];G.fx=[];G.bullets=[];G.ebullets=[];G.particles=[];G.texts=[];G.boss=null;G.arena=null;ptMates=[];setBiome('surface');ptShow('start');}
+const ptYardEnd0=prEnd;prEnd=function(){ptYardEnd0();ptHome();};
 ptTap(document.getElementById('ptMenu'),()=>ptToggleMenu());
 ptTap(document.getElementById('ptSnd'),()=>ptMute(!PT.muted));
 ptSndIcon();

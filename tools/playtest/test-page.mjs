@@ -1,7 +1,7 @@
 // Drives the built page the way it will be used: an iPhone-sized touch browser, the page inside a
 // sandboxed iframe under a strict content policy, real touch events for the thumb and the cards.
 //   NODE_PATH=/opt/node-tools/node_modules node tools/playtest/test-page.mjs page.html outdir [options]
-//   --size 390x844   --scene second|path|power|boss|full|duet   --seconds 60   --same (allow-same-origin)
+//   --size 390x844   --scene second|path|power|boss|full|duet|yard   --seconds 60   --same (allow-same-origin)
 //   --once (stop at the first end screen and print each wave as it begins: one whole run is --scene full --once --seconds 1500)
 //   --scene full --once --to 5 --path destro|stone|storm   walks the waves and prints one line for each
 //   --cpu 4          --boss 5   --path frost   --mates 2   --tag name   --fast N (N game steps per frame)
@@ -43,7 +43,7 @@ if(A.lang){await tapEl(fr.locator('.seg button',{hasText:A.lang.toUpperCase()}).
 const HOME=/Try something else|Probar otra cosa/;let again=0;
 {if(A.scene==='second'||A.scene==='duet')await tapEl(fr.locator('.more'));const c=fr.locator('.cards.menu .card[data-sc='+(A.scene==='power'?'path':A.scene)+']');await c.scrollIntoViewIfNeeded();await tapEl(c);}
 if(A.scene==='power'){await pg.waitForTimeout(150);await tapEl(fr.locator('.seg button').nth(1));}
-if(A.scene!=='full'){
+if(A.scene!=='full'&&A.scene!=='yard'){
   await pg.waitForTimeout(200);await shot('1-pick');
   const ids=await ev(()=>SCHOOL_IDS.slice()),pi=A.path?ids.indexOf(A.path):+A.seed%ids.length;
   if(A.scene==='boss'){await fr.locator('.paths button').nth(pi).scrollIntoViewIfNeeded();await tapEl(fr.locator('.paths button').nth(pi));const b=fr.locator('.boss').nth((+A.boss||6)-1);await b.scrollIntoViewIfNeeded();await tapEl(b);}
@@ -93,13 +93,15 @@ let was=0;while(Date.now()-t0<+A.seconds*1000){
   ang=s.near?Math.atan2(-s.near.y,-s.near.x)+(s.near.b?0:0.6):ang+0.12;
   let lean=40;
   if(PACE){
-    const q=await ev(src=>{const f=window.__d||(window.__d=(0,eval)('('+src+')')),p=G.players[0],v=PT.view,on=(c,m)=>G.enemies.filter(e=>!e.dead&&Math.abs(e.x-c.x)<c.w/2+m&&Math.abs(e.y-c.y)<c.h/2+m).length,m=p.dead?[0,0]:f({G},p,0,G.time);
-      return {x:m[0],y:m[1],on:on(v,0),cam:on(G.cam,0),hp:p.hp/p.maxhp,souls:G.souls,buys:G.yard?G.yard.buys:0,life:G.yard?G.yard.used:0,left:G.waveQuota-G.waveSpawned+G.enemies.length,few:G.lastFew,wt:G.waveT,chest:!!G.slotChest,keep:G.enemies.some(e=>e.keeper),boss:G.boss?G.boss.hp/G.boss.maxhp:0,cast:G.boss&&G.boss.castName};},DRIVE).catch(()=>null);
+    const q=await ev(src=>{let f=window.__d||(window.__d=(0,eval)('('+src+')')),p=G.players[0],v=PT.view,on=(c,m)=>G.enemies.filter(e=>!e.dead&&Math.abs(e.x-c.x)<c.w/2+m&&Math.abs(e.y-c.y)<c.h/2+m).length,m=p.dead?[0,0]:f({G},p,0,G.time),L=G.enemies.filter(e=>!e.dead);
+      // what a person does and the pace bot does not: follow the grey arrows when only a few are left
+      if(G.waveState==='fight'&&G.waveSpawned>=G.waveQuota&&L.length&&L.length<=12&&!G.slotChest&&!G.yard.spots.some(s=>s.price!=null&&G.souls>=s.price)){const e=L.sort((a,b)=>dist2(a.x,a.y,p.x,p.y)-dist2(b.x,b.y,p.x,p.y))[0],d=Math.hypot(e.x-p.x,e.y-p.y)||1;if(d>70)m=[(e.x-p.x)/d,(e.y-p.y)/d];}
+      return {x:m[0],y:m[1],on:on(v,0),cam:on(G.cam,0),hp:p.hp/p.maxhp,souls:G.souls,buys:G.yard?G.yard.buys:0,life:G.yard?G.yard.used:0,left:G.waveQuota-G.waveSpawned+G.enemies.length,few:G.lastFew,all:G.waveSpawned>=G.waveQuota,wt:G.waveT,chest:!!G.slotChest,keep:G.enemies.some(e=>e.keeper),boss:G.boss?G.boss.hp/G.boss.maxhp:0,cast:G.boss&&G.boss.castName};},DRIVE).catch(()=>null);
     if(q){
       if(Math.hypot(q.x,q.y)<0.1)lean=0;else ang=Math.atan2(q.y,q.x);
       if(!row||row.w!==s.wave){row={w:s.wave,t0:s.t,lv0:s.lv,n:0,on:0,cam:0,thin:0,max:0,hpMin:1,cards:0,buys0:q.buys,ph:0};rows.push(row);}
       Object.assign(row,{t1:s.t,lv:s.lv,souls:q.souls,buys:q.buys-row.buys0,life:q.life});row.hpMin=Math.min(row.hpMin,q.hp);
-      if((s.ws==='fight'||s.ws==='boss')&&s.t-row.t0>4){row.n++;row.on+=q.on;row.cam+=q.cam;row.max=Math.max(row.max,q.on);if(q.on<6)row.thin++;if(q.few)row.few=(row.few||0)+1;}
+      if((s.ws==='fight'||s.ws==='boss')&&s.t-row.t0>4){row.n++;row.on+=q.on;row.cam+=q.cam;row.max=Math.max(row.max,q.on);if(q.on<6)row.thin++;if(q.few)row.few=(row.few||0)+1;if(!q.all){row.mn=(row.mn||0)+1;row.mon=(row.mon||0)+q.on;}else if(s.ws==='fight')row.tail=(row.tail||0)+s.t-(row.lt||s.t);}row.lt=s.t;
       const pic=async(k)=>{if(!row['p'+k]){row['p'+k]=1;await shot('w'+s.wave+'-'+k);}},wt=s.t-row.t0;
       if(s.ws==='fight'){if(wt>8)await pic('a');if(wt>22)await pic('b');if(wt>38)await pic('c');if(q.few)await pic('few');if(q.keep)await pic('keeper');}
       if(q.chest)await pic('chest');if(q.buys>row.buys0)await pic('buy');if(s.ws==='inter')await pic('inter');if(s.ws==='pre')await pic('pre');
@@ -113,7 +115,7 @@ let was=0;while(Date.now()-t0<+A.seconds*1000){
   if(Date.now()-t0>nextShot&&shots<8){await shot('play'+shots++);nextShot=nextShot*1.7+1500;}
   await pg.waitForTimeout(PACE?50:110);if(PACE&&A.to&&s.wave>+A.to)break;
 }
-for(const q of rows)console.log(`wave ${q.w}: ${(q.t1-q.t0).toFixed(0)} s, level ${q.lv0}>${q.lv}, cards ${q.cards}, foes in the picture ${(q.on/(q.n||1)).toFixed(0)} (most ${q.max}; TV window ${(q.cam/(q.n||1)).toFixed(0)}), under 6 for ${Math.round(q.thin/(q.n||1)*100)}% (last few ${Math.round((q.few||0)/(q.n||1)*100)}%), lowest health ${Math.round(q.hpMin*100)}%, altars ${q.buys}, souls left ${q.souls}, second lives used ${q.life}`);
+for(const q of rows)console.log(`wave ${q.w}: ${(q.t1-q.t0).toFixed(0)} s, level ${q.lv0}>${q.lv}, cards ${q.cards}, foes in the picture ${(q.on/(q.n||1)).toFixed(0)} (most ${q.max}; ${q.mn?(q.mon/q.mn).toFixed(0):0} while they still arrive; TV window ${(q.cam/(q.n||1)).toFixed(0)}), mopping up the last ones ${(q.tail||0).toFixed(0)} s, under 6 for ${Math.round(q.thin/(q.n||1)*100)}% (last few ${Math.round((q.few||0)/(q.n||1)*100)}%), lowest health ${Math.round(q.hpMin*100)}%, altars ${q.buys}, souls left ${q.souls}, second lives used ${q.life}`);
 if(down)await touch('touchEnd');
 const f=await ev(()=>({wave:G.wave,ws:G.waveState,t:+G.time.toFixed(0),lv:G.level,kills:G.kills,deaths:G.deaths,gap:+PT.gapMs.toFixed(1),idle:+PT.idleMs.toFixed(1),upd:+PT.busyMs.toFixed(2),draw:+drawEma.toFixed(2),q:PT.q,DEN,duets:G.duetLog||0,errs:PT.errors,P:G.players.map(p=>[p.school,p.school2,'k'+p.kills,'r'+p.revives,p.dead?'dead':Math.round(p.hp)+'/'+Math.round(p.maxhp),'rng'+Math.round(Math.hypot(p.x-G.players[0].x,p.y-G.players[0].y))].join(' '))}));
 // and back to the start screen

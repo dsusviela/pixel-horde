@@ -48,7 +48,10 @@ function ptMode(){return G.arena||G.camLock?'arena':'open';}
 function ptViewTick(dt){
   const W=innerWidth,H=innerHeight,v=PT.view,arena=ptMode()==='arena';
   // world units across the short side of the screen
-  const want=PT.zoom[W<H?'tall':'wide'][arena?1:0];
+  let want=PT.zoom[W<H?'tall':'wide'][arena?1:0];
+  const far=arena&&W<H&&G.boss&&!G.boss.dead&&G.players[0]&&!G.players[0].dead?G.boss:null;
+  // an upright picture is narrow: step back until you and the boss both fit, up to a limit
+  if(far)want=clamp(Math.max(want,Math.abs(far.x-G.players[0].x)+far.r+70,(Math.abs(far.y-G.players[0].y)+far.r+150)*W/H),want,310);
   PT.zoomK+=(want-PT.zoomK)*Math.min(1,PT.zoomK<100?1:dt*2.5);
   let s=Math.min(W,H)/PT.zoomK; // css px per world unit
   s=Math.min(s,3.4);
@@ -59,7 +62,7 @@ function ptViewTick(dt){
   const A=G.arena||G.camLock,B=G.boss&&!G.boss.dead?G.boss:null;
   if(arena&&A){
     if(B){ // lean toward the boss, never so far that you leave your own screen
-      x+=clamp((B.x-x)*0.5,-v.w*PT.lean,v.w*PT.lean);y+=clamp((B.y-y)*0.45,-v.h*0.2,v.h*0.2);
+      {const ln=H>W?0.42:PT.lean;x+=clamp((B.x-x)*0.5,-v.w*ln,v.w*ln);}y+=clamp((B.y-y)*0.45,-v.h*0.2,v.h*0.2);
     }
     const mx=Math.max(0,A.w/2-v.w/2+24),my=Math.max(0,A.h/2-v.h/2+24);
     // the bars at the top cover part of an upright screen: let the view rise past the arena's edge

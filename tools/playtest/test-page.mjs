@@ -6,6 +6,7 @@
 //   --scene full --once --to 5 --path destro|stone|storm   walks the waves and prints one line for each
 //   --scene full --thumb clumsy --to 5 --path destro --seed 1 --turbo   a person's hands (clumsy.mjs) instead of the pace bot:
 //       deaths per wave and what killed. --turbo: no pictures, many times faster; without it, real time and screenshots.
+//       --power with it: how strong the hero is, per wave (power.mjs)
 //       --turbo --runs 10 --path destro,stone,storm   ten seeds of each path, one summary for each
 //   --cpu 4          --boss 5   --path frost   --mates 2   --tag name   --fast N (N game steps per frame)
 //   --quality 1..4 (force the picture down that many steps)   --lang es   --pad fixed:left|fixed:right|follow
@@ -14,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {clumsy,wire,report,table} from './clumsy.mjs';
+import {power,powerTable} from './power.mjs';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT||'/opt/node-tools/node_modules/playwright');
 const [,,PAGE,OUT,...rest]=process.argv,A={size:'390x844',scene:'second',seconds:60,cpu:1,mates:0,fast:1,seed:1};
 for(let i=0;i<rest.length;i++){const k=rest[i].slice(2);A[k]=rest[i+1]&&!rest[i+1].startsWith('--')?rest[++i]:true;}
@@ -78,7 +80,7 @@ if(A.guard){ // a thumb that is steering when the cards open must choose nothing
 }
 const t0=Date.now();let nextShot=2500,perf=[];
 if(A.thumb==='clumsy'){
-  await fr.evaluate(new Function('a','const CLUMSY='+clumsy+';('+wire+')(a)'),[+A.seed,A.path,!!A.turbo]);
+  await fr.evaluate(new Function('a','const CLUMSY='+clumsy+',draw=render;('+wire+')(a);'+(A.power&&A.turbo?'('+power+')(draw);':'')),[+A.seed,A.path,!!A.turbo]);
   if(A.turbo){
     const to=+A.to||5,n=+A.runs||1,seed0=+A.seed;
     for(const way of String(A.path||'destro').split(',')){
@@ -90,6 +92,7 @@ if(A.thumb==='clumsy'){
         all.push(await ev(()=>window.__c));if(n===1)console.log(way,'seed',seed0+'\n'+report(all[0]));
       }
       if(n>1)console.log(table(way,all,to));
+      if(A.power)console.log(powerTable(way,all,to));
     }
     console.log('errors:',JSON.stringify([...await ev(()=>PT.errors),...errs]));
     await br.close();srv.close();process.exit(0);}

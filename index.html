@@ -1996,7 +1996,7 @@ const SCHOOL_SPELLS={
     desc:'lead them until your flame is full, then turn: fire jumps through the crowd',
     evoName:'FIRESTORM',evoDesc:'a much wider, longer wave',
     alt:{name:'SLOW BURN',desc:'the wave is weaker, the fire it lights far hotter',dmg:0.7},
-    sp:{d1:25,a:28,b:0,g:0.72,e:1.2,c:0.9,r:0.95,h:1,hp:0,fx:'fwave'}},
+    sp:{d1:25,a:28,b:0,g:0.72,e:1.9,c:0.9,r:0.95,h:1,hp:0,fx:'fwave'}},
   evocation:{name:'INFERNAL EVOCATION',col:'#ff3c1e',max:4,ult:1,school:'destro',
     desc:'your steps leave rivers of lava',
     evoName:'',evoDesc:'',
@@ -2427,7 +2427,8 @@ const RELICS={
 const RELIC_IDS=Object.keys(RELICS);
 // relics ride the party level rather than weapon levels — they are the reward
 // for progress through the rush, not something you can pour picks into
-const relicPow=p=>(1+0.10*(G.level-1))*p.dmgMul;
+// slowly: at 0.10 they and the second path's gift did most of a late wave's killing and no evolution was felt
+const relicPow=p=>(1+0.04*(G.level-1))*p.dmgMul;
 // an evolved weapon fights ~3 levels past its cap, plus a signature flourish
 // in fireWeapon. These helpers are shared with the renderer so orbit/flame
 // visuals always match their hitboxes.
@@ -3563,7 +3564,7 @@ const spellDef=id=>id==='blaster'?BLASTER_SP:WEAPONS[id].sp;
 // What more bodies or a quicker hand already give is not given again as damage.
 // sp.a + sp.b is the first level's blow before START; `one`: its count is not extra blows. g: how steep (a
 // spell whose width grows a lot in a crowd climbs less in damage); e: what its evolution gives on top.
-const GROW=[1,1.3,1.7,2.2,2.85,3.6,5.6,9],START=0.6,GREW={};
+const GROW=[1,1.3,1.7,2.2,2.85,3.6,5.6,15],START=0.6,GREW={};
 const rawDmg=(id,lv)=>{
   const d=spellDef(id);if(d.ult||WEAPONS[id].ult||lv<1)return d.a+d.b*lv;
   let T=GREW[id];
@@ -4951,7 +4952,7 @@ definePath('stone',{
     stones:{name:'STANDING STONES',col:'#c49a6c',max:6,desc:'stand still: five stones rise and crush whoever comes near',
       evoName:'HENGE',evoDesc:'a taller ring that reaches much further',
       alt:{name:'MILLSTONES',desc:'every slam of the ring is followed by another',again:0.6,dmg:0.85},
-      sp:{g:0.38,e:1.2,d1:50,a:26,b:0,c:0.95,r:0.95,h:1,hp:0,fx:'stones'}},
+      sp:{g:0.38,e:2.2,d1:50,a:26,b:0,c:0.95,r:0.95,h:1,hp:0,fx:'stones'}},
     wall:{name:'RAISE WALL',col:'#a08d78',max:6,desc:'a wall between you and the horde; friends behind it are shielded',
       evoName:'RAMPART',evoDesc:'a long wall that grinds what leans on it',
       alt:{name:'MARCHING WALL',desc:'the wall walks forward and ploughs the horde away',dmg:1.9},
@@ -6390,7 +6391,7 @@ definePath('dawn',{
 // Its spells also join at SECOND_LV, so they stand beside the first path's.
 const SECOND_LV=3;
 const joinLv=(p,id)=>{const w=WEAPONS[id];return p.school2&&w.school===p.school2&&!w.ult?SECOND_LV:1;};
-const secPow=p=>(10+6*G.level)*p.dmgMul;
+const secPow=p=>(22+2.4*G.level)*p.dmgMul;
 const SECOND={
   destro:{cd:1.5,how:'YOUR HITS EXPLODE. THE TIGHTER YOU PACK THEM, THE BIGGER THE BLAST.',
     es:'TUS GOLPES EXPLOTAN. CUANTO MÁS JUNTOS LOS TENGAS, MAYOR EL ESTALLIDO.',

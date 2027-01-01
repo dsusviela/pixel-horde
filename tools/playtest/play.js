@@ -9,7 +9,7 @@
 // ============================================================
 const PT={
   view:{x:0,y:0,w:240,h:400}, zoomK:1, frozen:true, screen:'start', errors:[],
-  mates:2, muted:false, pulse:0, stick:{x:0,y:0,id:null,ox:0,oy:0}, plan:{}, last:null, feed:[],
+  mates:0, muted:false, pulse:0, stick:{x:0,y:0,id:null,ox:0,oy:0}, plan:{}, last:null, feed:[],
   myPath:null, power:0, q:0, idleMs:16.7, gapMs:16.7, busyMs:0
 };
 const ptL=(en,es)=>LANG==='es'?es:en;
@@ -80,6 +80,11 @@ render=function(){
   try{ptRender0();}finally{G.cam=c;if(thin){for(let i=n;i<G.particles.length;i++)all.push(G.particles[i]);G.particles=all;}}
 };
 // foes walk in from outside BOTH cameras, or a tall phone would see them appear
+const ptFront0=frontPoint;
+frontPoint=function(side,j){
+  const c=G.cam,v=PT.view;G.cam={x:c.x,y:c.y,w:2*Math.max(c.w/2,Math.abs(v.x-c.x)+v.w/2-14),h:2*Math.max(c.h/2,Math.abs(v.y-c.y)+v.h/2-14)};
+  try{return ptFront0(side,j);}finally{G.cam=c;}
+};
 const ptSpawn0=spawnPoint;
 spawnPoint=function(){
   const c=G.cam,v=PT.view;if(G.arena)return ptSpawn0();
@@ -128,8 +133,52 @@ function ptWrap(g,str,x,y,size,col,maxW,lines,back){
   if(back){const w=Math.max(...f.lines.map(l=>uiTextW(l,f.size)))+12;g.fillStyle='rgba(18,12,24,0.55)';g.fillRect(x-w/2,y-2,w,f.lines.length*(f.size+3)+1);}
   f.lines.forEach((l,i)=>ptLine(g,l,x,y+i*(f.size+3),f.size,col,maxW));return f.lines.length*(f.size+3);
 }
+// a line that never leaves the window: centred on x, pushed in from the edges
+function ptAt(g,str,x,y,size,col){str=tr(String(str));const h=uiTextW(str,size)/2+7,q=clamp(x,h+ptInset.l,innerWidth-h-ptInset.r);g.fillStyle='rgba(18,12,24,0.5)';g.fillRect(q-h+3,y-1,h*2-6,size+2);ptLine(g,str,q,y,size,col,innerWidth-16);}
+// the game writes the altars' names and prices at TV size and lets the edge cut them: write them here
+renderYardWords=function(){};
+renderYardPointers=function(g,W2V){ // the chest on its carrier's back stays; the arrows are drawn with the HUD, clear of the thumb
+  const k=G.yard&&!G.arena&&!G.descent&&G.enemies.find(e=>e.keeper&&!e.dead);if(!k)return;
+  const q=W2V(k.x,k.y);drawSpriteC(g,crateSprite,q[0],q[1]-24+Math.sin(G.time*5));glow(q[0],q[1]-24,12,'#ffd23e',0.3);
+};
+function ptAltars(g,W,H,top){
+  const Y=G.yard,v=PT.view;if(!Y||G.arena||G.descent)return;
+  for(const s of Y.spots){
+    const x=(s.x-v.x)*v.s+W/2,y=(s.y-v.y)*v.s+H/2;if(x<-20||y<top||x>W+20||y>H-20)continue;
+    const B=SPOTS[s.id],can=s.price!=null&&G.souls>=s.price,near=G.players.some(p=>!p.dead&&dist2(p.x,p.y,s.x,s.y)<90*90),f=s.r*v.s+6;
+    ptAt(g,B.name,x,y+f,13,s.on?'#e0ccff':'#8d8399');
+    ptAt(g,!s.on?'WAKES WHEN BOSS '+(B.wake/5)+' FALLS':s.full?(s.id==='life'?'READY':'FULL'):can?'STAND HERE: '+s.price+' SOULS':(s.price-G.souls)+' MORE SOULS',x,y+f+15,12,can?'#ffffff':'#c9bfae');
+    if(near)ptAt(g,B.desc,x,y+f+29,12,'#c9a4ff');
+  }
+}
+// the purse and what it is for, at the top right: the bottom belongs to the thumb
+function ptPurse(g,x,y,w){
+  const n=nextSpot(),pop=clamp(G.soulPop/0.25,0,1),brief=!!G.arena||!n;
+  g.fillStyle='rgba(18,12,24,0.62)';g.fillRect(x,y-3,w,brief?22:42);
+  const cx=x+11,cy=y+8,r=6+2*pop;g.fillStyle='#c9a4ff';g.beginPath();g.moveTo(cx,cy-r);g.lineTo(cx+r*0.7,cy);g.lineTo(cx,cy+r);g.lineTo(cx-r*0.7,cy);g.closePath();g.fill();
+  const nm=String(G.souls);text(g,nm,x+21,y,16,pop>0.5?'#ffffff':'#e0ccff');text(g,'SOULS',x+25+uiTextW(nm,16),y+3,12,'#b9ad98');
+  if(brief)return y+22;
+  const can=G.souls>=n.price,more=tr(can?'READY':(n.price-G.souls)+' MORE'),mw=uiTextW(more,12);
+  ptLine(g,SPOTS[n.id].name,x+6,y+19,12,can?'#ffffff':'#c9a4ff',w-mw-20,'left');text(g,more,x+w-6,y+19,12,can?'#ffd23e':'#d8c9a3','right');
+  g.fillStyle='#2a1b42';g.fillRect(x+6,y+33,w-12,4);g.fillStyle=can?'#ffd23e':'#a76bff';g.fillRect(x+6,y+33,(w-12)*clamp(G.souls/n.price,0,1),4);
+  return y+42;
+}
+// five steps to the boss, the chests on the way, and how many are left of this one
+function ptTrack(g,x,y,w){
+  const b0=Math.floor((G.wave-1)/5)*5,left=G.waveState==='fight'?tr(Math.max(0,G.waveQuota-G.waveSpawned)+G.enemies.length+' LEFT'):'',lw=left?uiTextW(left,13)+10:0,gap=Math.min(32,(w-lw-22)/4),x0=x+7;
+  g.fillStyle='rgba(18,12,24,0.62)';g.fillRect(x-6,y-3,w+12,20);
+  for(let i=1;i<=5;i++){
+    const n=b0+i,px=x0+(i-1)*gap,done=n<G.wave||n===G.wave&&(G.waveState==='clear'||G.waveState==='inter'),now=n===G.wave&&!done;
+    if(i<5){g.fillStyle=done?'#8a5cff':'#4a3f58';g.fillRect(px+5,y+6,gap-10,2);}
+    if(i===5){drawSpriteC(g,bannerSkullSprite,px+2,y+7,now?1.7+0.15*Math.sin(G.time*6):1.4);continue;}
+    g.fillStyle=done?'#8a5cff':now?'#ffffff':'#6a5a7c';g.beginPath();g.arc(px,y+7,now?5.5+Math.sin(G.time*5)*0.7:4,0,TAU);g.fill();
+    if(waveDef(n).keep&&!done)drawSpriteC(g,crateSprite,px+gap/2,y+6,Math.min(1.3,gap/22));
+  }
+  if(left)text(g,left,x+w,y,13,'#f0e6d2','right');
+}
 const ptWhere=()=>tr((G.mode==='rush'?'BOSS ':'WAVE ')+G.wave+'/'+waveCount());
 renderHUD=function(){
+  if(G.state==='levelup')return;
   const g=sctx,W=innerWidth,H=innerHeight,I=ptInset,tall=H>W;
   g.save();g.setTransform(screenC.width/W,0,0,screenC.height/H,0,0);
   const cx=W/2,barW=Math.min(300,W-124-I.l-I.r);let y=I.t+8;
@@ -144,14 +193,15 @@ renderHUD=function(){
   g.fillStyle=bk.banked?'#ffd23e':'#a76bff';g.fillRect(cx-barW/2,y+22,(barW-lw)*bk.frac,8);
   text(g,lv,cx+barW/2,y+20,12,'#c9a4ff','right');
   y+=42;
-  if(bk.banked>0&&G.mode==='classic')y+=ptWrap(g,ptL('+'+bk.banked+' LEVEL-UP'+(bk.banked>1?'S':'')+' AFTER THE WAVE','+'+bk.banked+' MEJORA'+(bk.banked>1?'S':'')+' TRAS LA OLEADA'),cx,y,12,'#ffd23e',W-24,1,1);
+  if(bk.banked>0)text(g,'+'+bk.banked,cx+barW/2-lw-3,y-23,12,'#ffffff','right'); // paid for, the cards are on their way
+  if(G.yard&&!G.arena){ptTrack(g,cx-barW/2,y,barW);y+=22;}
   if(G.waveState==='fight'){
     if(G.objective)y+=ptWrap(g,G.objective,cx,y,12,G.objectiveCol||'#57e86b',Math.min(420,W-24),2,1);
-    y+=ptWrap(g,((G.waveQuota-G.waveSpawned)+G.enemies.length)+' LEFT',cx,y,12,'#d8c9a3',W-24,1,1);
+    if(!G.yard)y+=ptWrap(g,((G.waveQuota-G.waveSpawned)+G.enemies.length)+' LEFT',cx,y,12,'#d8c9a3',W-24,1,1);
   }else if(G.waveState==='inter'){
-    const nd=G.wave<waveCount()?waveDef(G.wave+1):null,ek=nd&&(nd.pattern||nd.event);
+    const nd=G.wave<waveCount()?waveDef(G.wave+1):null,ek=nd&&(nd.boss!==undefined?bossRoster()[nd.boss].name:nd.name||PATTERN_NAMES[nd.pattern||nd.event]);
     y+=ptWrap(g,tr((G.mode==='rush'?'NEXT BOSS IN ':'NEXT WAVE IN ')+Math.max(0,Math.ceil(G.interLen-G.waveT))),cx,y,13,'#57e86b',W-24,1,1);
-    if(ek&&G.mode==='classic')y+=ptWrap(g,PATTERN_NAMES[ek],cx,y,13,'#39d5ff',W-24,1,1);
+    if(ek&&G.mode==='classic')y+=ptWrap(g,ek,cx,y,13,'#39d5ff',W-24,1,1);
   }else if(G.waveState==='descent')y+=ptWrap(g,G.descent&&G.descent.dir==='up'?'ASCENDING...':'DESCENDING...',cx,y,13,'#ff9a4a',W-24,1,1);
   const b=G.boss&&!G.boss.dead?G.boss:null;
   if(b){
@@ -167,7 +217,8 @@ renderHUD=function(){
     }
   }
   // the party: you first and largest
-  let py=tall?Math.max(I.t+62,y+4):I.t+60;const px=I.l+8;
+  let py=tall?Math.max(I.t+62,y+4):I.t+60;const px=I.l+8,pTop=py;let hud=py;
+  if(G.yard){const w=Math.min(176,W-I.l-I.r-168);hud=ptPurse(g,W-I.r-8-w,py,w);if(G.yard.life){ptLine(g,'SECOND LIFE READY',W-I.r-8,hud+2,12,'#c9a4ff',w,'right');hud+=16;}}
   G.players.forEach((p,i)=>{
     const me=i===0,w=me?96:62,h=me?11:7;
     g.fillStyle='rgba(18,12,24,0.5)';g.fillRect(px-3,py-3,w+46,me?25:20);
@@ -188,33 +239,89 @@ renderHUD=function(){
   const v=PT.view,edge=(x,yw,col,r,lab)=>{
     const sx=(x-v.x)*v.s+W/2,sy=(yw-v.y)*v.s+H/2;
     if(sx>0&&sy>0&&sx<W&&sy<H)return;
-    const ax=clamp(sx,I.l+20,W-I.r-20),ay=clamp(sy,I.t+(tall?150:64),H-I.b-22),an=Math.atan2(sy-ay,sx-ax);
+    const ax=clamp(sx,I.l+20,W-I.r-20),low=PT.stick.id!==null&&Math.abs(ax-PT.stick.ox)<96?Math.max(H*0.5,Math.min(H-I.b-22,PT.stick.oy-74)):H-I.b-22,ay=clamp(sy,hud+16,low),an=Math.atan2(sy-ay,sx-ax);
     g.save();g.translate(ax,ay);g.rotate(an);g.fillStyle=col;g.strokeStyle='rgba(0,0,0,0.7)';g.lineWidth=2;
     g.beginPath();g.moveTo(r,0);g.lineTo(-r*0.7,-r*0.8);g.lineTo(-r*0.7,r*0.8);g.closePath();g.stroke();g.fill();g.restore();
-    if(lab)ptLine(g,lab,ax-Math.sign(ax-W/2)*r,ay+r,12,col,90,ax<W/2?'left':'right');
+    if(lab)ptLine(g,lab,ax-Math.sign(ax-W/2)*r,ay+r+14>H-I.b?ay-r-14:ay+r,13,col==='#a76bff'?'#e6d6ff':col,110,ax<W/2?'left':'right');
   };
   // a small chevron over your own hero: four bright mages in a crowd look alike at this size
   const me0=G.players[0];if(me0&&!me0.dead){const mx=(me0.x-v.x)*v.s+W/2,my=(me0.y-15-v.y)*v.s+H/2+Math.sin(G.time*5)*1.5;
     g.fillStyle=PCOLORS[me0.col];g.strokeStyle='#0b0910';g.lineWidth=3;g.beginPath();g.moveTo(mx-7,my-8);g.lineTo(mx+7,my-8);g.lineTo(mx,my);g.closePath();g.stroke();g.fill();}
   G.players.forEach((p,i)=>{if(i)edge(p.x,p.y,PCOLORS[p.col],p.dead?11+2*Math.sin(G.time*8):8,p.dead?tr('DOWN'):null);});
   if(b)edge(b.x,b.y,b.barCol||'#e33',14);
-  if(G.slotChest)edge(G.slotChest.x,G.slotChest.y,'#ffd23e',11);
+  if(G.slotChest)edge(G.slotChest.x,G.slotChest.y,'#ffd23e',13,ptL('CHEST','COFRE'));
+  const kp=G.enemies.find(e=>e.keeper&&!e.dead);if(kp)edge(kp.x,kp.y,'#ffd23e',11,ptL('CHEST','COFRE'));
+  if(G.yard&&!G.arena&&!G.descent){
+    if(G.lastFew&&G.waveState==='fight')for(const e of G.enemies)if(!e.dead)edge(e.x,e.y,'#d8c9a3',7);
+    const n=nextSpot();for(const q of G.yard.spots)if(q.price!=null&&G.souls>=q.price)edge(q.x,q.y,'#a76bff',q===n?14:9,q===n?tr(SPOTS[q.id].name):null);
+    ptAltars(g,W,H,hud+10);
+  }
   // banners
-  const fy=Math.max(H*0.27,y+8,tall?py+6:0);
+  const fy=Math.max(H*0.27,y+8,tall?py+6:0,hud+10+(tall?0:34));
   if((G.waveState==='pre'||G.waveState==='clear')){
     const by=fy;
     if(G.waveState==='pre'){
       ptLine(g,(G.mode==='rush'?'BOSS ':'WAVE ')+G.wave+' / '+waveCount(),cx,by,28,boss?'#ff5a5a':'#ffe94a',W-30);
-      const wk=boss?bossRoster()[waveDef(G.wave).boss].name+' AWAKENS':PATTERN_NAMES[waveDef(G.wave).pattern||waveDef(G.wave).event];
+      const wk=boss?bossRoster()[waveDef(G.wave).boss].name+' AWAKENS':waveDef(G.wave).name||PATTERN_NAMES[waveDef(G.wave).pattern||waveDef(G.wave).event];
       if(wk)ptLine(g,wk,cx,by+34,16,boss?'#ff5a5a':'#39d5ff',W-30);
     }else ptLine(g,G.mode==='rush'?'BOSS '+G.wave+' DOWN':'WAVE '+G.wave+' CLEAR',cx,by,26,'#ffd23e',W-30);
   }else if(G.flashT>0&&G.flashMsg){g.globalAlpha=Math.min(1,G.flashT);ptWrap(g,G.flashMsg,cx,fy,18,'#ffe94a',Math.min(520,W-30),2);g.globalAlpha=1;}
   if(G.subFlashT>0&&G.subFlash){g.globalAlpha=Math.min(1,G.subFlashT);ptWrap(g,G.subFlash,cx,fy+(G.flashT>0||G.waveState==='pre'?58:0),14,'#57e86b',Math.min(520,W-40),3);g.globalAlpha=1;}
   if(me0&&me0.dead&&G.state==='play')ptWrap(g,me0.reviveP>0?ptL('GETTING YOU UP...','TE ESTÁN LEVANTANDO...'):ptL('YOU ARE DOWN. A FRIEND IS COMING.','HAS CAÍDO. UN AMIGO VA HACIA TI.'),cx,H*0.62,16,'#ffffff',Math.min(420,W-40),2,1);
+  // what the souls are for, said once: until the first altar is paid
+  const pay=G.yard&&!G.arena&&!G.yard.buys&&nextSpot();
+  if(pay&&G.souls>=pay.price&&G.state==='play'&&!(G.flashT>0)&&!(G.subFlashT>0)&&G.waveState==='fight')ptWrap(g,ptL('YOUR SOULS CAN BUY: FOLLOW THE VIOLET ARROW, STAND ON THE ALTAR','TUS ALMAS YA COMPRAN: SIGUE LA FLECHA VIOLETA Y PÁRATE EN EL ALTAR'),cx,fy,14,'#ffffff',Math.min(420,W-40),3,1);
   if(PT.hint>0&&G.state==='play'){g.globalAlpha=Math.min(1,PT.hint);ptWrap(g,PT.hintMsg,cx,H-I.b-120,15,'#ffffff',Math.min(420,W-50),3);g.globalAlpha=1;}
   g.restore();
 };
-renderPadRoster=renderSoundHint=renderTitle=renderModeSelect=renderLevelup=renderGameover=renderVictory=function(){};
+// ---------- the cards ----------
+// The game draws its own path and level-up cards; the page only gives them the window (clear of
+// the notch), one player's row, and a finger. PT.spots: where each card, tab and MORE was drawn.
+const ptCards0=renderLevelup,ptCard0=drawCard,ptRow0=renderPathRow,ptText0=text;let ptCarding=null;
+renderLevelup=function(){
+  const pk=G.levelupPicks&&G.levelupPicks.find(q=>q.p.idx===0);if(!pk)return;
+  const g=sctx,I=ptInset,W=innerWidth,H=innerHeight,all=G.levelupPicks,q=screenC.width/W;
+  g.save();g.setTransform(q,0,0,q,0,0);g.fillStyle='rgba(12,7,18,0.86)';g.fillRect(0,0,W,H);
+  g.translate(I.l,I.t);PT.spots=[];ptCarding=pk;G.levelupPicks=[pk];
+  try{ptCards0(W-I.l-I.r,H-I.t-I.b);}finally{G.levelupPicks=all;ptCarding=null;g.restore();}
+};
+drawCard=function(g,C,x,y,w,h,k,o,S){
+  if(!ptCarding)return ptCard0(g,C,x,y,w,h,k,o,S);
+  const i=ptCarding.offers.findIndex(f=>f.card===C);PT.spots.push({x,y,w,h,i,take:1});
+  // a finger has no cursor: nothing is lit until it is touched
+  ptCard0(g,C,x,y,w,h,k,ptKeys||ptCarding.done?o:Object.assign({},o,{sel:PT.press&&PT.press.i===i&&PT.press.take}),S);
+};
+renderPathRow=function(g,pick,x,y,W,H,k,stack){ // the same sums as the game's, for MORE and the tabs
+  const n=pick.offers.length-3;
+  if(ptCarding&&n>0){
+    if(pick.sel<3)PT.spots.push(stack?{x,y:y+H-20*k,w:W,h:20*k,i:3}:{x:x+W-44*k,y,w:44*k,h:H,i:3});
+    else{const th=15*k,cols=stack?3:n+1,tw=W/cols;for(let i=0;i<=n;i++)PT.spots.push({x:x+(i%cols)*tw,y:y+((i/cols)|0)*(th+2*k),w:tw,h:th+2*k,i:i?i+2:0});}
+  }
+  ptRow0(g,pick,x,y,W,H,k,stack);
+};
+text=function(g,str,x,y,size,col,align){
+  if(ptCarding&&!ptKeys&&(str==='(A): TAKE IT'||str==='LEFT / RIGHT: CHOOSE      (A) OR SPACE: TAKE IT'))str=ptL('TAP THE ONE YOU WANT','TOCA LA QUE QUIERAS');
+  ptText0(g,str,x,y,size,col,align);
+};
+// the nearest thing under a finger; tabs and MORE are thin, so they reach a little further out
+function ptSpot(px,py){
+  px-=ptInset.l;py-=ptInset.t;let best=null,bd=1e9;
+  for(const s of PT.spots||[]){const dx=Math.max(s.x-px,0,px-s.x-s.w),dy=Math.max(s.y-py,0,py-s.y-s.h),d=Math.hypot(dx,dy);if(d<=(s.take?0:10)&&d<bd){bd=d;best=s;}}
+  return best;
+}
+// only a touch that begins and ends on the same card counts, and only one that began at least
+// 0.4 s after the cards opened: the thumb that was steering chooses nothing
+function ptCardDown(e){
+  if(performance.now()<PT.armAt||PT.press)return;
+  const s=ptSpot(e.clientX,e.clientY);if(s)PT.press={id:e.pointerId,i:s.i,take:s.take,hand:PT.hand};
+}
+function ptCardUp(e){
+  const q=PT.press;if(!q||q.id!==e.pointerId)return;PT.press=null;
+  const pk=G.state==='levelup'&&G.levelupPicks.find(k=>k.p.idx===0),s=ptSpot(e.clientX,e.clientY);
+  if(e.type!=='pointerup'||PT.screen!=='draft'||!pk||pk.done||pk.offers!==q.hand||!s||s.i!==q.i||s.take!==q.take)return;
+  pk.sel=q.i;if(q.take){sfx('pickup');takeOffer(pk,false);ptSync();}else sfx('select');
+}
+renderPadRoster=renderSoundHint=renderTitle=renderModeSelect=renderGameover=renderVictory=function(){};
 const ptSlot0=renderSlot; // the lucky chest, brought up to phone size
 renderSlot=function(w,h){
   const k=Math.max(1,Math.min(2.1,h/w*1.3));
@@ -334,6 +441,7 @@ function ptThink(p,ai){
       for(const f of fx)v-=3*ptDanger(f,x,y,p.r,p);
       if(A){if(w<1.2&&(Math.abs(x-A.x)>A.w/2-14||Math.abs(y-A.y)>A.h/2-14))v-=1.5;} // no hugging the wall, unless the errand is there
       else if(Math.abs(x-C.x)>C.w/2-12||Math.abs(y-C.y)>C.h/2-14)v-=0.6;
+      if(G.yard&&!A)for(const q of G.yard.spots)if(dist2(x,y,q.x,q.y)<30*30)v-=0.7; // the souls are yours to spend
       if(T<0.5){const hz=hazardAt(x,y);if(hz&&hz!=='mud')v-=2;else if(hz)v-=0.4;if(solidAt(x,y))v-=1.2;
         if(G.lava&&G.lava.has(Math.floor(x/TILE)+','+Math.floor(y/TILE)))v-=2;}
       for(const e of foes){const q=e.boss?e.r+22:e.r+13,dx=e.x-x,dy=e.y-y,d2=dx*dx+dy*dy;
@@ -429,27 +537,9 @@ function ptHorde(w,level,opt){
 }
 function ptQuiet(){G.texts.length=0;G.particles.length=0;G.flashMsg=null;G.flashT=0;G.subFlash=null;G.subFlashT=0;G.subQueue=[];}
 const PT_SCENES=[
-  // Two-player spells: shows itself when the game has a DUETS table. Everyone walks one path, all
-  // different, so each couple has one spell of its own and it is plain whose it is.
-  {id:'duet',need:()=>typeof DUETS!=='undefined',name:['Two-player spells','Hechizos a dúo'],
-    d:['Meet a friend and the two of you cast something bigger together. Then split up and do it again.','Júntate con un amigo y lanzáis algo más grande entre los dos. Luego separaos y repetid.'],soon:['Coming next','Próximamente'],
-    ask:'path',askT:['Pick your path','Elige tu camino'],only:id=>DUET_LIST.some(d=>d.of.indexOf(id)>=0),
-    tip:['ARROW BESIDE YOU: A FRIEND IS READY. STAND TOGETHER FOR A SECOND, THEN SPLIT UP.','FLECHA A TU LADO: UN AMIGO ESTÁ LISTO. JUNTAOS UN SEGUNDO Y LUEGO SEPARAOS.'],
-    go(){ptHorde(12,14,{bossKills:1,charms:3});}},
-  {id:'second',name:['Second path','Segundo camino'],d:['The first boss just fell. You have a grown build. Choose a second path and see what the pair does.','El primer jefe acaba de caer. Ya tienes un buen equipo. Elige un segundo camino y mira qué hace la pareja.'],
-    ask:'path',askT:['Which path did you walk first?','¿Qué camino llevabas?'],
-    go(){
-      ptHorde(11,13,{bossKills:1,charms:3});
-      G.path2=true;grantLevels(1);  // the draft the first boss pays: a path, then its first spell
-      grantLevels(3);               // and the hands of a boss break (the game deals 3)
-    }},
-  {id:'path',name:['Try a path','Probar un camino'],d:['Pick any path and start with its spells, in the thick of the horde.','Elige un camino y empieza con sus hechizos, en plena horda.'],
-    ask:'path',askT:['Pick a path','Elige un camino'],power:1,
-    go(){
-      if(PT.power)ptHorde(18,26,{bossKills:1,charms:5});
-      else ptHorde(6,8,{charms:1,volcano:1});
-    }},
-  {id:'boss',name:['Boss fight','Contra un jefe'],d:['Pick a boss. You and your friends arrive ready for it.','Elige un jefe. Tú y tus amigos llegáis preparados.'],ask:'boss',
+  // THE WAVES, the game itself. Every way back to a menu and every restart lands here first
+  {id:'full',big:1,name:['Waves','Oleadas'],d:['A growing horde, souls to spend, a boss every five waves.','Una horda que crece, almas que gastar, un jefe cada cinco oleadas.'],go(){startRun('classic');}},
+  {id:'boss',name:['Boss fight','Contra un jefe'],d:['Pick a boss. You arrive ready for it.','Elige un jefe. Llegas preparado.'],ask:'boss',
     go(){
       G.rushStart=PT.boss+1;startRun('rush');
       // the run pays a deep start in hands and pods: play them all now, with the game's own clock
@@ -460,12 +550,32 @@ const PT_SCENES=[
       for(const p of G.players)p.hp=p.maxhp;
       ptQuiet();G.waveT=Math.max(G.waveT,0.6);
     }},
-  {id:'full',name:['Full run','Partida completa'],d:['The whole game from the first wave: 20 waves, 3 bosses.','El juego entero desde la primera oleada: 20 oleadas, 3 jefes.'],go(){startRun('classic');}}
+  {id:'path',name:['Try a path','Probar una senda'],d:['Pick any path and start with its spells, in the thick of the horde.','Elige una senda y empieza con sus hechizos, en plena horda.'],
+    ask:'path',askT:['Pick a path','Elige una senda'],power:1,
+    go(){
+      // the crowd of the new waves: thin foes by the dozen for a young build, runners for a grown one
+      if(PT.power)ptHorde(4,16,{charms:2});
+      else ptHorde(2,5,{});
+    }},
+  {id:'second',more:1,name:['Second path','Segunda senda'],d:['The first boss just fell. You have a grown build. Choose a second path and see what the pair does.','El primer jefe acaba de caer. Ya tienes un buen equipo. Elige un segundo camino y mira qué hace la pareja.'],
+    ask:'path',askT:['Which path did you walk first?','¿Qué senda llevabas?'],
+    go(){
+      ptHorde(4,13,{bossKills:1,charms:3});
+      G.path2=true;grantLevels(1);  // the draft the first boss pays: a path, then its first spell
+      grantLevels(3);               // and the hands of a boss break (the game deals 3)
+    }},
+  // Two-player spells: shows itself when the game has a DUETS table. Everyone walks one path, all
+  // different, so each couple has one spell of its own and it is plain whose it is.
+  {id:'duet',more:1,need:()=>typeof DUETS!=='undefined',name:['Two-player spells','Hechizos a dúo'],
+    d:['Meet a friend and the two of you cast something bigger together. Then split up and do it again.','Júntate con un amigo y lanzáis algo más grande entre los dos. Luego separaos y repetid.'],soon:['Coming next','Próximamente'],
+    ask:'path',askT:['Pick your path','Elige tu senda'],only:id=>DUET_LIST.some(d=>d.of.indexOf(id)>=0),
+    tip:['ARROW BESIDE YOU: A FRIEND IS READY. STAND TOGETHER FOR A SECOND, THEN SPLIT UP.','FLECHA A TU LADO: UN AMIGO ESTÁ LISTO. JUNTAOS UN SEGUNDO Y LUEGO SEPARAOS.'],
+    mates:1,go(){ptHorde(4,12,{bossKills:1,charms:3});}}
 ];
 function ptStart(sc){
   PT.last={sc,path:PT.myPath,boss:PT.boss,power:PT.power};
   PT.plan={0:sc.ask?[PT.myPath]:[]};PT.feed.length=0;PT.err=null;
-  resize();ptJoin(PT.mates);sc.go();
+  resize();ptJoin(Math.max(PT.mates,sc.mates||0));sc.go();
   PT.snap=true;PT.zoomK=1;G.cam.x=G.cam.y=0;ptViewTick(0.016);
   PT.hint=7;PT.hintMsg=ptL('PUT YOUR THUMB ANYWHERE AND SLIDE. SPELLS CAST THEMSELVES.','PON EL PULGAR DONDE QUIERAS Y DESLIZA. LOS HECHIZOS SALTAN SOLOS.');
   PT.tip=sc.tip?ptL(sc.tip[0],sc.tip[1]):null;PT.hold=false;
@@ -528,22 +638,24 @@ addEventListener('pointerdown',()=>{try{if(AC&&AC.state!=='running')AC.resume();
 
 function ptShow(id){
   PT.screen=id;PT.frozen=id!==null&&id!=='draft';PT.still=0;
-  ptPanel.className=(id?'on ':'')+(id==='draft'?'draft':id==='pause'?'mid pause':id==='end'?'mid':'');
-  ptRoot.classList.toggle('playing',id===null||id==='draft');
+  ptPanel.className=(id&&id!=='draft'?'on ':'')+(id==='pause'?'mid pause':id==='end'?'mid':'');
+  ptRoot.classList.toggle('playing',id===null);
   ptPanel.textContent='';ptPanel.scrollTop=0;
-  if(id){ptStickEnd();const box=ptEl('div','in');ptPanel.appendChild(box);PT_UI[id](box);}
+  if(id)ptStickEnd();
+  PT.press=null;if(id==='draft'){PT.hand=G.levelupPicks.find(k=>k.p.idx===0).offers;PT.armAt=performance.now()+400;}
+  else if(id){const box=ptEl('div','in');ptPanel.appendChild(box);PT_UI[id](box);}
 }
 function ptSync(){ // follow the game's own state
   if(G.state==='levelup'){
     const pk=G.levelupPicks&&G.levelupPicks.find(k=>k.p.idx===0);
-    if(pk&&!pk.done){if(PT.screen!=='draft'||PT.hand!==pk.offers)ptShow('draft');else ptMark(pk);return;}
+    if(pk&&!pk.done){if(PT.screen!=='draft'||PT.hand!==pk.offers)ptShow('draft');return;}
   }
   if(G.state==='gameover'||G.state==='victory'){if(PT.screen!=='end')ptShow('end');return;}
   if(PT.screen==='draft'||PT.screen==='end')ptShow(null);
 }
-function ptMates2(box){ // how many friends
-  const r=ptEl('div','row');r.appendChild(ptEl('span',null,ptL('Computer friends with you','Amigos del ordenador contigo')));
-  const s=ptEl('div','seg');[1,2,3].forEach(n=>{const b=ptEl('button',PT.mates===n?'on':'',n);b.setAttribute('aria-pressed',PT.mates===n);ptTap(b,()=>{PT.mates=n;[...s.children].forEach((c,i)=>{c.className=i+1===n?'on':'';c.setAttribute('aria-pressed',i+1===n);});});s.appendChild(b);});
+function ptMates2(box){ // 0 is the real thing alone: one player, no pads but yours
+  const r=ptEl('div','row');r.appendChild(ptEl('span',null,ptL('Friends played by the computer','Amigos que juega el ordenador')));
+  const s=ptEl('div','seg');[0,1,2,3].forEach(n=>{const b=ptEl('button',PT.mates===n?'on':'',n);b.setAttribute('aria-pressed',PT.mates===n);ptTap(b,()=>{PT.mates=n;[...s.children].forEach((c,i)=>{c.className=i===n?'on':'';c.setAttribute('aria-pressed',i===n);});});s.appendChild(b);});
   r.appendChild(s);box.appendChild(r);
 }
 function ptTop(box,title,back){
@@ -556,7 +668,6 @@ function ptPathCard(sid,col,fn){
   const n=ptEl('b',null,tr(s.name));n.style.color=s.col;tx.append(n,ptEl('span','d',ptSentence(tr(s.how))));
   return ptTap(b,fn);
 }
-const ptTitle=s=>String(s).toLowerCase().replace(/(^| )([a-zà-ÿ])/g,(m,a,c)=>a+c.toUpperCase()).replace(/ (De|Del|La|El) /g,m=>m.toLowerCase());
 const ptSentence=s=>String(s).toLowerCase().replace(/(^|[.!?]\s+|: )([a-zà-ÿ¡¿])/g,(m,a,c)=>a+c.toUpperCase());
 const PT_UI={
   start(box){
@@ -565,13 +676,15 @@ const PT_UI={
     box.appendChild(ptEl('p',null,ptL('One thumb moves you. Spells cast themselves. Pick what you want to see:','Un pulgar te mueve. Los hechizos saltan solos. Elige qué quieres ver:')));
     const cs=ptEl('div','cards menu');
     for(const sc of PT_SCENES){
-      const ready=!sc.need||sc.need(),b=ptEl('button','card'+(ready&&sc.big?' first big':'')),tx=ptEl('span','tx');
+      if(sc.more&&!PT.more)continue;
+      const ready=!sc.need||sc.need(),b=ptEl('button','card'+(ready&&sc.big?' first big':'')),tx=ptEl('span','tx');b.dataset.sc=sc.id;
       tx.append(ptEl('b',null,ptL(...sc.name)),ptEl('span','d',ready?ptL(...sc.d):ptL(...sc.soon)));b.appendChild(tx);
       if(ready)ptTap(b,()=>{PT.scene=sc;if(sc.ask)ptShow(sc.ask);else{PT.myPath=null;ptStart(sc);}});else b.disabled=true;
       ready?cs.appendChild(b):PT.late=b;
     }
     if(PT.late){cs.appendChild(PT.late);PT.late=null;}
     box.appendChild(cs);ptMates2(box);
+    if(!PT.more&&PT_SCENES.some(q=>q.more))box.appendChild(ptTap(ptEl('button','more',ptL('More','Más')),()=>{PT.more=1;ptShow('start');}));
   },
   path(box){
     const sc=PT.scene;ptTop(box,ptL(...sc.askT),()=>ptShow('start'));
@@ -585,31 +698,12 @@ const PT_UI={
   boss(box){
     ptTop(box,ptL('Pick a boss','Elige un jefe'),()=>ptShow('start'));
     if(SCHOOL_IDS.indexOf(PT.myPath)<0)PT.myPath=SCHOOL_IDS[0];
-    box.appendChild(ptEl('span','small',ptL('Your path (a second one is chosen for you after the first boss)','Tu camino (pasado el primer jefe llevas además un segundo)')));
+    box.appendChild(ptEl('span','small',ptL('Your path (a second one is chosen for you after the first boss)','Tu senda (pasado el primer jefe llevas además una segunda)')));
     const ps=ptEl('div','paths');for(const id of SCHOOL_IDS){const b=ptEl('button',PT.myPath===id?'on':'');b.appendChild(ptPic(ptHero(id,0),40));const n=ptEl('span',null,tr(SCHOOLS[id].short));n.style.color=SCHOOLS[id].col;b.appendChild(n);ptTap(b,()=>{PT.myPath=id;[...ps.children].forEach(c=>c.classList.toggle('on',c===b));});ps.appendChild(b);}
     box.appendChild(ps);
     const g=ptEl('div','grid3');
-    RUSH_ROSTER.forEach((d,i)=>{const b=ptEl('button','boss'+(d.id==='slagmaw'?' gold':'')),pic=ptEl('span','pic');if(d.spr)pic.appendChild(ptPic(d.spr,54));b.append(pic,ptEl('span',null,(i+1)+'. '+tr(d.name)));if(d.id==='slagmaw')b.append(ptEl('span','k',ptL('Start here','Empieza aquí')));ptTap(b,()=>{PT.boss=i;ptStart(PT.scene);});g.appendChild(b);});
+    RUSH_ROSTER.forEach((d,i)=>{const b=ptEl('button','boss'+(i===0?' gold':'')),pic=ptEl('span','pic');if(d.spr)pic.appendChild(ptPic(d.spr,54));b.append(pic,ptEl('span',null,(i+1)+'. '+tr(d.name)));if(i===0)b.append(ptEl('span','k',ptL('Ends wave 5','Cierra la oleada 5')));ptTap(b,()=>{PT.boss=i;ptStart(PT.scene);});g.appendChild(b);});
     box.appendChild(g);
-  },
-  draft(box){
-    const pk=G.levelupPicks.find(k=>k.p.idx===0),p=pk.p,O=pk.offers,school=O[0].kind==='school';PT.hand=O;PT.armAt=performance.now()+420;
-    box.appendChild(ptEl('h2',null,school?(p.school?ptL('Choose a second path','Elige un segundo camino'):ptL('Choose your path','Elige tu camino')):pk.chain?ptL('Pick its first spell','Elige su primer hechizo'):ptL('Level up: pick one','Subes de nivel: elige una')));
-    const mates=G.players.filter(q=>q.idx&&q.school);
-    if(school&&mates.length){
-      const m=ptEl('div','mates');m.appendChild(ptEl('span','small',ptL('With you:','Contigo:')));
-      for(const q of mates){const s=ptEl('span',null,'P'+(q.idx+1)+' '+pathsOf(q).map(id=>tr(SCHOOLS[id].short)).join(' + '));s.style.color=PCOLORS[q.col];m.appendChild(s);}box.appendChild(m);
-    }
-    const cs=ptEl('div','cards'+(school?(O.length>4?' paths9':''):' three'));
-    O.forEach((o,i)=>{const take=()=>{if(performance.now()<PT.armAt||pk.done||G.levelupPicks===null||pk.offers!==O)return;pk.sel=i;sfx('pickup');takeOffer(pk,false);ptSync();};
-      cs.appendChild(school?ptPathCard(o.id,p.col,take):ptSpellCard(p,o,take));});
-    box.appendChild(cs);
-    if(p.school){ // what you already hold, so the choice can be about the mix
-      const c=ptEl('div','chips');for(const id in p.weapons){const w=p.weapons[id],s=ptEl('span'),d=ptEl('i');d.style.background=WEAPONS[id].col;s.append(d,document.createTextNode(tr(w.evo?(w.evo===2?WEAPONS[id].alt.name:WEAPONS[id].evoName):WEAPONS[id].name)+' '+w.lv));c.appendChild(s);}
-      for(const id in p.pas){const s=ptEl('span'),d=ptEl('i');d.style.background=PASSIVES[id].col;d.style.borderRadius='50%';s.append(d,document.createTextNode(tr(PASSIVES[id].name)+' '+p.pas[id]));c.appendChild(s);}
-      if(school||pk.chain||O.length<4)box.appendChild(c);
-    }
-    ptMark(pk);
   },
   pause(box){
     box.appendChild(ptEl('h2',null,ptL('Paused','En pausa')));
@@ -617,7 +711,7 @@ const PT_UI={
     box.appendChild(ptTap(ptEl('button','btn',ptL('Try something else','Probar otra cosa')),ptHome));
     box.appendChild(ptTap(ptEl('button','btn',ptL('Start this one again','Empezar de nuevo')),ptAgain));
     if(!G.boss&&!isBossWave(G.wave)&&G.state==='play'){
-      box.appendChild(ptTap(ptEl('button','btn',ptL('Give everyone 3 level-ups now','Dar 3 mejoras a todos ahora')),()=>{grantLevels(3);ptShow(null);}));
+      box.appendChild(ptTap(ptEl('button','btn',ptL('Give 3 level-ups now','Dar 3 mejoras ahora')),()=>{grantLevels(3);ptShow(null);}));
       box.appendChild(ptEl('p','small',ptL('Test shortcut, not in the real game.','Atajo de prueba, no existe en el juego.')));
     }
     box.appendChild(ptEl('p','small',ptL('Speed on this device: ','Velocidad en este aparato: ')+Math.round(1000/PT.gapMs)+ptL(' pictures a second',' imágenes por segundo')+' · '+(PT.q?ptL('picture simplified, step ','imagen simplificada, paso ')+PT.q+'/'+PT_STEPS.length:ptL('full picture','imagen completa'))));
@@ -625,39 +719,16 @@ const PT_UI={
   },
   end(box){
     const win=G.state==='victory';
-    box.appendChild(ptEl('h2',null,win?ptL('You won','Habéis ganado'):ptL('The party fell','El grupo ha caído')));
+    box.appendChild(ptEl('h2',null,win?ptL('You won','Victoria'):G.players.length>1?ptL('The party fell','El grupo ha caído'):ptL('You fell','Has caído')));
     box.appendChild(ptEl('p',null,ptWhere()+' · '+ptL('level ','nivel ')+G.level+' · '+fmtTime(G.time)));
-    const l=ptEl('div','mates');for(const p of G.players){const s=ptEl('span',null,(p.idx?'P'+(p.idx+1):ptL('You','Tú'))+': '+p.kills+ptL(' kills, ',' bajas, ')+p.revives+ptL(' revives',' reanimaciones'));s.style.color=PCOLORS[p.col];l.appendChild(s);}box.appendChild(l);
+    const l=ptEl('div','mates');for(const p of G.players){const s=ptEl('span',null,(p.idx?'P'+(p.idx+1):ptL('You','Tú'))+': '+p.kills+ptL(' kills',' bajas')+(G.players.length>1?', '+p.revives+ptL(' revives',' reanimaciones'):G.yard?', '+G.soulsTotal+ptL(' souls',' almas'):''));s.style.color=PCOLORS[p.col];l.appendChild(s);}box.appendChild(l);
     box.appendChild(ptTap(ptEl('button','btn go',ptL('Play it again','Otra vez')),ptAgain));
     box.appendChild(ptTap(ptEl('button','btn',ptL('Try something else','Probar otra cosa')),ptHome));
   }
 };
-function ptMark(pk){if(PT.sel===pk.sel&&PT.selHand===pk.offers)return;PT.sel=pk.sel;PT.selHand=pk.offers;[...ptPanel.querySelectorAll('.cards .card')].forEach((c,i)=>c.classList.toggle('sel',ptKeys&&i===pk.sel));}
-let ptKeys=false;addEventListener('keydown',()=>{ptKeys=true;PT.sel=-1;});
+let ptKeys=false;addEventListener('keydown',()=>{ptKeys=true;});
 function ptAgain(){const L=PT.last;if(!L)return ptHome();PT.myPath=L.path;PT.boss=L.boss;PT.power=L.power;ptStart(L.sc);}
 function ptHome(){G.state='title';G.players=[];G.enemies=[];G.fx=[];G.bullets=[];G.ebullets=[];G.particles=[];G.texts=[];G.boss=null;G.arena=null;ptMates=[];setBiome('surface');ptShow('start');}
-// numbers a level buys, from the spell's own formula
-function ptGain(p,id){
-  const d=spellDef(id),w=p.weapons[id];if(!d||!w)return '';
-  const a=w.lv,b=a+1,D=l=>d.a+d.b*l,C=l=>d.c*Math.pow(d.r,l-1),out=[];
-  const dp=Math.round((D(b)/D(a)-1)*100),cp=Math.round((C(a)/C(b)-1)*100),h=spellHits(id,b)-spellHits(id,a);
-  if(dp>0)out.push('+'+dp+ptL('% damage','% de daño'));if(cp>0)out.push('+'+cp+ptL('% faster','% más rápido'));if(h>0)out.push('+'+h+ptL(h>1?' more hits':' more hit',h>1?' golpes más':' golpe más'));
-  return out.join(', ');
-}
-function ptSpellCard(p,o,fn){
-  const gold=o.kind[0]==='g',evo=o.kind==='evo'||o.kind==='evob',wd=o.id&&(o.kind==='pas'?PASSIVES[o.id]:WEAPONS[o.id]);
-  const b=ptEl('button','card spell'+(evo||gold||wd&&wd.ult?' gold':'')),tx=ptEl('span','tx');b.appendChild(tx);
-  const roman=['I','II','III','IV'];let kind,desc,note='';
-  if(o.kind==='new'){kind=wd.ult?ptL('ULTIMATE SPELL','HECHIZO SUPREMO'):ptL('NEW SPELL','HECHIZO NUEVO');desc=tr(wd.desc);}
-  else if(o.kind==='up'){kind=ptL('LEVEL ','NIVEL ')+p.weapons[o.id].lv+' → '+(p.weapons[o.id].lv+1);desc=tr(wd.desc);note=ptGain(p,o.id);}
-  else if(o.kind==='pas'){const c=p.pas[o.id]||0;kind=ptL('PASSIVE','PASIVA')+(wd.ranks>1?' '+roman[c]:'');desc=tr(wd.desc[c]);}
-  else if(evo){kind=ptL('EVOLVES ','EVOLUCIONA ')+tr(wd.name);desc=tr(o.kind==='evob'?wd.alt.desc:wd.evoDesc);}
-  else{kind=ptL('BOON','DON');desc=tr({gdmg:'+12% damage',gspd:'+8% speed',gmhp:'+40 max hp',gheal:'full heal'}[o.kind]);}
-  const sid=wd&&wd.school,k=ptEl('span','k',kind+(sid&&p.school2?' · '+tr(SCHOOLS[sid].short):''));k.style.color=sid?SCHOOLS[sid].col:'#ffd23e';
-  const n=ptEl('b',null,tr(ptName(o)));n.style.color=evo||gold?'#ffd23e':wd.col;
-  tx.append(k,n,ptEl('span','d',ptSentence(desc)));if(note)tx.appendChild(ptEl('span','n',note));
-  return ptTap(b,fn);
-}
 ptTap(document.getElementById('ptMenu'),()=>ptToggleMenu());
 ptTap(document.getElementById('ptSnd'),()=>ptMute(!PT.muted));
 ptSndIcon();
@@ -667,6 +738,8 @@ const PT_R=46; // px of travel for full speed; the base trails a thumb that goes
 function ptStickEnd(){const s=PT.stick;s.id=null;s.x=s.y=0;ptRoot.classList.remove('stick');}
 function ptStickDraw(px,py){const s=PT.stick;ptBase.style.transform='translate('+s.ox+'px,'+s.oy+'px)';ptKnob.style.transform='translate('+px+'px,'+py+'px)';}
 screenC.addEventListener('pointerdown',e=>{
+  ptKeys=false;
+  if(PT.screen==='draft'){ptCardDown(e);return;}
   if(G.state==='slot'){PT.pulse=3;return;}
   if(PT.stick.id!==null)return;
   const s=PT.stick;s.id=e.pointerId;s.ox=e.clientX;s.oy=e.clientY;s.x=s.y=0;
@@ -679,7 +752,7 @@ addEventListener('pointermove',e=>{
   if(d>PT_R){s.ox+=dx*(1-PT_R/d);s.oy+=dy*(1-PT_R/d);dx*=PT_R/d;dy*=PT_R/d;d=PT_R;}
   s.x=d<5?0:dx/PT_R;s.y=d<5?0:dy/PT_R;ptStickDraw(s.ox+dx,s.oy+dy);
 });
-for(const n of['pointerup','pointercancel','lostpointercapture'])addEventListener(n,e=>{if(PT.stick.id===e.pointerId)ptStickEnd();});
+for(const n of['pointerup','pointercancel','lostpointercapture'])addEventListener(n,e=>{if(PT.stick.id===e.pointerId)ptStickEnd();ptCardUp(e);});
 addEventListener('blur',ptStickEnd);
 // no page scroll, pinch, double-tap zoom, selection or callout
 screenC.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});

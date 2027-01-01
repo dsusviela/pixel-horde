@@ -96,5 +96,11 @@ if(!only.length){
     s.put(0,-80,0);s.put(1,80,0);const run=()=>{const b=s.G.bossDmgAcc,h=e.hp;s.run(2.5,()=>MEET);s.run(6,()=>SPLIT);return [h-e.hp,s.G.bossDmgAcc-b];};
     let low=0,high=0;const flat=s.g.ev('DU_FLAT'),stp=s.g.step;s.g.step=dt=>{stp(dt);for(const f of s.G.fx)if(flat.has(f.kind))f.ground||f.t===f.dur?low++:high++;};
     const a=run();e.vulnMul=1;const b=run();s.g.step=stp;say(low>20&&high===0,'with a boss up every duet is painted under its tells ('+low+' frames)');say(a[0]===0,'an untouchable boss is untouched');say(b[0]>0&&b[1]===0&&!(e.iceT>0)&&!(e.stunT>0)&&!(e.slowT>0),'an open one is hurt ('+Math.round(b[0])+'), never frozen, stunned or slowed, and its successor is not priced on it');}
+  // ---- a boss is up: every spell is laid down before every tell, on the layer that goes under him ----
+  {const s=scene(['destro','frost'],{foes:1}),ev=s.g.ev,e=s.G.enemies[0];Object.assign(e,{boss:true,r:16,name:'X',barCol:'#ffffff',ai:{},def:{id:'x'}});
+    const seen=[];ev('PATH_FX').zz={draw:g=>seen.push(g===ev('spctx')?'spell':'over')};ev('FOE_KINDS').add('zztell');ev('PATH_FX').zztell={draw:g=>seen.push(g===ev('ctx')?'tell':'hole')};
+    s.G.fx=[{kind:'zztell',ground:1,x:e.x,y:e.y,r:20,t:1,dur:1},{kind:'zz',ground:1,own:s.G.players[0],x:e.x,y:e.y,t:1,dur:1},{kind:'zz',x:e.x,y:e.y,t:1,dur:1}];
+    s.G.boss=e;ev('render')();const boss=seen.splice(0).join();s.G.boss=null;ev('render')();
+    say(boss==='spell,spell,hole,tell'&&seen.join()==='over,tell,over','spells go under the tells at a boss, over them only against the horde ('+boss+' | '+seen.join()+')');}
 }
 process.exit(fail);

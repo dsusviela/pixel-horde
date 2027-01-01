@@ -3270,10 +3270,10 @@ function bursterPop(e){
 }
 const PLAGUE_COL='#9fe84a';
 // `col` tints a friendly burst: an orange ring means boss danger
-function explode(x,y,radius,dmg,owner,hurtPlayers,col){
+function explode(x,y,radius,dmg,owner,hurtPlayers,col,noRing){
   addParticles(x,y,col||'#ffb62e',18,120);
   addParticles(x,y,col?'#c04aff':'#ff5a3d',12,90);
-  G.fx.push({kind:'boom',col,x,y,r:radius,t:0.25,dur:0.25});
+  if(!noRing)G.fx.push({kind:'boom',col,x,y,r:radius,t:0.25,dur:0.25});
   G.shake=Math.max(G.shake,3);
   sfx('boom');
   if(dmg>0&&owner!==undefined){
@@ -3514,7 +3514,7 @@ function coneGeom(lv){return {len:66+lv*11,half:0.40+lv*0.035};}
 // on a body it met en route, not only at the mark it was thrown at.
 function metImpact(mx,my,r){
   G.shake=Math.max(G.shake,3.5);
-  if(fxRoom())G.fx.push({kind:'scorch',ground:1,x:mx,y:my,r,seed:mx,t:1.6,dur:1.6});
+  if(fxRoom())G.fx.push({kind:'dscrater',ground:1,x:mx,y:my,r,seed:(mx|0)&63,t:1.3,dur:1.3},{kind:'dsburst',x:mx,y:my,r,seed:(my|0)&63,t:0.36,dur:0.36});
   addParticles(mx,my,'#ff9040',8,110);
   addParticles(mx,my,'#fff6c8',3,70);
   for(let s=0;s<5;s++){
@@ -3717,7 +3717,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
         // close-range stone sails past its target before bursting
         const dx=mx-p.x,dy=my-p.y,dd=Math.hypot(dx,dy)||1,spd=340;
         G.bullets.push({x:p.x,y:p.y,vx:dx/dd*spd,vy:dy/dd*spd,r:4,dmg,
-          life:dd/spd,tx:mx,ty:my,owner:p,col,rocket:true,aoe:RAD.meteor(lv)*M.size,
+          life:dd/spd,fly:dd/spd,tx:mx,ty:my,owner:p,col,rocket:true,aoe:RAD.meteor(lv)*M.size,
           ghost:1,met:1,trail:true,trailCol:i%2?'#ffb62e':'#ff5a3d',sparkTrail:true});
       });
       crText(tgt.x,tgt.y);
@@ -3744,6 +3744,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
           r:crit?3:2,dmg,life:g.len/spd,owner:p,col,
           trail:true,trailCol:Math.random()<0.4?'#ff5a3d':col});
       }
+      if(fxRoom())G.fx.push({kind:'dsflame',x:ox,y:oy-2,r:g.len,ang:a,half:g.half,seed:(G.time*10)&63,t:0.3,dur:0.3}); // the sparks are the hit, the breath is what you see
       // muzzle embers, hottest at the mouth
       for(let i=0;i<3;i++){
         const sa=a+(Math.random()*2-1)*g.half,s=90+Math.random()*90;
@@ -3956,7 +3957,7 @@ function castSpell(p,id,lv,ox,oy,mul,echo,mod){
       // and the river now deals the damage the card advertises (see rburn's
       // tag: overlapping patches used to tick independently).
       G.fx.push({kind:'strail',own:p,gap:0,t:5,dur:5,dps:dmg,col:'#ff3c1e'});
-      G.fx.push({kind:'boom',col:'#ffb62e',x:ox,y:oy,r:70,t:0.4,dur:0.4});
+      G.fx.push({kind:'scflame',x:ox,y:oy,r:70,seed:(G.time*10)&63,t:0.4,dur:0.4});
       G.fx.push({kind:'rburn',ground:1,soft:1,own:p,x:ox,y:oy,r:52,dps:dmg,tag:'ev'+p.idx,tick:0,t:2.6,dur:2.6,col:'#ff3c1e'});
       addParticles(ox,oy,'#ff5a3d',26,150);
       addParticles(ox,oy,'#fff6c8',10,90);
@@ -4244,6 +4245,13 @@ function stPath(g,x1,y1,x2,y2,seed,amp){
   for(let i=1;i<n;i++){const t=i/n,o=(h2(i,s,3)*2-1)*(amp||5);g.lineTo(x1+dx*t+nx*o,y1+dy*t+ny*o);}
   g.lineTo(x2,y2);
 }
+// a hanging cable with sparks running down it: LIVE WIRE is the only lightning that sags
+function stCable(g,x1,y1,x2,y2,w,sag){
+  const mx=(x1+x2)/2,my=(y1+y2)/2+sag*2;
+  for(const [c,l] of [[STORM.deep,4*w],[STORM.body,1.6*w]]){g.strokeStyle=c;g.lineWidth=l;g.beginPath();g.moveTo(x1,y1);g.quadraticCurveTo(mx,my,x2,y2);g.stroke();}
+  g.fillStyle=STORM.lit;
+  for(let i=0;i<5;i++){const t=(G.time*1.1+i/5)%1,u=1-t,X=Math.round(u*u*x1+2*u*t*mx+t*t*x2),Y=Math.round(u*u*y1+2*u*t*my+t*t*y2);g.fillRect(X-2,Y-0.5,5,2);g.fillRect(X-0.5,Y-2,2,5);}
+}
 function stFx(x1,y1,x2,y2,w){if(fxRoom())G.fx.push({kind:'stbolt',x:x1,y:y1,x1,y1,x2,y2,w,seed:(x2|0)&63,t:0.2,dur:0.2});}
 // every living foe within w px of a segment, once each
 function foesOnLine(x1,y1,x2,y2,w,cb){
@@ -4379,28 +4387,41 @@ definePath('storm',{
   },
   fx:{
     stbolt:{
-      draw(g,f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);g.globalAlpha=Math.min(1,k*2.2);stBolt(g,a[0],a[1],b[0],b[1],f.seed,f.w,6);g.globalAlpha=1;},
+      draw(g,f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);g.globalAlpha=Math.min(1,k*2.2); // a fork: it splits into three prongs before it bites
+        const dx=b[0]-a[0],dy=b[1]-a[1],mx=a[0]+dx*0.55,my=a[1]+dy*0.55;stBolt(g,a[0],a[1],b[0],b[1],f.seed,f.w,6);
+        if(dx*dx+dy*dy>400&&dx*dx+dy*dy<6400)stBolts(g,[[mx,my,b[0]-dy*0.28,b[1]+dx*0.28,f.seed+3],[mx,my,b[0]+dy*0.28,b[1]-dx*0.28,f.seed+6]],1,3);
+        const r=4+5*k;g.fillStyle=STORM.lit;g.beginPath();for(let i=0;i<8;i++){const q=i*TAU/8+f.seed,e=i&1?r*0.3:r;g[i?'lineTo':'moveTo'](b[0]+Math.cos(q)*e,b[1]-3+Math.sin(q)*e);}g.closePath();g.fill();
+        g.globalAlpha=1;},
       glow(f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],10,STORM.mid,0.34*k);}
     },
-    stline:{ // the whole line goes up at once, forks standing out of the ground
+    stline:{ // a straight burning track with the sky coming down on it, bolt after bolt from its start to its end
       draw(g,f,x,y,k,W){
-        const a=W(f.x1,f.y1),b=W(f.x2,f.y2),dx=b[0]-a[0],dy=b[1]-a[1],n=Math.max(3,Math.round(Math.hypot(dx,dy)/18));
+        const a=W(f.x1,f.y1),b=W(f.x2,f.y2),dx=b[0]-a[0],dy=b[1]-a[1],n=Math.max(2,Math.round(Math.hypot(dx,dy)/24)),u=1-k,L=[];
         g.globalAlpha=Math.min(1,k*2);
-        stBolt(g,a[0],a[1],b[0],b[1],f.seed,1+3*k,f.w*0.5);
-        if(k>0.3){const L=[];for(let i=0;i<=n;i++){const t=i/n,h=(14+22*h2(i,f.seed,1))*k,X=a[0]+dx*t,Y=a[1]+dy*t;L.push([X,Y,X+(h2(i,f.seed,2)*2-1)*f.w,Y-h,f.seed+i*5]);}stBolts(g,L,1,4);}
+        g.lineCap='round';for(const [c,w] of [[STORM.mid,2+6*k],[STORM.lit,1+2*k]]){g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();}g.lineCap='butt';
+        for(let i=0;i<=n;i++){const t=i/n;if(u<t*0.3)break;if(u>t*0.3+0.55)continue;const X=a[0]+dx*t,Y=a[1]+dy*t;L.push([X+(h2(i,f.seed,2)*2-1)*9,Y-58-16*h2(i,f.seed,1),X,Y,f.seed+i*5]);}
+        if(L.length)stBolts(g,L,3,7);
         g.globalAlpha=1;},
       glow(f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],f.w*1.4,STORM.mid,0.4*k);}
     },
     stlive:{ // LIVE RAIL: the line that stays. Not 'strail': that name is Infernal Evocation's, and it took this one's tick
       tick(f,dt){f.tick-=dt;if(f.tick<=0){f.tick+=0.25;foesOnLine(f.x1,f.y1,f.x2,f.y2,f.r*0.7,e=>damageEnemy(e,f.dps*0.25,f.own));}},
-      draw(g,f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);g.globalAlpha=Math.min(0.85,f.t*2);stBolt(g,a[0],a[1],b[0],b[1],f.seed,1,4);stBolt(g,a[0],a[1],b[0],b[1],f.seed+31,1,7);g.globalAlpha=1;},
+      draw(g,f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);g.globalAlpha=Math.min(0.85,f.t*2);// two rails and their sleepers, a spark running along
+        const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)||1,nx=-dy/d*4,ny=dx/d*4,n=Math.floor(d/12);
+        for(const [c,w] of [[STORM.deep,3],[STORM.body,1]]){g.strokeStyle=c;g.lineWidth=w;g.beginPath();for(const q of [1,-1]){g.moveTo(a[0]+nx*q,a[1]+ny*q);g.lineTo(b[0]+nx*q,b[1]+ny*q);}
+          for(let i=1;i<n;i++){const X=a[0]+dx*i/n,Y=a[1]+dy*i/n;g.moveTo(X+nx,Y+ny);g.lineTo(X-nx,Y-ny);}g.stroke();}
+        const t=(G.time*1.6)%1,t2=Math.min(1,t+0.12);stBolt(g,a[0]+dx*t,a[1]+dy*t,a[0]+dx*t2,a[1]+dy*t2,f.seed,3,4);g.globalAlpha=1;},
       glow(f,x,y,k,W){const a=W(f.x1,f.y1),b=W(f.x2,f.y2);glowLine(a[0],a[1],b[0],b[1],12,STORM.mid,0.16);}
     },
     stclap:{ // forks bursting out of the runner; no ring
       draw(g,f,x,y,k){const n=11,e=Math.min(1,(1-k)*3.2);g.globalAlpha=Math.min(1,k*2);
         const L=[[],[]];for(let i=0;i<n;i++){const a=i*TAU/n+f.seed+h2(i,f.seed,1)*0.4,r=f.r*e*(0.7+0.3*h2(i,f.seed,2)),r0=f.r*0.55*(1-k);
           L[i&1].push([x+Math.cos(a)*r0,y+Math.sin(a)*r0,x+Math.cos(a)*r,y+Math.sin(a)*r,f.seed+i*9]);}
-        stBolts(g,L[0],2,7);stBolts(g,L[1],1,7);
+        if(k>0.4){g.fillStyle=STORM.lit;g.globalAlpha=0.9;g.beginPath(); // the blast: a white star round the runner, gone in a blink
+        for(let i=0;i<22;i++){const a=i*TAU/22+f.seed,r=f.r*(i&1?0.24:0.5+0.16*h2(i,f.seed,4))*e;g[i?'lineTo':'moveTo'](x+Math.cos(a)*r,y+Math.sin(a)*r);}
+        g.closePath();g.moveTo(x+11,y-3);g.arc(x,y-3,11,0,TAU);g.fill('evenodd');} // never over the hero
+        g.globalAlpha=Math.min(1,k*2);
+        stBolts(g,L[0],3,7);stBolts(g,L[1],1,7);
         g.globalAlpha=1;},
       glow(f,x,y,k){glow(x,y,f.r*0.9,STORM.mid,0.42*k);}
     },
@@ -4429,9 +4450,9 @@ definePath('storm',{
           const d=dist2(f.x,f.y,q.x,q.y);if(d>=R2)continue;
           const b=W(q.x,q.y),thin=d>R2*0.72; // it thins and stutters before it lets go
           if(thin&&(G.time*16&1))continue;
-          stBolt(g,X,top,b[0],b[1]-2,f.seed+(q.idx||0)*17,q===f.own?2:1,thin?2:6);
+          stCable(g,X,top,b[0],b[1]-4,q===f.own?1:0.6,thin?2:10);
         }
-        for(const h of G.fx)if(h!==f&&h.kind==='strod'&&h.own===f.own&&h.seed>f.seed&&dist2(f.x,f.y,h.x,h.y)<R2*2.2){const b=W(h.x,h.y);stBolt(g,X,top,b[0],b[1]-15,f.seed+5,1,5);}
+        for(const h of G.fx)if(h!==f&&h.kind==='strod'&&h.own===f.own&&h.seed>f.seed&&dist2(f.x,f.y,h.x,h.y)<R2*2.2){const b=W(h.x,h.y);stCable(g,X,top,b[0],b[1]-15,0.8,8);}
         g.globalAlpha=1;},
       glow(f,x,y,k,W){glow(x,y-15,12,STORM.body,0.3);const o=f.own;if(o&&!o.dead&&dist2(f.x,f.y,o.x,o.y)<f.r*f.r){const b=W(o.x,o.y);glowLine(x,y-14,b[0],b[1],12,STORM.mid,0.2);}}
     },
@@ -4520,13 +4541,13 @@ definePath('storm',{
       for(let i=0;i<n;i++){const t=i/n,o=Math.round((h2(i,Math.floor(G.time*9),5)*2-1)*2.5);g.fillRect(Math.round(X+dx*t),Math.round(Y+dy*t)+o,d>=LINE_MIN?3:2,d>=LINE_MIN&&i&1?2:1);if(d>=LINE_MIN&&i%3===0)glow(X+dx*t,Y+dy*t,9,STORM.mid,0.22);}
       g.globalAlpha=1;
     }
-    // the charge itself: forks streaming off the runner's back, longer with charge; full = they stand up all round
+    // the charge itself: short streaks off the runner's back, longer with charge; full = a crown of three sparks.
+    // Never a bolt: a bolt on screen is always a spell that was cast
     if(c>0.1){
       const n=c>=0.98?4:1+Math.floor(c*2.5),s=Math.floor(G.time*14);
-      g.globalAlpha=0.5+0.5*c;
-      for(let i=0;i<n;i++){const a=(h2(i,s,2)*2-1)*0.55,ca=Math.cos(a),sa=Math.sin(a),L=(5+15*c)*(0.6+0.4*h2(i,s,4));
-        stBolt(g,x+bx*4,y-3+by*4,x+bx*4+(bx*ca-by*sa)*L,y-3+by*4+(bx*sa+by*ca)*L,i*7,1,3);}
-      if(c>=0.98)for(let i=0;i<3;i++){const a=-Math.PI/2+(i-1)*0.7;stBolt(g,x+Math.cos(a)*7,y-6+Math.sin(a)*7,x+Math.cos(a)*15,y-7+Math.sin(a)*14,i*11,1,3);}
+      g.fillStyle=STORM.lit;g.globalAlpha=0.4+0.5*c;
+      for(let i=0;i<n;i++){const o=(h2(i,s,2)*2-1)*7,d=5+6*h2(i,s,3),L=2+5*c*h2(i,s,4),X=x+bx*d-by*o,Y=y-3+by*d+bx*o;g.fillRect(Math.round(Math.min(X,X+bx*L)),Math.round(Math.min(Y,Y+by*L)),Math.max(1,Math.abs(bx*L)),Math.max(1,Math.abs(by*L)));}
+      if(c>=0.98)for(let i=-1;i<2;i++){const X=Math.round(x+i*5),Y=Math.round(y-15+Math.abs(i)*2-(s+i&1));g.fillRect(X-1,Y,1,4);g.fillRect(X,Y-2,1,4);}
       g.globalAlpha=1;
       if(c>0.5)glow(x,y-2,10+10*c,STORM.mid,0.12+0.2*(c-0.5));
     }
@@ -4618,6 +4639,14 @@ function stBits(x,y,n,sp){
   if(G.particles.length>780)return;
   for(let i=0;i<n;i++){const a=Math.random()*TAU,s=sp*(0.4+Math.random()*0.7);
     G.particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s*0.7-30,t:0.3+Math.random()*0.35,col:i%3?STONE.mid:STONE.lit,size:1+(i&1),drag:3});}
+}
+// a carved shield in the air: the one piece of stone that stands on nothing
+function stShield(g,x,y,u,foot){
+  if(u<0.2)return;
+  x=Math.round(x);y=Math.round(y);const s=(c,a,h)=>{g.fillStyle=c;g.beginPath();g.moveTo(x-a,y-h);g.lineTo(x+a,y-h);g.lineTo(x+a,y+h*0.25);g.lineTo(x,y+h*1.15);g.lineTo(x-a,y+h*0.25);g.closePath();g.fill();};
+  g.fillStyle='rgba(20,16,14,0.35)';g.fillRect(x-4,Math.round(foot),9,2);
+  s(STONE.deep,7.5*u,9*u);s(STONE.lit,6*u,7.5*u);s(STONE.mid,4.5*u,5.8*u);
+  g.fillStyle=STONE.tan;g.fillRect(x-1,y-5,2,9);g.fillRect(x-3,y-2,6,2);
 }
 // what rock may hold back or carry: the walking horde and nothing with a script
 const stHolds=e=>canFreeze(e)&&!e.fixed&&!e.noTouch&&e.msp==null&&!e.def;
@@ -4787,10 +4816,10 @@ definePath('stone',{
     stswell:{ // teeth of rock heaved up, one more broken row for every heave you stood through
       draw(g,f,x,y,k){
         const u=1-k,L=[];
-        for(let j=0;j<=f.n;j++){const d=f.r*(j+0.7)/(f.n+0.7),m=6+j*4,h=Math.sin(Math.PI*clamp(u*1.7-j*0.14,0,1))*(6+j*2.2);
+        for(let j=0;j<=f.n;j++){const d=f.r*(j+0.7)/(f.n+0.7),m=7+j*4,h=Math.sin(Math.PI*clamp(u*1.5-j*0.12,0,1))*(13+j*4);
           if(h>1)for(let i=0;i<m;i++){const a=(i+0.5*h2(i,f.seed,j))*TAU/m,e=d*(0.9+0.16*h2(i,j,f.seed));L.push([x+Math.cos(a)*e,y+Math.sin(a)*e*0.94,h*(0.6+0.7*h2(j,i,f.seed)),i+j*3]);}}
         L.sort((a,b)=>a[1]-b[1]);
-        for(const q of L)stTooth(g,q[0],q[1]+3,5+(q[3]%3),q[2],q[3]+f.seed);
+        for(const q of L)stTooth(g,q[0],q[1]+3,8+(q[3]%3)*1.5,q[2],q[3]+f.seed);
       }
     },
     stguard:{ // a slab hanging at a friend's side: breaks with their shield, or is thrown when its time is up
@@ -4807,13 +4836,13 @@ definePath('stone',{
       },
       draw(g,f,x,y,k){
         const X=x+(Math.cos(f.a)<0?-15:15),Y=y+3+Math.sin(G.time*2.2+f.seed)*1.5; // at the shoulder: never across the hero's body
-        stSlab(g,X,Y+4,5,9*Math.min(1,(f.dur-f.t)*6),f.seed);
+        stShield(g,X,Y-3,Math.min(1,(f.dur-f.t)*6),y+8);
       }
     },
     stfeet:{ // rock closing round the feet, tallest on the horde's side. Ground art: heroes, foes and boss tells all go over it
       draw(g,f,x,y,k,W){
         const L=[];
-        for(let i=-2;i<=2;i++){const a=f.ang+i*0.5;L.push([x+Math.cos(a)*15,y+5+Math.sin(a)*11,(9-Math.abs(i)*1.8)*f.n,i+5]);}
+        for(let i=-2;i<=2;i++){const a=f.ang+i*0.5;L.push([x+Math.cos(a)*15,y+5+Math.sin(a)*11,(5-Math.abs(i)*0.8)*f.n,i+5]);} // kerb stones: low, so a real wall is never mistaken for them
         L.sort((a,b)=>a[1]-b[1]);for(const q of L)stSlab(g,q[0],q[1]+3,6,q[2],q[3]);
         const p=f.own;
         if(p&&p.pas&&p.pas.bedrock&&f.n>0.5)for(const q of G.players){ // a smaller guard for whoever shelters behind
@@ -6153,6 +6182,43 @@ const SECOND={
     }}
 };
 // torn tongues of flame thrown outward, white at the heart and smoke at the tip: never a ring or a disc, those are the bosses'
+// tongues of fire, each [x,y,angle,length,width]: dark edge, orange body, white heart
+function dsTongues(g,L,al){
+  for(const [m,col,a] of [[1,'#5a2a3a',0.75],[0.66,'#ff8a4a',0.95],[0.3,'#fff4e0',1]]){
+    g.globalAlpha=al*a;g.fillStyle=col;g.beginPath();
+    for(const [x,y,an,len,w] of L){const c=Math.cos(an),s=Math.sin(an),h=w*m/2,l=len*(0.5+0.5*m),b=l*0.4;
+      g.moveTo(x-s*h*0.5,y+c*h*0.5);g.lineTo(x+c*b-s*h,y+s*b+c*h);g.lineTo(x+c*l,y+s*l);g.lineTo(x+c*b+s*h,y+s*b-c*h);g.lineTo(x+s*h*0.5,y-c*h*0.5);}
+    g.fill();
+  }
+  g.globalAlpha=1;
+}
+PATH_FX.dsflame={ // CONSTANT FLAME: a breath of fire fanning out of the hero
+  draw(g,f,x,y,k){
+    const u=1-k,L=[],c0=u*u*f.r*0.2,w=1-Math.max(0,u-0.6)*2.2,n=6,fl=Math.floor(G.time*20);
+    for(let i=0;i<n;i++){const s=(i/(n-1)*2-1),a=f.ang+s*f.half*1.05,d=(c0+6)*(1-0.15*Math.abs(s)),l=f.r*(0.34+0.5*Math.sqrt(u))*(0.75+0.35*h2(i,f.seed,fl));
+      L.push([x+Math.cos(a)*d,y+Math.sin(a)*d,a,Math.min(l,f.r*1.08-d),(7+9*Math.sqrt(u))*w]);}
+    dsTongues(g,L,1); // it thins out, it does not turn to haze
+  },
+  glow(f,x,y,k){glow(x+Math.cos(f.ang)*f.r*0.5,y+Math.sin(f.ang)*f.r*0.5,f.r*0.6,'#ff9a5a',0.3*k);}
+};
+PATH_FX.dsburst={ // METEOR: fire thrown straight up where the rock lands
+  draw(g,f,x,y,k){
+    const u=1-k,h=Math.sin(Math.PI*Math.min(1,0.25+u*0.8)),L=[],n=5,w=f.r*0.26;
+    for(let i=0;i<n;i++){const s=i/(n-1)*2-1;L.push([x+s*f.r*0.42,y+4-Math.abs(s)*2,-Math.PI/2+s*0.45,(f.r*(1.05-0.5*Math.abs(s)))*h*(0.8+0.3*h2(i,f.seed,1)),w]);}
+    dsTongues(g,L,Math.min(1,k*2.4));
+    g.fillStyle='#33282b';for(let i=0;i<6;i++){const a=i*TAU/6+f.seed,d=f.r*(0.2+0.75*u);g.fillRect(Math.round(x+Math.cos(a)*d)-1,Math.round(y+Math.sin(a)*d*0.6-Math.sin(Math.PI*u)*14)-1,3,3);}
+  },
+  glow(f,x,y,k){glow(x,y-4,f.r*0.9,'#ff9a5a',0.34*k);}
+};
+PATH_FX.dscrater={ // and the ground it broke: clods thrown out of a small pit, never a disc or a ring, which are a boss's
+  draw(g,f,x,y,k){
+    const hot=k>0.7,r=f.r;g.globalAlpha=Math.min(0.9,k*1.8);
+    g.fillStyle='#2a2018';g.beginPath();for(let i=0;i<10;i++){const a=i*TAU/10,e=r*(i&1?0.2:0.34);g[i?'lineTo':'moveTo'](x+Math.cos(a)*e,y+2+Math.sin(a)*e*0.6);}g.closePath();g.fill();
+    for(let i=0;i<13;i++){const a=i*2.4+f.seed,d=r*(0.4+0.5*h2(i,f.seed,2)),w=3+Math.round(3*h2(i,f.seed,3)),X=Math.round(x+Math.cos(a)*d-w/2),Y=Math.round(y+2+Math.sin(a)*d*0.85);
+      g.fillStyle='#2a2018';g.fillRect(X-1,Y,w+2,3);g.fillStyle=hot&&i%3===0?'#ff8a4a':'#6b4a30';g.fillRect(X,Y-1,w,2);}
+    g.globalAlpha=1;
+  }
+};
 PATH_FX.scflame={
   draw(g,f,x,y,k){
     const e=Math.sqrt(1-k),n=9;
@@ -14069,7 +14135,7 @@ function update(dt){
       // frame quantization can carry a bullet a few px past where its life
       // ran out; a meteor bursts at its mark, so snap back before exploding
       if(b.met){b.x=b.tx;b.y=b.ty;}
-      if(b.rocket){explode(b.x,b.y,b.aoe,b.plague?0:b.dmg,b.owner,0,b.plague&&PLAGUE_COL);if(b.met)metImpact(b.x,b.y,b.aoe);}
+      if(b.rocket){explode(b.x,b.y,b.aoe,b.plague?0:b.dmg,b.owner,0,b.plague&&PLAGUE_COL,b.met);if(b.met)metImpact(b.x,b.y,b.aoe);}
       b.dead=true;continue;
     }
     // ghost bolts pass through rock: a seeker that banks into a pillar mid-turn
@@ -14104,7 +14170,7 @@ function update(dt){
         damageEnemy(hit,b.dmg,b.owner);
         explode(b.x,b.y,b.aoe,0,b.owner,0,PLAGUE_COL);
       }
-      else if(b.rocket){explode(b.x,b.y,b.aoe,b.dmg,b.owner);if(b.met)metImpact(b.x,b.y,b.aoe);}
+      else if(b.rocket){explode(b.x,b.y,b.aoe,b.dmg,b.owner,0,0,b.met);if(b.met)metImpact(b.x,b.y,b.aoe);}
       else damageEnemy(hit,b.dmg,b.owner);
       // path bolts: b.path names the block that owns the bolt, b.pierce is how
       // many more bodies it may pass through
@@ -14577,10 +14643,10 @@ function drawFx(f,W2V,g){
       // (fill + rim + hazard stripes) the river was a solid red carpet that
       // hid every boss telegraph under it — a faint glow is all it needs.
       if(f.soft){
-        g.fillStyle='rgba('+rgb+','+(0.09*fade).toFixed(3)+')';
-        g.beginPath();g.arc(x,y,f.r,0,TAU);g.fill();
-        g.strokeStyle='rgba('+rgb+','+(0.30*fade).toFixed(3)+')';g.lineWidth=1;
-        g.beginPath();g.arc(x,y,f.r*0.8,0,TAU);g.stroke();
+        // standing flames, not a red carpet: round rims belong to boss danger
+        const L=[];for(let i=0;i<3;i++){const a=(h2(f.x|0,f.y|0,i)+i/3)*TAU,d=f.r*(0.25+0.5*h2(f.y|0,f.x|0,i)),fl=h2(i,Math.floor(G.time*9+f.x),5);
+          L.push([x+Math.cos(a)*d,y+Math.sin(a)*d,-Math.PI/2+(fl-0.5)*0.5,(11+7*fl)*fade,6]);}
+        dsTongues(g,L,0.85*fade);
       }else{
         g.fillStyle='rgba('+rgb+','+(0.14*fade).toFixed(3)+')';
         g.beginPath();g.arc(x,y,f.r,0,TAU);g.fill();
@@ -15240,20 +15306,17 @@ function drawBullets(g,W2V){
       // a hurled stone: dark rock core in a bleed of fire. Deliberately NOT
       // the ground-ring + falling-cinder language — that telegraph now
       // belongs to boss meteors alone.
-      const r=b.r,cx=Math.round(q[0]),cy=Math.round(q[1]);
-      g.fillStyle=b.col;
-      g.fillRect(cx-r-1,cy-1,r*2+2,2);
-      g.fillRect(cx-1,cy-r-1,2,r*2+2);
-      // the rock: a lit basalt body, a shadowed facet that walks round it as
-      // the stone tumbles (G.time, no per-bullet state), and a half-unit hot
-      // fleck on the corner opposite the shadow
-      const sp=[0,1,3,2][Math.floor(G.time*12+cx*0.37)&3],sx=(sp&1)*2,sy=(sp>>1)*2;
-      g.fillStyle='#4a3c40';
-      g.fillRect(cx-2,cy-2,4,4);
-      g.fillStyle='#221a1b';
-      g.fillRect(cx-2+sx,cy-2+sy,2,2);
-      g.fillStyle='#fff2c0';
-      g.fillRect(cx-0.5+(1-sx/2)*1,cy-0.5+(1-sy/2)*1,0.5,0.5);
+      // A lob: it climbs and falls over its own shadow, trailing fire, so it is
+      // a thrown rock in any one frame.
+      const u=b.fly?clamp(b.life/b.fly,0,1):0,cx=Math.round(q[0]),gy=Math.round(q[1]),h=Math.sin(Math.PI*u)*Math.min(34,(b.fly||0)*130),cy=Math.round(q[1]-h);
+      g.fillStyle='rgba(20,16,14,0.35)';g.fillRect(cx-4,gy+3,9,3);
+      const up=Math.cos(Math.PI*u)*Math.min(34,(b.fly||0)*130)*Math.PI/(b.fly||1),ta=Math.atan2(-(b.vy+up),-b.vx); // the tail points back along the arc
+      dsTongues(g,[[cx,cy,ta-0.35,13,6],[cx,cy,ta+0.35,13,6],[cx,cy,ta,21,9]],1);
+      const sp=[0,1,3,2][Math.floor(G.time*12+cx*0.37)&3],sx=(sp&1)*4,sy=(sp>>1)*4;
+      g.fillStyle='#1a1214';g.fillRect(cx-5,cy-4,10,8);g.fillRect(cx-4,cy-5,8,10);
+      g.fillStyle='#5a4a4e';g.fillRect(cx-4,cy-3,8,6);g.fillRect(cx-3,cy-4,6,8);
+      g.fillStyle='#33282b';g.fillRect(cx-4+sx,cy-3+sy,4,3);
+      g.fillStyle='#8a7674';g.fillRect(cx+2-sx,cy+1-sy,2,2);
     }else if(b.star){
       // a seeking star, not a pellet: prismatic arms that breathe (the halo is
       // the light layer's now), diagonals a frame apart so the volley shimmers.

@@ -1233,7 +1233,7 @@ const ES={
   'QUICK HANDS':'MANOS RÁPIDAS','SPELLS 12% FASTER':'HECHIZOS 12% MÁS RÁPIDOS','SECOND LIFE':'SEGUNDA VIDA','THE HUNGRY CHEST':'EL COFRE HAMBRIENTO','ONE BOSS POWER, AT RANDOM':'UN PODER DE JEFE, AL AZAR',
   'THE SOUL FORGE':'LA FORJA DE ALMAS','YOUR BEST SPELL HITS TWICE AS HARD':'TU MEJOR HECHIZO PEGA EL DOBLE','FORGED!':'¡FORJADO!',
   'THE RECKONING':'EL JUICIO','DOUBLE SOULS':'ALMAS DOBLES','DEATH IN ONE HIT':'MUERTE DE UN GOLPE','EVERY GEM':'TODAS LAS GEMAS','RISE ONCE WHEN YOU FALL':'TE LEVANTAS UNA VEZ AL CAER',
-  'SOULS':'ALMAS','SECOND LIFE READY':'SEGUNDA VIDA LISTA','READY':'LISTA','SOULS BUY BOONS':'LAS ALMAS COMPRAN DONES','STAND IN THE VIOLET RING':'PÁRATE EN EL ANILLO VIOLETA','FULL':'COMPLETO','A CHEST WALKS IN':'VIENE UN COFRE ANDANDO',
+  'SOULS':'ALMAS','SECOND LIFE READY':'SEGUNDA VIDA LISTA','READY':'LISTA','SOULS BUY BOONS':'LAS ALMAS COMPRAN DONES','BUY ANOTHER AT ITS ALTAR':'COMPRA OTRA EN SU ALTAR','STAND IN THE VIOLET RING':'PÁRATE EN EL ANILLO VIOLETA','FULL':'COMPLETO','A CHEST WALKS IN':'VIENE UN COFRE ANDANDO',
   'THE DEAD WALK':'LOS MUERTOS CAMINAN','THE DEAD KEEP COMING':'LOS MUERTOS NO PARAN','THEY SPIT':'ESCUPEN','THEY RUN':'CORREN','STEP OUT OF HIS REACH':'SAL DE SU ALCANCE',
   'BOSS RUSH':'ASALTO DE JEFES',
   'NOTHING BUT BOSSES':'SOLO JEFES',
@@ -2582,10 +2582,11 @@ function startRun(mode){
   G.bankSeen=0;G.bankFlash=0;
   G.mobDmgAcc=0;G.fightT=0;G.waveDPS=0;G.killsWave=0;
   G.slotChest=null;G.reel=null;G.lastJack=false;G.vacuumT=0;
-  G.yard=null;G.souls=0;G.spawnDir=null;G.lastSide=-1;G.cardT=-99;if(mode==='classic')openYard();
+  G.yard=null;G.souls=0;G.spawnDir=null;G.sideA=null;G.cardT=-99;if(mode==='classic')openYard();
   G.flashMsg=null;G.flashT=0;G.subFlash=null;G.subFlashT=0;G.subQueue=[];G.objective=null;
   G.tileOverride.clear();chunkCanvases.clear();
   pads.forEach((pi,i)=>{G.players.push(makePlayer(i,pi,(i%2)*30-15,Math.floor(i/2)*30-15));});
+  if(G.yard&&G.players.length===1)G.yard.life=1; // alone there is no friend to pick you up: the first Second Life is given
   G.startWave=mode==='rush'?clamp(G.rushStart||1,1,RUSH_WAVES.length):1;
   G.wave=G.startWave-1;nextWave();
   G.state='play';
@@ -2655,17 +2656,17 @@ const CLASSIC_WAVES=[
 // rites), each event changing the valuable targets or the route through the horde.
 // n: bodies for one hero (x partyK). floor: how many of them stand around the camera
 // before the count is spent (see tickSets). hp: health against the ETYPES column,
-// authored, so that a level makes you stronger. sp: how fast they walk. keep: chest
+// authored, so that a level makes you stronger. souls: what the whole count pays. sp: how fast they walk. keep: chest
 // carriers. lv.b: levels the wave's gems add up to. name: said by the banner.
-{n:200,dur:58,floor:28,hp:0.65,sp:0.72,mix:{chaser:1,swarm:0.12},elite:0,lv:{b:3,x:0},name:'THE DEAD WALK'},
-{n:300,dur:60,floor:38,hp:1.3,sp:0.85,keep:1,mix:{chaser:1,swarm:0.45},elite:0,lv:{b:3,x:0},name:'THE DEAD KEEP COMING'},
-{n:380,dur:62,floor:46,hp:2.2,sp:0.95,keep:1,mix:{chaser:0.8,swarm:0.7,spitter:0.14},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
-{n:460,dur:64,floor:55,hp:3.3,sp:1.08,keep:1,mix:{chaser:0.5,swarm:1.3,spitter:0.16,tank:0.05},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
-{boss:0,dur:90,adds:17},
-{n:640,dur:62,floor:56,pace:48,hp:10,sp:1.12,dmg:1.3,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.16,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
-{n:760,dur:60,floor:56,pace:48,hp:14,sp:1.24,dmg:1.9,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.12,burster:0.16,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
-{n:880,dur:64,floor:62,pace:48,hp:19,sp:1.32,dmg:2.2,keep:1,mix:{chaser:0.7,swarm:1,spitter:0.12,bomber:0.06},elite:0.02,pattern:'pressure',lv:{b:1,x:0}},
-{n:880,dur:66,floor:60,pace:48,hp:24,sp:1.32,dmg:2.4,keep:1,mix:{chaser:0.7,swarm:0.9,smasher:0.1,fireslug:0.08,burster:0.1,spitter:0.12,bomber:0.08},elite:0.02,pattern:'augur',event:'slagstorm',lv:{b:1,x:0}},
+{n:80,dur:54,floor:12,pace:36,souls:200,hp:1.8,sp:0.72,dmg:0.6,mix:{chaser:1,swarm:0.12},elite:0,lv:{b:3,x:0},name:'THE DEAD WALK'},
+{n:115,dur:56,floor:16,pace:38,souls:300,hp:3.3,sp:0.82,dmg:0.6,keep:1,mix:{chaser:1,swarm:0.4},elite:0,lv:{b:3,x:0},name:'THE DEAD KEEP COMING'},
+{n:140,dur:58,floor:21,pace:40,souls:380,hp:5,sp:0.9,dmg:0.7,keep:1,mix:{chaser:0.85,swarm:0.6,spitter:0.12},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
+{n:185,dur:60,floor:27,pace:42,souls:460,hp:9.2,sp:0.98,dmg:0.75,keep:1,mix:{chaser:0.6,swarm:1.1,spitter:0.12,tank:0.04},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
+{boss:0,dur:90,adds:11},
+{n:200,dur:62,floor:25,pace:48,souls:600,hp:23,sp:0.98,dmg:1.1,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.14,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
+{n:220,dur:60,floor:27,pace:48,souls:700,hp:33,sp:1.03,dmg:1.35,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.1,burster:0.14,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
+{n:250,dur:64,floor:29,pace:48,souls:850,hp:46,sp:1.08,dmg:1.6,keep:1,mix:{chaser:0.7,swarm:1,spitter:0.12,bomber:0.06},elite:0.02,pattern:'pressure',lv:{b:1,x:0}},
+{n:260,dur:66,floor:30,pace:48,souls:850,hp:56,sp:1.12,dmg:1.9,keep:1,mix:{chaser:0.7,swarm:0.9,smasher:0.08,fireslug:0.06,burster:0.08,spitter:0.12,bomber:0.06},elite:0.02,pattern:'augur',event:'slagstorm',lv:{b:1,x:0}},
 {boss:1,dur:120},
 {n:54,dur:52,mix:{chaser:0.7,swarm:1.0,spitter:1.0,tank:0.4,bomber:0.5},elite:0.05,pattern:'stonefall',lv:{b:2,x:1}},
 {n:58,dur:55,mix:{chaser:0.7,swarm:1.1,spitter:1.0,tank:0.45,bomber:0.6},elite:0.06,pattern:'wards',lv:{b:3,x:1}},
@@ -2732,7 +2733,7 @@ const rushGrowth=w=>((w-1)%6===0&&w>1)?1.28:1.12;
 // the previous kill — same mechanism as rush — so an over-drafted party
 // can't melt the back half of the campaign.
 // Indexed by CLASSIC_BOSSES slot.
-const CLASSIC_TTK=[50,120,135,150];
+const CLASSIC_TTK=[75,120,135,150];
 // measured dps growth between consecutive classic bosses (five farm waves,
 // the boss-kill level burst, and — after boss 1 — the ultimate unlock).
 // Geomean of tools/balance-model.mjs runs; g1→2 is deliberately far under
@@ -2890,7 +2891,7 @@ function edgePointAt(ang,c=seen()){
   return {x:c.x+cs*t,y:c.y+sn*t};
 }
 function spawnPoint(){
-  const a=spawnAngle();
+  const a=G.sets&&!G.arena?setAngle():spawnAngle();
   for(let tries=0;tries<8;tries++){const p=edgePointAt(a+(tries?tri()*0.5*tries:0));if(!solidAt(p.x,p.y))return p;}
   for(let tries=0;tries<6;tries++){const p=edgePointAt(Math.random()*TAU);if(!solidAt(p.x,p.y))return p;}
   return null;
@@ -3352,6 +3353,7 @@ function hurtPlayer(p,dmg){
   p.hp-=dmg;p.hurtCd=0.5;p.flash=0.15;
   sfx('hurt');
   G.shake=Math.max(G.shake,2);
+  if(G.yard)shoveOff(p);
   if(p.hp<=0)killPlayer(p);
 }
 // boss adds speak the same percentage language as their masters: base reads as
@@ -3371,10 +3373,14 @@ function bossHit(p,pct){
   // pct 0 telegraphs (armSlam/armLeap let the boss resolve the hit itself)
   // must not fire the hurt flash/sfx as a phantom hit
   if(pct<=0||p.dead||p.invuln>0)return;
+  // THE WAVES count one hit at a time: between bosses the breath after a hit covers
+  // everything, in a fight two big blows never land as one
+  if(G.yard&&(p.bigCd>0||!G.boss&&p.hurtCd>0))return;
   const dmg=guardHit(p,p.maxhp*pct*BOSS_DMG_MUL*bossFury());
   if(dmg<=0)return;
   p.hp-=dmg;p.flash=0.15;sfx('hurt');
   G.shake=Math.max(G.shake,2);
+  if(G.yard){if(pct>=0.1)p.bigCd=0.6;if(!G.boss||pct>=0.1)shoveOff(p);}
   if(p.hp<=0)killPlayer(p);
 }
 function breakCrate(c){
@@ -7475,7 +7481,7 @@ function lavaTick(dt,alive,P){
   o.lavaTickT=0.35;
   for(const p of alive){
     if(G.lava.has(Math.floor(p.x/TILE)+','+Math.floor(p.y/TILE))){
-      bossHit(p,0.05);addParticles(p.x,p.y,VOLC.lava,2,30);
+      bossHit(p,G.yard&&!G.boss?0.09:0.05);addParticles(p.x,p.y,VOLC.lava,2,30);
     }
   }
 }
@@ -9747,7 +9753,7 @@ const SLAUGHTERHULK={
      let t=null,bd=1e9;
      for(const p of alive){const d=dist2(e.x,e.y,p.x,p.y);if(d<bd){bd=d;t=p;}}
      if(t&&bd<130*130){
-       bossHit(t,(e.phase===2?0.34:0.26)*(G.players.length>1?1:0.7));
+       bossHit(t,(e.phase===2?0.34:0.26));
        addText(t.x,t.y-16,'HATEFUL!','#ff4d6d');
        knockPlayer(t,Math.atan2(t.y-e.y,t.x-e.x),34);
        G.fx.push({kind:'boom',x:t.x,y:t.y,r:26,t:0.25,dur:0.25});
@@ -13064,18 +13070,19 @@ const SPOTS={
   // the chest opens when the first boss falls
   chest:{x:-150,y:112,wake:5,name:'THE HUNGRY CHEST',desc:'ONE BOSS POWER, AT RANDOM',p:[250,400,600,850,1150,1500]},
   forge:{x:150,y:112,wake:2,name:'THE SOUL FORGE',desc:'YOUR BEST SPELL HITS TWICE AS HARD',p:[420,900,1500,2200]},
-  life:{x:0,y:128,name:'SECOND LIFE',desc:'RISE ONCE WHEN YOU FALL',p:[160,320,520,750],give:null}
+  life:{x:0,y:128,name:'SECOND LIFE',desc:'RISE ONCE WHEN YOU FALL',p:[120,260,420,650],give:null}
 };
 function openYard(){
   G.yard={x:0,y:0,w:YARD_W,h:YARD_H,life:0,used:0,buys:0,got:[],
     spots:Object.keys(SPOTS).map(id=>({id,x:SPOTS[id].x,y:SPOTS[id].y,r:SPOT_R,rank:0,k:0,held:0,on:1,price:null}))};
-  G.souls=0;G.soulsTotal=0;G.soulPop=0;G.x2T=0;G.oneT=0;G.rareT=70;G.rareN=0;G.lastRare=null;
+  G.souls=0;G.soulsTotal=0;G.soulPop=0;G.x2T=0;G.oneT=0;G.rareT=70;G.rareN=0;G.lastRare=null;G.soulAcc=0;G.mercyT=0;
 }
 // a place sleeps until its boss is down, and while an arena stands or the party walks a cave
 const spotAwake=B=>!B.wake||G.wave>B.wake||(G.wave===B.wake&&(G.waveState==='clear'||G.waveState==='inter'));
 function tickYard(dt,alive){
   const Y=G.yard;if(!Y)return;
   if(G.soulPop>0)G.soulPop-=dt;
+  tickMercy(dt);
   if(G.x2T>0)G.x2T-=dt;if(G.oneT>0)G.oneT-=dt;
   for(const k of G.pickups)if(k.life&&k.t>k.life)k.dead=true;
   const shut=!!(G.arena||G.descent);
@@ -13140,7 +13147,7 @@ const RARES={
   vacuum:{name:'EVERY GEM',col:'#39d5ff',t:0}
 };
 function maybeRare(e){
-  if(e.boss||e.keeper||G.time<(G.rareT||0)||Math.random()>1/(70*partyK()))return;
+  if(e.boss||e.keeper||G.time<(G.rareT||0)||Math.random()>(e.sv||1)/(70*partyK()))return;
   if(G.pickups.some(k=>RARES[k.type])||!G.sets)return;
   const pool=Object.keys(RARES).filter(k=>k!==G.lastRare),type=pool[(Math.random()*pool.length)|0];
   G.lastRare=type;G.rareT=G.time+32;
@@ -13183,15 +13190,41 @@ function yardRise(p){
   }
   G.fx.push({kind:'boom',x:p.x,y:p.y,r:120,t:0.45,dur:0.45,col:'#c9a4ff'});
   addStars(p.x,p.y,'#c9a4ff',26,150);pflash(0.6,'#a76bff');
-  flash('SECOND LIFE!');sfx('revive');G.shake=8;
+  flash('SECOND LIFE!');subFlash('BUY ANOTHER AT ITS ALTAR',3);sfx('revive');G.shake=8;
   return true;
+}
+// A hit in THE WAVES is a scare you can walk out of: it throws the bodies back, and for
+// a breath nothing small can hurt you (the hero blinks). A boss's own blows still land.
+const SAFE_T=1.3;
+function shoveOff(p){
+  p.hurtCd=SAFE_T;
+  for(const e of G.enemies){
+    if(e.dead||e.boss||e.fixed||e.noTouch||e.msp!=null)continue;
+    const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy)||1;if(d>72)continue;
+    const k=(86-d)*(e.r>8?0.5:1);e.x+=dx/d*k;e.y+=dy/d*k;e.stunT=Math.max(e.stunT||0,0.8);
+  }
+  G.fx.push({kind:'boom',x:p.x,y:p.y,r:44,t:0.2,dur:0.2,col:'#e8ecf2'});
+}
+// low on health: a heart comes up on the open side, close by, not more than one in a while
+function tickMercy(dt){
+  if((G.mercyT=(G.mercyT||0)-dt)>0)return;
+  for(const p of G.players){
+    if(p.dead||p.hp>p.maxhp*0.45)continue;
+    if(G.pickups.some(k=>k.type==='heart'&&dist2(k.x,k.y,p.x,p.y)<130*130))continue;
+    let cx=0,cy=0;for(const e of G.enemies)if(!e.dead){const d=Math.hypot(e.x-p.x,e.y-p.y)||1;if(d<170){cx+=(e.x-p.x)/d;cy+=(e.y-p.y)/d;}}
+    const a=cx||cy?Math.atan2(-cy,-cx):Math.random()*TAU,x=p.x+Math.cos(a)*58,y=p.y+Math.sin(a)*58;
+    if(solidAt(x,y)||hazardAt(x,y)==='lava'||G.lava&&G.lava.has(Math.floor(x/TILE)+','+Math.floor(y/TILE)))continue;
+    G.pickups.push({x,y,type:'heart',t:0});addSparkles(x,y,'#57e86b',14,60);sfx('heart');
+    G.mercyT=G.boss?26:14;return;
+  }
+  G.mercyT=0.4;
 }
 // a latecomer owns what the party bought
 function yardJoin(p){if(G.yard)for(const id of G.yard.got)SPOTS[id].give(p);}
 function soulKill(e){
-  if(e.thin&&Math.random()<0.65)return; // the crowd round a boss pays little: it is there to move you
-  const n=(e.boss?40:e.keeper?12:e.elite?4:1)*(G.x2T>0?2:1);
-  maybeRare(e);
+  // few foes, each worth several souls: sv is set by the wave (souls / n)
+  const sv=e.sv||1,w=(e.boss?40:e.keeper?12:e.elite?3*sv:sv)*(G.x2T>0?2:1)+(G.soulAcc||0),n=Math.floor(w+1e-6);G.soulAcc=w-n;
+  maybeRare(e);if(!n)return;
   G.souls+=n;G.soulsTotal+=n;G.soulPop=0.25;
   // the wisp rises off the body toward the nearest hero
   if(G.particles.length<700){
@@ -13218,7 +13251,7 @@ function nextSpot(){
 // bodies around the camera: when the party melts the horde faster than the clock
 // feeds it, the next bodies come early. All of it is paid from the wave's count, so
 // a strong party ends the wave sooner and never sees an empty field before that.
-const SET_TELL=1.6,FRONT_DUR=2.2,REFILL=16; // telegraph before a front; how long it takes to arrive; bodies a second below the floor
+const SET_TELL=1.6,FRONT_DUR=2.2,REFILL=6; // telegraph before a front; how long it takes to arrive; bodies a second below the floor
 function planSets(def){
   const S=clamp(Math.round(def.dur/17),2,4),P=def.dur/S,sets=[];
   for(let i=0;i<S;i++){
@@ -13230,12 +13263,17 @@ function planSets(def){
 const setEnv=(u,cp)=>u<cp?0.4+1.2*Math.pow(u/cp,1.6):0.3;
 const setEnvInt=cp=>cp*(0.4+1.2/2.6)+(1-cp)*0.3;
 function curSet(){const S=G.sets;if(!S)return null;for(const s of S)if(G.waveT<s.t0+s.P)return s;return S[S.length-1];}
-// the edge a front breaks from: the pressure clock's angle, never the same side twice running
-function frontSide(){
-  const a=spawnAngle();
-  let side=Math.abs(Math.cos(a))>Math.abs(Math.sin(a))?(Math.cos(a)>0?1:0):(Math.sin(a)>0?3:2);
-  if(side===G.lastSide){let t=0;do side=(Math.random()*4)|0;while(side===G.lastSide&&++t<8);}
-  G.lastSide=side;return side;
+// A wave comes from ONE side, later in the run from two neighbouring ones, and turns a
+// quarter with every set: there is always an open half to walk out into.
+function setSide(s){
+  if(s.a!=null)return;
+  const q=G.sideA==null?(Math.random()*4)|0:(G.sideA+(Math.random()<0.5?1:3))%4;G.sideA=q;
+  s.a=q;s.b=(q+(Math.random()<0.5?1:3))%4;
+}
+const SIDE_ANG=[0,Math.PI/2,Math.PI,-Math.PI/2],SIDE_IDX=[1,3,0,2]; // quarter turns, and frontPoint's numbers for them
+function setAngle(){
+  const s=curSet();setSide(s);
+  return SIDE_ANG[G.wave>2&&Math.random()<0.3?s.b:s.a]+tri()*0.5;
 }
 // golden-ratio spread along the edge: a ragged line that fills in everywhere at once
 function frontPoint(side,j){
@@ -13266,9 +13304,9 @@ function comeRound(max,m){
 }
 function tickSets(dt){
   const def=waveDef(G.wave),S=G.sets,s=curSet(),u=clamp((G.waveT-s.t0)/s.P,0,1),K=partyK();
-  const vk=viewK(),cap=Math.round(def.floor*K*1.8*Math.max(1,vk))+(G.wavePat?G.wavePat.capBonus:0);
+  const vk=viewK(),cap=Math.round(def.floor*K*vk*1.05)+(G.wavePat?Math.min(4*K,G.wavePat.capBonus):0);
   if(!s.told&&G.waveT>=s.crest-SET_TELL){
-    s.told=true;s.side=frontSide();G.swell={side:s.side,t:0,dur:SET_TELL,broke:false};sfx('telegraph');
+    s.told=true;setSide(s);s.side=SIDE_IDX[s.a];G.swell={side:s.side,t:0,dur:SET_TELL,broke:false};sfx('telegraph');
   }
   if(G.swell){
     const w=G.swell;w.t+=dt;
@@ -13296,7 +13334,7 @@ function tickSets(dt){
   }
   // the drip along the envelope, and faster while the crowd is under its floor
   const rate=G.waveQuota/S.length*(1-s.share)/s.P*setEnv(u,s.cp)/setEnvInt(s.cp);
-  const floor=def.floor*K*vk*clamp(0.3+G.waveT/12,0,1)*(u>s.cp&&!F?0.65:1);
+  const floor=def.floor*K*vk*clamp(0.3+G.waveT/12,0,1)*(u>s.cp&&!F||!s.broken&&G.waveT>s.crest-5?0.6:1); // thinner before a swell and after it
   const thin=nearCam(8)<floor;G.roundT=(G.roundT||0)+dt;
   if(G.roundT>0.25){G.roundT=0;if(thin)comeRound(Math.ceil(4*K),70);}
   G.setAcc=Math.min(4,(G.setAcc||0)+dt*(rate+(thin?REFILL*K:0)));
@@ -13315,28 +13353,29 @@ function tickSets(dt){
 // his fall), and bodies between him and you
 function bossCrowd(dt,def){
   if(!G.boss||G.boss.dead||G.boss.ai.mode==='intro')return;
-  G.setAcc=(G.setAcc||0)+dt*4.5*partyK();
+  G.setAcc=(G.setAcc||0)+dt*2*partyK();
   if(G.setAcc<1)return;G.setAcc=0;
   if(G.enemies.length>def.adds*partyK())return;
   // from just outside the picture, inside the ring: a phone shows a third of the arena
-  const A=G.arena,q=edgePointAt(Math.random()*TAU,G.view||G.cam);
+  const A=G.arena,q=edgePointAt(G.waveT*0.16+tri()*0.8,G.view||G.cam); // one side, slowly going round
   if(A){q.x=clamp(q.x,A.x-A.w/2+14,A.x+A.w/2-14);q.y=clamp(q.y,A.y-A.h/2+14,A.y+A.h/2-14);}
   if(solidAt(q.x,q.y)||G.players.some(p=>!p.dead&&dist2(q.x,q.y,p.x,p.y)<70*70))return;
   const e=spawnEnemy(Math.random()<0.35?'swarm':'chaser',q.x,q.y,1);
-  e.hp=e.maxhp=ETYPES[e.type].hp*1.6;e.sp*=0.8;e.xp=xpNeed()*0.011/partyK();e.thin=1;
+  e.hp=e.maxhp=ETYPES[e.type].hp*1.6;e.sp*=0.8;e.xp=xpNeed()*0.022/partyK();e.sv=0.8;
 }
 // the run opens with them already in sight, on a wide screen and on an upright phone
 function firstWalkers(){
-  const v=seen(),n=Math.round(14*partyK()*viewK());
-  for(let i=0;i<n;i++){
-    const a=(i+Math.random()*0.7)*TAU/n,k=0.78+Math.random()*0.16;let x=Math.cos(a)*v.w/2*k,y=Math.sin(a)*v.h/2*k;
+  const v=seen(),n=Math.round(8*partyK()*viewK());
+  setSide(G.sets[0]);const a0=SIDE_ANG[G.sets[0].a];
+  for(let i=0;i<n;i++){ // a half circle on the side the first set comes from
+    const a=a0+((i+0.5)/n-0.5)*2.6+tri()*0.12,k=0.8+Math.random()*0.14;let x=Math.cos(a)*v.w/2*k,y=Math.sin(a)*v.h/2*k;
     const d=Math.hypot(x,y);if(d<78){x*=78/d;y*=78/d;}
     const e=spawnWaveMob({x:v.x+x,y:v.y+y},'chaser');e.sp*=0.75;
   }
 }
 function spawnKeeper(pt,def){
   const e=spawnEnemy('tank',pt.x,pt.y,1);
-  e.keeper=1;e.scale=1.35;e.r=11;e.sp=30;e.hp=e.maxhp=ETYPES.tank.hp*2.6*hpScale();e.xp=ETYPES.tank.xp*(G.xpK||1);
+  e.keeper=1;e.scale=1.35;e.r=11;e.sp=30;e.hp=e.maxhp=ETYPES.tank.hp*2.6*hpScale();e.dmg*=0.7*(def.dmg||1);e.xp=ETYPES.tank.xp*(G.xpK||1);
   flash('A CHEST WALKS IN');sfx('telegraph');
 }
 // one body of a wave, drip or front. xpK prices the wave's bodies so that all of them
@@ -13345,18 +13384,19 @@ function spawnWaveMob(pt,type){
   const def=waveDef(G.wave),e=spawnEnemy(type,pt.x,pt.y,Math.random()<def.elite?2.6:1);G.waveSpawned++;
   e.sp*=def.sp||1;e.dmg*=def.dmg||1;
   if(G.xpK)e.xp*=G.xpK;
+  if(def.souls)e.sv=def.souls/def.n;
   return e;
 }
 // the last few walk: the party may spend, rest and end the wave when it wants to.
 // After a while they are hunted as before, so a wave can never hang.
-const fewN=()=>4+Math.max(1,G.players.length),FEW_WALK=10,FEW_BOUNTY=9,FEW_HOLD=26,TAIL_MAX=45;
+const fewN=()=>2+Math.max(1,G.players.length),FEW_WALK=10,FEW_BOUNTY=9,FEW_HOLD=26,TAIL_MAX=45;
 function tickLastFew(dt){
   let n=0;for(const e of G.enemies)if(!e.dead&&!e.boss)n++;
   // 1: they walk for ten seconds, because the party has something to spend on first.
   // 2: nothing to buy, or time is up: they come round and run in, nobody has to look for them.
   const s=nextSpot();G.lastFew=n>fewN()?0:s&&G.souls>=s.price&&G.fewT<FEW_WALK?1:2;G.tailT+=dt;
   // once the horde is thin nobody hangs back: a spitter that keeps its distance is a wave that never ends
-  G.closeIn=G.lastFew===1?0:n<=3*fewN()?2:G.tailT>6?1:0; // 2: and they run
+  G.closeIn=G.lastFew===1?0:n<=2*fewN()+1?2:G.tailT>6?1:0; // 2: and they run
   if(G.lastFew===2)comeRound(99,50);
   if(G.lastFew)G.fewT+=dt;
   if(G.fewT>FEW_HOLD||G.tailT>TAIL_MAX)return false;
@@ -13883,7 +13923,7 @@ function update(dt){
 
   // ---- players ----
   for(const p of G.players){
-    if(p.hurtCd>0)p.hurtCd-=dt;
+    if(p.hurtCd>0)p.hurtCd-=dt;if(p.bigCd>0)p.bigCd-=dt;
     if(p.invuln>0)p.invuln-=dt;
     if(p.flash>0)p.flash-=dt;
     if(p.shoveT>0)p.shoveT-=dt;
@@ -14014,7 +14054,7 @@ function update(dt){
     const dd=Math.sqrt(bd)||1;
     let vx=tgt?(tgt.x-e.x)/dd:0,vy=tgt?(tgt.y-e.y)/dd:0;
     let sp=e.sp;
-    if(!e.boss&&!e.hunted&&sp>0&&e.msp==null&&!e.slug){if(G.lastFew===1)sp=Math.min(sp,20);else if(G.closeIn===2)sp=Math.max(sp,dd>120?105:72);} // the last few (tickLastFew)
+    if(!e.boss&&!e.hunted&&sp>0&&e.msp==null&&!e.slug){if(G.lastFew===1)sp=Math.min(sp,20);else if(G.closeIn===2)sp=Math.max(sp,dd>120?100:58);} // the last few (tickLastFew)
     if(hazardAt(e.x,e.y)==='mud')sp*=0.6;
     // chilled: frost relics and frost bosses both slow through this
     if(e.slowT>0){e.slowT-=dt;sp*=e.slow;}else e.slow=1;
@@ -15293,7 +15333,7 @@ const CALM={spell:[0.95,0.72],glow:[0.75,0.4],num:[0.85,0.62],tell:[0.45,0.75],n
 let calmK=0;const calmV=k=>lerp(CALM[k][0],CALM[k][1],calmK);
 const FOE_KINDS=new Set(['tel','met','pool','safe','stack','mark','sweep','strip','line','cone','wander','edge','pole','ring','shadow','vent','slagwarn','crack','defile','beam','chain','ward']);
 const foeFx=f=>!!f.boss||!f.own&&FOE_KINDS.has(f.kind);
-const heroBlink=p=>p.invuln>0&&Math.floor(G.time*10)%2===0;
+const heroBlink=p=>(p.invuln>0||G.yard&&p.hurtCd>0.1)&&Math.floor(G.time*10)%2===0;
 let spHole=false;
 function drawSpells(vw,vh,W2V){
   const g=spctx,bw=vw*DEN,bh=vh*DEN;

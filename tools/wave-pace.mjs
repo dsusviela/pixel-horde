@@ -4,6 +4,9 @@
 // Reports, per wave: length, kills a minute, foes alive and on screen, the share of
 // time with nothing within 110 px, levels; per run: gaps between levels and between
 // new things (a level, a chest, a buy, a pickup), souls, close calls, downs, the end.
+// --clumsy: a person, not a pilot. Acts on what it saw 300 ms ago, steers up to 25 degrees wrong,
+// lets go for half a second every few seconds, backs off only when something is within 30 px,
+// takes any card and reads a boss's tell only three times in five. Judge difficulty with this one; the plain bot only measures pace.
 // --dmg multiplies all damage (weak/normal/strong builds: 1, 1.6, 2.5).
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -19,21 +22,26 @@ export function drive(g,p,i,t,o={}){
   const G=g.G;let ax=0,ay=0;
   const pull=(x,y,k)=>{const dx=x-p.x,dy=y-p.y,d=Math.hypot(dx,dy)||1;ax+=dx/d*k;ay+=dy/d*k;};
   let near=0;
-  for(const e of G.enemies){if(e.dead)continue;const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,r=(e.boss?90:46)+(e.r||5);
+  for(const e of G.enemies){if(e.dead)continue;const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,r=(o.clumsy?30:e.boss?90:46)+(e.r||5);
     if(d<r){const k=(1-d/r)*(e.boss?3:2.2);ax+=dx/d*k;ay+=dy/d*k;}if(d<130)near++;}
   for(const b of G.ebullets){const dx=p.x-b.x,dy=p.y-b.y,d=Math.hypot(dx,dy)||1;if(d<34){ax+=dx/d*1.6;ay+=dy/d*1.6;}}
   for(const f of G.fx){
     if(!f.boss&&f.kind!=='line'&&f.kind!=='tel')continue;
+    if(o.clumsy&&(f.read??(f.read=Math.random()<0.6))===false)continue;
     if(f.kind==='line'){const c=Math.cos(f.a??f.ang??0),s=Math.sin(f.a??f.ang??0),dx=p.x-f.x,dy=p.y-f.y,al=dx*c+dy*s,la=-dx*s+dy*c;
       if(al>-20&&al<(f.len||200)+20&&Math.abs(la)<(f.w||40)/2+12){const k=la>=0?3:-3;ax+=-s*k;ay+=c*k;}}
     else if(f.r&&f.kind!=='safe'){const dx=p.x-f.x,dy=p.y-f.y,d=Math.hypot(dx,dy)||1;if(d<f.r+14){ax+=dx/d*3;ay+=dy/d*3;}}
   }
+  // the glowing floor is plain to see: out of it, to the nearest dry ground
+  if(o.clumsy&&G.lava){const at=g.lavaAt||(g.lavaAt=g.ev('(x,y)=>hazardAt(x,y)==="lava"||!!G.lava&&G.lava.has(Math.floor(x/TILE)+","+Math.floor(y/TILE))'));
+    if(at(p.x,p.y)){let b=null;for(let r=16;r<90&&!b;r+=16)for(let k=0;k<8;k++){const x=p.x+Math.cos(k*Math.PI/4)*r,y=p.y+Math.sin(k*Math.PI/4)*r;if(!at(x,y)){b=[x,y];break;}}if(b)pull(b[0],b[1],3);}}
   // a boss is walked round, not backed away from: sideways when close, off the arena's edge
   if(G.boss&&!G.boss.dead){const b=G.boss,dx=p.x-b.x,dy=p.y-b.y,d=Math.hypot(dx,dy)||1;
     if(d<100){const A=G.arena||G.cam,side=((A.x-p.x)*-dy+(A.y-p.y)*dx)>=0?1:-1;ax+=-dy/d*side*2.4+dx/d*(d<60?3:0.6);ay+=dx/d*side*2.4+dy/d*(d<60?3:0.6);}
     if(G.arena){const A=G.arena,ex=(p.x-A.x)/(A.w/2),ey=(p.y-A.y)/(A.h/2);if(Math.abs(ex)>0.75)ax-=Math.sign(ex)*2;if(Math.abs(ey)>0.7)ay-=Math.sign(ey)*2;}}
   // hateful strike: the closest body eats it, so be out of its reach when it lands
-  const b=G.boss;if(b&&!b.dead&&b.castName==='HATEFUL STRIKE'){const dx=p.x-b.x,dy=p.y-b.y,d=Math.hypot(dx,dy)||1;if(d<150){ax+=dx/d*4;ay+=dy/d*4;}}
+  const b=G.boss;if(o.clumsy&&b){if(!b.castName)b.read=null;else b.read??=Math.random()<0.6;}
+  if(b&&!b.dead&&b.castName==='HATEFUL STRIKE'&&!(o.clumsy&&b.read===false)){const dx=p.x-b.x,dy=p.y-b.y,d=Math.hypot(dx,dy)||1;if(d<150){ax+=dx/d*4;ay+=dy/d*4;}}
   const safe=G.fx.find(f=>f.kind==='safe'&&f.t>0&&Math.hypot(f.x-p.x,f.y-p.y)<260);if(safe){const d=Math.hypot(safe.x-p.x,safe.y-p.y);return d<safe.r*0.4?[0,0]:[(safe.x-p.x)/d,(safe.y-p.y)/d];}
   let goal=null;
   const Y=G.yard;
@@ -52,8 +60,9 @@ export function drive(g,p,i,t,o={}){
   const l=Math.hypot(ax,ay);return l>0.12?[ax/l,ay/l]:[0,0];
 }
 // a sensible drafter: evolve, else level what it holds, else a new spell
-function choose(g,pk){
+function choose(g,pk,rnd){
   const o=pk.offers;if(o[0]&&o[0].kind==='school'){const w=PATHS[pk.p.school?1:pk.p.idx%PATHS.length]||PATHS[0];const k=o.findIndex(x=>x.id===w);return k<0?0:k;}
+  if(rnd)return (rnd()*o.length)|0;
   const rank={evo:0,evob:1,new:2,up:3,pas:4};let b=0;o.forEach((x,i)=>{if((rank[x.kind]??5)<(rank[o[b].kind]??5))b=i;});return b;
 }
 export function run(seed){
@@ -61,6 +70,12 @@ export function run(seed){
   for(let i=0;i<N;i++){g.addPad();g.ev('joinPlayer')(i,0);}
   g.ev('startRun')('classic');const G=g.G;
   if(DMG!==1)g.call('m=>FOE_MUL.push(()=>m)',DMG);
+  // --hurt: where the damage comes from, by the function that dealt it
+  if(opt('hurt',false)){const H=globalThis.HURT=globalThis.HURT||{};
+    g.call(`f=>{for(const k of ['hurtPlayer','bossHit']){const o=eval(k);eval(k+'=(p,d)=>{const h=p.hp,w=new Error().stack;o(p,d);if(p.hp<h||p.dead)f(G.wave,w,(h-Math.max(0,p.hp))/p.maxhp);}');}}`,(w,st,v)=>{
+      const k=st.split('\n').slice(2,4).map(x=>(x.match(/at (\S+)/)||[])[1]+(x.match(/:\d+(?=:)/g)||['']).pop()).join('<');H[w]=H[w]||{};H[w][k]=(H[w][k]||0)+v;});}
+  const CL=!!opt('clumsy',false);let sd=seed*7919;const rnd=()=>{sd=(sd*1103515245+12345)&0x7fffffff;return sd/0x7fffffff;};
+  const thumb=Array.from({length:N},()=>({q:[],err:0,errT:0,stop:0,next:2+rnd()*4}));
   const SC=String(opt('screen','')).split('x').map(Number);
   if(SC.length===2){const z=SC[0]<SC[1]?165:175,s=Math.min(Math.min(SC[0],SC[1])/z,3.4);G.view={x:0,y:0,w:SC[0]/s,h:SC[1]/s};
     g.ev('(()=>{const f=nearestEnemy;nearestEnemy=(x,y,r)=>f(x,y,G.aimScale&&!G.arena?Math.min(r,118/G.aimScale):r);})()');}
@@ -70,12 +85,16 @@ export function run(seed){
   const tally=()=>G.players.reduce((a,p)=>a+p.maxhp+p.dmgMul*100+p.speedMul*100+Object.keys(p.weapons).length,0);
   while(t<MAXMIN*60){
     if(G.state==='levelup'){
-      for(const pk of G.levelupPicks)if(!pk.done)pk.sel=choose(g,pk);
+      for(const pk of G.levelupPicks)if(!pk.done)pk.sel=choose(g,pk,CL?rnd:null);
       for(let i=0;i<N;i++)g.press(i,0);g.step(dt);for(let i=0;i<N;i++)g.release(i,0);g.step(dt);real+=2*dt;continue;}
     if(G.state==='slot'){g.step(dt);real+=dt;continue;}
     if(G.state!=='play')break;
     if(opt('god',false))for(const p of G.players)p.hp=p.maxhp; // does the run hold together to the end?
-    G.players.forEach((p,i)=>{const v=p.dead?[0,0]:drive(g,p,i,t,{nobuy:!!opt('nobuy',false)});g.pads[i].axes[0]=v[0];g.pads[i].axes[1]=v[1];
+    G.players.forEach((p,i)=>{let v=p.dead?[0,0]:drive(g,p,i,t,{nobuy:!!opt('nobuy',false),clumsy:CL});
+      if(CL){const h=thumb[i];h.q.push(v);v=h.q.length>Math.round(0.3/dt)?h.q.shift():[0,0];
+        if((h.errT-=dt)<=0){h.errT=0.3+rnd()*0.5;h.err=(rnd()*2-1)*25*Math.PI/180;}
+        if((h.next-=dt)<=0){h.stop=0.5;h.next=3+rnd()*4;}
+        if(h.stop>0){h.stop-=dt;v=[0,0];}else{const c=Math.cos(h.err),q=Math.sin(h.err);v=[v[0]*c-v[1]*q,v[0]*q+v[1]*c];}}g.pads[i].axes[0]=v[0];g.pads[i].axes[1]=v[1];
       if(!p.dead){const q=p.hp/p.maxhp;if(q<0.3&&!low[i]){low[i]=1;R.close++;}if(q>0.5)low[i]=0;}
       if(p.dead&&!dead[i])R.downs++;dead[i]=p.dead;});
     const pc=G.pickups.length;
@@ -106,6 +125,9 @@ if(import.meta.url===pathToFileURL(process.argv[1]).href){
       console.log('  levels at',R.lv.map(x=>Math.round(x)).join(' '),'\n  buys at',R.buys.join(' '));}}
   if(opt('boss',false))for(const r of all)console.log(JSON.stringify(r.bosses),(r.hits||[]).join(' '));
   const mean=f=>all.reduce((a,r)=>a+f(r),0)/all.length;
+  if(globalThis.HURT)for(const w in HURT)console.log('  hurt w'+w+': '+Object.entries(HURT[w]).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,v])=>k+' '+(100*v/all.length).toFixed(0)+'%').join(' | '));
+  {const died=r=>r.end.startsWith('reached')?99:r.wave,c=f=>all.filter(f).length+'/'+all.length;
+    console.log(`  died in waves 1-2: ${c(r=>died(r)<=2)}   reached 5: ${c(r=>died(r)>=5)}   beat the hulk: ${c(r=>died(r)>5)}   reached 10: ${c(r=>died(r)>=10)}   finished 10: ${c(r=>died(r)>10)}   second life used: ${mean(r=>r.lives).toFixed(1)}`);}
   console.log(`n${N} dmg x${DMG} ${PATHS} to wave ${TO}: `+all.map(r=>r.end).join(' | '));
   const ws=[...new Set(all.flatMap(r=>r.rows.map(x=>x.w)))].sort((a,b)=>a-b);
   for(const w of ws){const q=all.flatMap(r=>r.rows.filter(x=>x.w===w)),m=f=>q.reduce((a,x)=>a+f(x),0)/q.length;

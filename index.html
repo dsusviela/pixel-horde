@@ -769,6 +769,7 @@ function sfx(name){
     case 'gem':beep(880,0.06,'square',300,0.05);break;
     case 'pickup':beep(520,0.09,'square',260,0.1);beep(780,0.12,'square',260,0.08);break;
     case 'heart':beep(660,0.12,'triangle',220,0.14);break;
+    case 'draft':seq([554,831],70,0.13,'triangle',0.07);break; // cards open: two soft notes, it happens all night
     case 'levelup':seq([440,554,659,880],80,0.14,'square',0.12);break;
     case 'revive':seq([330,415,494,659,880],70,0.12,'triangle',0.14);break;
     case 'join':beep(440,0.08,'square',220,0.12);beep(660,0.1,'square',220,0.1);break;
@@ -7257,7 +7258,8 @@ function startLevelup(free){
   // PATH rows start each player on a different path, so four people mashing A
   // (or four dead pads) do not end up as four of the same mage
   for(const pk of G.levelupPicks)if(pk.offers[0].kind==='school')pk.sel=pk.p.idx%pk.offers.length;
-  sfx('levelup');
+  if(G.levelupPicks.some(pk=>pk.offers[0].kind==='school'))sfx('levelup');
+  else if(!(G.time-G.cardT<0.5))sfx('draft'); // several banked levels are spent in a row: one sound
 }
 function applyOffer(p,o){
   if(o.kind==='school'){
@@ -7272,7 +7274,6 @@ function applyOffer(p,o){
     p.pas[o.id]=(p.pas[o.id]||0)+1;
     const pd=PASSIVES[o.id];
     addText(p.x,p.y-12,pd.name+(p.pas[o.id]>1?' '+['I','II','III','IV'][p.pas[o.id]-1]:''),pd.col);
-    addSparkles(p.x,p.y-4,pd.col,14,70);
     return;
   }
   if(o.kind==='new'){
@@ -7285,7 +7286,7 @@ function applyOffer(p,o){
   else if(o.kind==='up')p.weapons[o.id].lv++;
   else if(o.kind==='evo'||o.kind==='evob'){
     p.weapons[o.id].evo=o.kind==='evob'?2:true;
-    addSparkles(p.x,p.y,'#ffd23e',24,70);
+    addSparkles(p.x,p.y,'#ffd23e',10,70);
     flash((o.kind==='evob'?WEAPONS[o.id].alt.name:WEAPONS[o.id].evoName)+' AWAKENS');
   }
   else if(o.kind==='gdmg')p.dmgMul+=0.12;
@@ -14492,12 +14493,11 @@ function update(dt){
     startLevelup();
   }
 
-  // banked-draft fanfare: when another level banks mid-wave, the HUD counter
-  // pops (G.bankFlash drives the badge scale/burst in the render pass)
+  // another level banked mid-wave: the HUD counter lights up (G.bankFlash)
   if(G.state==='play'){
     const bk0=bankedLevels().banked;
     if(G.bankSeen==null)G.bankSeen=bk0;
-    if(bk0>G.bankSeen){G.bankFlash=0.8;sfx('pickup');}
+    if(bk0>G.bankSeen){G.bankFlash=0.8;sfx('gem');}
     G.bankSeen=bk0;
     if(G.bankFlash>0)G.bankFlash-=dt;
   }
@@ -16003,26 +16003,10 @@ function renderHUD(vw,vh){
   const bk=bankedLevels();
   ctx.fillStyle=bk.banked>0?'#ffd23e':'#a76bff';ctx.fillRect(vw/2-bw/2,by+k,bw*bk.frac,4*k);
   text(ctx,'LV '+G.level,vw/2+bw/2+5*k,by-k,F(7),'#c9a4ff');
-  // banked drafts waiting for the wave break: gold, growing, pulsing — and a
-  // white pop with a sparkle burst the instant another level banks
+  // levels waiting for their cards: a gold number that brightens when one more arrives, no more noise than that
   if(bk.banked>0){
-    const fl=Math.max(0,G.bankFlash||0);
-    const pl=0.5+0.5*Math.sin(G.time*(4+Math.min(10,bk.banked*2)));
-    const fs=Math.round(Math.min(14,8+bk.banked)+fl*6);
-    const bx=vw/2-bw/2-5*k,byy=by-k-(fs-7)*k*0.5;
-    ctx.globalAlpha=0.5;
-    text(ctx,'+'+bk.banked,bx+k,byy+k,F(fs),'#6b3d00','right'); // glow underlay
-    ctx.globalAlpha=fl>0?1:0.7+0.3*pl;
-    text(ctx,'+'+bk.banked,bx,byy,F(fs),fl>0.35?'#ffffff':'#ffd23e','right');
-    ctx.globalAlpha=1;
-    if(fl>0){ // sparkle burst radiating from the badge
-      const r=(0.8-fl)*22*k+4;
-      ctx.fillStyle=fl>0.35?'#ffffff':'#ffd23e';
-      for(let i=0;i<6;i++){
-        const an=i*TAU/6+G.time*2;
-        ctx.fillRect(Math.round(bx-8*k+Math.cos(an)*r),Math.round(byy+4*k+Math.sin(an)*r*0.7),2,2);
-      }
-    }
+    const fs=Math.min(14,8+bk.banked);
+    text(ctx,'+'+bk.banked,vw/2-bw/2-5*k,by-k-(fs-7)*k*0.5,F(fs),G.bankFlash>0?'#ffffff':'#ffd23e','right');
   }
 
   renderAhead(ctx,vw,k,F);renderSoulHud(ctx,vw,vh,k,F);
@@ -16188,7 +16172,7 @@ function cardRow(g,pick,L,from,x,y,W,H,k,stack){
   const gap=7*k,n=L.length,w=stack?W:Math.min(210*k,(W-gap*(n-1))/n),h=stack?(H-gap*(n-1))/n:H,x0=stack?x:x+(W-w*n-gap*(n-1))/2;
   let S=9;for(const o of L)S=Math.min(S,cardPlan(o.card,w,h,k).S); // one size of print for the whole row
   L.forEach((o,i)=>drawCard(g,o.card,stack?x0:x0+i*(w+gap),stack?y+i*(h+gap):y,w,h,k,
-    {sel:pick.sel===from+i,done:pick.done,edge:PCOLORS[pick.p.col],hero:pick.p.col},S));
+    {sel:pick.sel===from+i,done:pick.done,edge:PCOLORS[pick.p.col],hero:pick.p.col,play:!stack&&G.levelupPicks.length===1},S)); // one picture moves at most: yours, if you choose alone
 }
 // the PATH row: the three easiest first, as cards. One step to the right (or
 // left) of them the others: a strip of tabs and the lit one opened below it.
@@ -16713,7 +16697,7 @@ function spellRoad(id,w){
 }
 // everything one card shows. name/desc/col are also what a phone shows.
 function cardFor(p,o){
-  const C={col:'#ffd23e',name:'',big:'',small:'',what:'',road:null,show:null};
+  const C={col:'#ffd23e',name:'',big:'',small:'',what:'',road:null,show:null,quiet:o.kind!=='school'}; // quiet: a level-up card says ONE thing and keeps still
   if(o.kind==='school'){
     const s=SCHOOLS[o.id],f=MOVES[o.id][2];
     C.col=s.col;C.name=s.name;C.what=o.second&&s.second?s.second:s.how;C.tag=s.tag;
@@ -16751,7 +16735,7 @@ function cardFor(p,o){
   }
   if(!C.big){C.big=C.what;C.what='';}
   // one line for a phone: the news first, then what the thing is
-  const parts=[C.big,C.what,C.small].filter(Boolean),es=parts.map(esOf);
+  const parts=(C.quiet?[C.big]:[C.big,C.what,C.small]).filter(Boolean),es=parts.map(esOf);
   C.desc=parts.length>1?say2(parts.map(dot).join(' '),es.map(dot).join(' ')):parts[0]||'';
   return C;
 }
@@ -16790,7 +16774,11 @@ function makeBox(show,col){
     for(let i=0;i<14;i++)boxFoe(B,i);
   });
   // the first thing you see is the spell at work, not the wait for it
-  for(let i=0,w=B.g.players[0].weapons[show.id];i<240&&(i<30||!(B.g.time-w.at<0.12));i++)stepBox(B);
+  for(let i=0,p=B.g.players[0],w=p.weapons[show.id],was=0,hit=0;i<300;i++){
+    stepBox(B);const d=p.bySrc[show.id]||0;
+    if(i>=30&&B.g.time-w.at<1.2&&d>was)hit++;was=d;
+    if(hit&&B.g.time-w.at>=0.08)break;
+  }
   return B;
 }
 const boxGait=s=>s.school2==='stone'||s.school==='stone'&&!s.school2?'stand':SAY[s.id]&&SAY[s.id].m||'stand';
@@ -16825,12 +16813,12 @@ function boxFor(show,col){
   const k=[show.id,show.lv,show.evo||0,show.school||'',show.school2||'',show.pas||'',show.rank||0,col||0].join();
   let B=BOXES.get(k);
   if(!B&&boxNew<=0)return BOX_WAIT;
-  if(!B){boxNew--;try{B=makeBox(show,col);drawBox(B);}catch(e){B={dead:1};console.warn('[card picture]',show.id,e);}BOXES.set(k,B);}
+  if(!B){boxNew--;try{B=makeBox(show,col);drawBox(B);B.shot=document.createElement('canvas');B.shot.width=B.view.width;B.shot.height=B.view.height;B.shot.getContext('2d').drawImage(B.view,0,0);B.shotX=B.g.players[0].x;}catch(e){B={dead:1};console.warn('[card picture]',show.id,e);}BOXES.set(k,B);}
   B.used=boxAt;return B;
 }
 function tickBoxes(){ // once a frame, from the screens that show cards
   const now=performance.now(),dt=Math.min(0.1,(now-boxAt)/1000)||0,live=[];
-  for(const [k,B] of BOXES)if(B.used<boxAt-500)BOXES.delete(k);else if(!B.dead)live.push(B);
+  for(const [k,B] of BOXES)if(B.used<boxAt-500)BOXES.delete(k);else if(!B.dead&&B.play===boxAt)live.push(B);
   boxAt=now;boxNew=2;
   for(const B of live)B.acc=Math.min(0.1,B.acc+dt);
   for(let i=0;i<Math.min(4,live.length);i++){
@@ -16839,10 +16827,11 @@ function tickBoxes(){ // once a frame, from the screens that show cards
   }
   boxTurn+=4;
 }
-function paintBox(g,show,col,x,y,w,h){
-  const B=boxFor(show,col);g.fillStyle='#16211a';g.fillRect(x,y,w,h);if(B.dead)return;
-  const s=Math.max(w/BOX_W,h/BOX_H),sw=w/s,sh=h/s,V=B.view,D=V.width/B.vw;
-  const lim=(BOX_W-sw)/2,off=boxGait(show)==='stand'?Math.min(lim,18):clamp(-0.75*B.g.players[0].x,-lim,lim); // a narrow picture keeps the hero in it
+// still: the one frame where the spell lands, and nothing moves
+function paintBox(g,show,col,x,y,w,h,still){
+  const B=boxFor(show,col);if(!still)B.play=boxAt;g.fillStyle='#16211a';g.fillRect(x,y,w,h);if(B.dead)return;
+  const s=Math.max(w/BOX_W,h/BOX_H),sw=w/s,sh=h/s,V=still?B.shot:B.view,D=V.width/B.vw;
+  const lim=(BOX_W-sw)/2,off=boxGait(show)==='stand'?Math.min(lim,18):clamp(-0.75*(still?B.shotX:B.g.players[0].x),-lim,lim); // a narrow picture keeps the hero in it
   g.drawImage(V,((B.vw-sw)/2-off)*D,(B.vh-sh)/2*D,sw*D,sh*D,x,y,w,h);
 }
 // -- drawing a card --
@@ -16859,20 +16848,11 @@ function paintFit(g,str,x,y,w,h,size,col,min){
 }
 function starMark(g,x,y,r,col){g.fillStyle=col;g.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i&1?r*0.45:r;g.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q);}g.closePath();g.fill();}
 // the road to the evolution: a pip a level, the new one blinking, then what waits at the end
-function paintRoad(g,C,x,y,w,h,k,hero){
-  const R=C.road,s=5.5*k,q=1.5*k,blink=Math.floor(performance.now()/350)&1;
-  for(let i=0;i<R.max;i++){g.fillStyle=i<R.lv-1?'#ffd23e':i<R.lv?(blink?'#ffffff':'#ffd23e'):'#4a4034';g.fillRect(x+i*(s+q),y,s,s);}
-  if(R.pas){ // a passive climbs too: which rank this is, and what the next one gives
-    paintFit(g,say2('RANK '+R.lv+' OF '+R.max,'RANGO '+R.lv+' DE '+R.max),x+R.max*(s+q)+4*k,y-k,w-R.max*(s+q)-4*k,9*k,7.5*k,'#d8c9a3',4*k);
-    if(h>=16*k)paintFit(g,R.next?say2('NEXT: '+R.next,'DESPUÉS: '+esOf(R.next)):'THAT IS ITS LAST RANK',x,y+9*k,w,h-10*k,7*k,R.next?'#ffd23e':'#b3a184',4*k);
-    return;
-  }
-  const sx=x+R.max*(s+q)+4*k;starMark(g,sx,y+s/2,4.5*k,R.left?'#8a7440':'#ffd23e');
-  const tx=sx+7*k,left=R.left?say2(R.left>1?R.left+' MORE TO EVOLVE':'1 MORE TO EVOLVE','EVOLUCIONA EN '+R.left+' MÁS'):'NEXT PICK: IT EVOLVES';
-  paintFit(g,left,tx,y-k,x+w-tx,9*k,7.5*k,R.left?'#d8c9a3':'#ffd23e',4*k);
-  if(h<16*k)return;
-  if(h<40*k){paintFit(g,R.names.length>1?say2('INTO '+R.names.join(' OR '),'EN '+R.names.map(esOf).join(' O ')):say2('INTO '+R.names[0],'EN '+esOf(R.names[0])),x,y+9*k,w,9*k,7.5*k,'#ffd23e',4*k);return;}
-  paintStrip(g,R.names.map((nm,i)=>({id:C.show.id,lv:R.max,evo:i?2:true,school:C.show.school})),R.names,x,y+10*k,w,h-10*k,k,hero,'#a8842a','#ffd23e');
+function paintRoad(g,C,x,y,w,h,k){
+  const R=C.road,s=5.5*k,q=1.5*k,tx=x+R.max*(s+q)+4*k;
+  for(let i=0;i<R.max;i++){g.fillStyle=i<R.lv-1?'#ffd23e':i<R.lv?'#ffffff':'#4a4034';g.fillRect(x+i*(s+q),y,s,s);}
+  const names=R.pas?'':R.names.join(' OR '),es=R.pas?'':R.names.map(esOf).join(' O ');
+  paintFit(g,R.pas?say2('RANK '+R.lv+' OF '+R.max,'RANGO '+R.lv+' DE '+R.max):R.left?say2(R.left+' MORE: '+names,R.left+' MÁS: '+es):say2('NEXT: '+names,'LUEGO: '+es),tx,y-k,x+w-tx,h,7*k,R.left||R.pas?'#a99a80':'#ffd23e',4*k);
 }
 function paintStrip(g,shows,names,x,y,w,h,k,hero,edge,col){
   const n=shows.length,gw=(w-5*k*(n-1))/n,ih=h-9*k;
@@ -16891,10 +16871,10 @@ function cardPlan(C,w,h,k){
   P.tw=tall?P.pw:w-3*pad-P.pw;
   const under=P.under=!tall&&h>w*0.5&&h>120*k&&(C.road||C.kit); // an upright phone: picture and words side by side, the road under both
   const free=h-2*pad-(tall?P.ph+5*k:0);
-  P.road=under?Math.min(C.road&&C.road.pas?26*k:78*k,h*0.36):C.road&&C.road.pas?(free>58*k?30*k:9*k):C.kit?(free>118*k?Math.min(68*k,free*0.45):0):C.road?(free>118*k?Math.min(62*k,free*0.42):free>58*k?19*k:9*k):0;
+  P.road=C.quiet?(C.road?17*k:0):C.kit?(under?Math.min(78*k,h*0.36):free>118*k?Math.min(68*k,free*0.45):0):0;
   P.room=free-(P.road?P.road+3*k:0);
   if(under){P.ph=P.room;P.pw=Math.min(w*0.46,P.ph*1.5);P.tw=w-3*pad-P.pw;}else if(!tall&&h>w*0.5)P.ph=h-2*pad;
-  P.body=[[C.name,8,C.col],[C.big,10.5,'#ffffff'],[C.what,7.5,'#c9bda0'],[C.small,6.5,'#8ef0a0']].filter(b=>b[0]);
+  P.body=(C.quiet?[[C.name,8,C.col],[C.big,11.5,'#ffffff']]:[[C.name,8,C.col],[C.big,10.5,'#ffffff'],[C.what,7.5,'#c9bda0'],[C.small,6.5,'#8ef0a0']]).filter(b=>b[0]);
   for(P.S=tall?1.6:1.5;P.S>0.5;P.S*=0.95){
     let q=0;for(const [t,z] of P.body){const Z=z*k*P.S;for(const l of wrapText(tr(t),P.tw,Z))q+=uiTextW(l,Z)>P.tw?1e9:Z*1.18;q+=2.5*k*P.S;}
     if(q<=P.room)break;
@@ -16907,16 +16887,16 @@ function drawCard(g,C,x,y,w,h,k,o,S){
   const gilt=/^(EVOLVE|ULTIMATE)/.test(C.name);
   g.strokeStyle=o.sel?(o.done?'#57e86b':o.edge):gilt?'#a8842a':'#3a3446';g.lineWidth=o.sel?2.5*k:k;g.strokeRect(x+k/2,y+k/2,w-k,h-k);
   const px=x+pad,py=y+pad;
-  if(C.show)paintBox(g,C.show,o.hero,px,py,pw,ph);
+  if(C.show)paintBox(g,C.show,o.hero,px,py,pw,ph,C.quiet&&!(o.play&&o.sel));
   else{g.fillStyle='#2a2110';g.fillRect(px,py,pw,ph);starMark(g,px+pw/2,py+ph/2,Math.min(pw,ph)*0.32,'#ffd23e');}
-  if(C.badge){const s=Math.min(ph*0.3,pw*0.2),bw=uiTextW(C.badge,s)+6*k;g.fillStyle='rgba(10,6,14,0.75)';g.fillRect(px+pw-bw,py+ph-s-4*k,bw,s+4*k);text(g,C.badge,px+pw-bw/2,py+ph-s-1.5*k,s,'#ffd23e','center');}
+  if(C.badge&&!C.quiet){const s=Math.min(ph*0.3,pw*0.2),bw=uiTextW(C.badge,s)+6*k;g.fillStyle='rgba(10,6,14,0.75)';g.fillRect(px+pw-bw,py+ph-s-4*k,bw,s+4*k);text(g,C.badge,px+pw-bw/2,py+ph-s-1.5*k,s,'#ffd23e','center');}
   g.fillStyle=C.col;g.fillRect(px,py,pw,2*k); // whose spell it is
   const tx=tall?px:px+pw+pad,end=bot-(P.road?P.road+3*k:0);let ty=tall?py+ph+5*k:py;
   if(C.show&&C.icon){const z=11*k*Math.min(1.3,S);paintIcon(g,C.icon,px+3*k,py+5*k,z,{evo:C.show.evo});} // the same icon the HUD shows
   for(const [t,z,col] of P.body)if(end-ty>4*k)ty+=paintFit(g,t,tx,ty,tw,end-ty,z*k*S,col,4*k)+2.5*k*S;
   const rx=P.under?px:tx,rw=P.under?w-2*pad:tw;
   if(C.kit&&P.road){text(g,C.kit.of,rx,bot-P.road+k,7.5*k,'#d8c9a3');paintStrip(g,C.kit.ids,C.kit.names,rx,bot-P.road+11*k,rw,P.road-11*k,k,o.hero,'#5a5068',C.col);}
-  if(C.road)paintRoad(g,C,rx,bot-P.road+k,rw,P.road,k,o.hero);
+  if(C.road)paintRoad(g,C,rx,bot-P.road+3*k,rw,P.road-2*k,k);
   if(o.done&&o.sel){g.fillStyle='rgba(10,20,12,0.8)';g.fillRect(px,py,pw,ph);text(g,'OK!',px+pw/2,py+ph/2-9*k,18*k,'#57e86b','center');}
 }
 

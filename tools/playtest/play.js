@@ -283,7 +283,7 @@ drawCard=function(g,C,x,y,w,h,k,o,S){
   if(!ptCarding)return ptCard0(g,C,x,y,w,h,k,o,S);
   const i=ptCarding.offers.findIndex(f=>f.card===C);PT.spots.push({x,y,w,h,i,take:1});
   // a finger has no cursor: nothing is lit until it is touched
-  ptCard0(g,C,x,y,w,h,k,ptKeys||ptCarding.done?o:Object.assign({},o,{sel:PT.press&&PT.press.i===i&&PT.press.take}),S);
+  ptCard0(g,C,x,y,w,h,k,ptKeys||ptCarding.done?o:Object.assign({},o,{play:false,sel:PT.press&&PT.press.i===i&&PT.press.take}),S);
 };
 renderPathRow=function(g,pick,x,y,W,H,k,stack){ // the same sums as the game's, for MORE and the tabs
   const n=pick.offers.length-3;

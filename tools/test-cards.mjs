@@ -83,4 +83,12 @@ say(!same.size,'every card speaks Spanish'+(same.size?': '+[...same].slice(0,6).
   say(!r.dead.length,'every picture plays ('+r.n+')'+(r.dead.length?': '+[...r.dead].join('; '):''));
   say(r.same&&r.keys&&r.fns,'the run is untouched by the pictures'+(r.same&&r.keys&&r.fns?'':' '+JSON.stringify(r)));
 }
+// ---- a level-up is quiet: at most one picture moves, none on an upright phone or when several choose ----
+{
+  const L=[[1,1280,720,1],[1,390,844,0],[4,1280,720,0]].map(([np,w,h,want])=>{const q=run(np);
+    const n=q.ev(`(()=>{G.players.forEach(p=>{p.school='stone';p.weapons.boulder={lv:3,t:1,ang:0};});G.state='levelup';
+      G.levelupPicks=G.players.map(p=>({p,offers:[{kind:'up',id:'boulder'},{kind:'new',id:'wall'},{kind:'new',id:'swell'}],sel:1,done:false,openT:9}));
+      for(let i=0;i<12;i++)renderLevelup(${w},${h});return [...BOXES.values()].filter(b=>b.play===boxAt).length;})()`);return [n,want];});
+  say(L.every(([n,w])=>n===w),'level-up cards keep still but for the chosen one of a lone player ('+L.map(a=>a[0]).join('/')+')');
+}
 console.log(fail?'\nCARDS: FAILURES':'\nCARDS: ALL PASS');process.exit(fail);

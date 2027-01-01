@@ -16,7 +16,7 @@ export function power(draw){
     const k=SRC||'pas';let b=blow.get(k);if(!b||t-b.t>0.25||b.w!==q.w){b={w:q.w,set:new Set()};blow.set(k,b);q.casts++;}b.t=t;if(!b.set.has(e)){b.set.add(e);q.hitn++;}
     if(e._pf==null){e._pf=t;e._ph=0;e._pl={};}
     if(!(t-e._pl[k]<0.5)){e._ph++;if(z<0.35)q.b0++;else if(z>0.65)q.b1++;}e._pl[k]=t; // what ticks without a pause is one blow
-    if((e.dead||e.hp<=0)&&!e._pd){e._pd=1;q.kills++;if(!(e._pn<60))q.far++;if(body(e)){q.nk++;q.hits+=e._ph;q.ttk+=t-e._pf;q.hp+=e.maxhp;const z=G.killsWave/Math.max(1,G.waveQuota);if(z<0.35){q.h0+=e.maxhp;q.n0++;}else if(z>0.65){q.h1+=e.maxhp;q.n1++;}}}
+    if((e.dead||e.hp<=0)&&!e._pd){e._pd=1;if(e.feast){q.fk=(q.fk||0)+1;q.fh=(q.fh||0)+e._ph;if(SRC&&owner&&owner.weapons[k]&&owner.weapons[k].evo)q.fe=(q.fe||0)+1;}q.kills++;if(!(e._pn<60))q.far++;if(body(e)){q.nk++;q.hits+=e._ph;q.ttk+=t-e._pf;q.hp+=e.maxhp;const z=G.killsWave/Math.max(1,G.waveQuota);if(z<0.35){q.h0+=e.maxhp;q.n0++;}else if(z>0.65){q.h1+=e.maxhp;q.n1++;}}}
   };
   const shot=()=>{draw();cx.drawImage(screenC,0,0,98,211);return cx.getImageData(0,0,98,211).data;};
   // what the hero's spells paint: the same frame with and without them. The bars at the top are left out
@@ -33,6 +33,7 @@ export function power(draw){
     if(C()!==last){last=C();blow.clear();step=0;}
     up(dt);if(!p||G.state!=='play')return;
     const q=N(),v=PT.view;step++;q.t+=dt;q.lv2=G.level;if(step%60===0){let n=0;for(const id in p.weapons)if(p.weapons[id].evo)n++;q.evo=n;}
+    {let f=0;for(const e of G.enemies)if(e.feast&&!e.dead)f=1;if(f)q.ft=(q.ft||0)+dt;}
     let near=0;for(const e of G.enemies)if(!e.dead&&!e.boss){const d=Math.hypot(e.x-p.x,e.y-p.y);if(!(e._pn<d))e._pn=d;if(d<40)near=1;}
     if(near)q.close+=dt;
     for(const t of G.texts)if(!T0.has(t)&&/^\d/.test(t.str))q.born++;
@@ -45,7 +46,7 @@ export function power(draw){
 }
 export const powerTable=(name,all,to)=>{
   const col=[['level',q=>q.lv2,1],['hits to kill a foe',q=>q.hits/q.nk,1],['   by strength, early in it',q=>(q.h0/q.n0)/(q.d0/q.b0),1],['   by strength, late in it',q=>(q.h1/q.n1)/(q.d1/q.b1),1],['damage a second',q=>q.dt/q.t,0],['evolved spells',q=>q.evo,1],['seconds from first hit',q=>q.ttk/q.nk,1],['foes hit per cast',q=>q.hitn/q.casts,2],['foes killed per cast',q=>q.kills/q.casts,2],['casts that land a minute',q=>q.casts/q.t*60,0],
-    ['kills a minute',q=>q.kills/q.t*60,0],['% dead before 60 px',q=>100*q.far/q.kills,0],['seconds with one within 40 px',q=>q.close,0],['% of the wave that is',q=>100*q.close/q.t,0],
+    ['kills a minute',q=>q.kills/q.t*60,0],['THE FEAST: foes killed',q=>q.fk,0],['   hits to kill one',q=>q.fh/q.fk,1],['   % killed by an evolved spell',q=>100*(q.fe||0)/q.fk,0],['   seconds it stands',q=>q.fk?q.ft:NaN,0],['   its foes killed a minute',q=>q.fk/q.ft*60,0],['% dead before 60 px',q=>100*q.far/q.kills,0],['seconds with one within 40 px',q=>q.close,0],['% of the wave that is',q=>100*q.close/q.t,0],
     ['% of picture in spells',q=>100*q.cover/(q.cn||1),0],['   at most',q=>100*(q.cmax||0),0],['damage numbers in view',q=>q.nums/q.n,1],['   new ones a second',q=>q.born/q.t,1],
     ['hero speed',q=>q.hs/q.n,0],['foe speed',q=>q.fs/q.fn,0],['foe health',q=>q.hp/q.nk,0],['seconds',q=>q.t,0]];
   const ws=[...Array(to).keys()].map(i=>i+1),L=[`${name}, ${all.length} runs`.padEnd(31)+ws.map(w=>('w'+w).padStart(6)).join('')];

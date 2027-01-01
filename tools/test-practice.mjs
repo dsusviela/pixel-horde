@@ -1,6 +1,7 @@
 // The practice yard: every path, pair and spell level can be picked and watched,
 // nobody is hurt, no wave or card ever comes, and pad, keys and taps all reach it.
 import {boot} from './headless.mjs';
+import {walker,OWN} from './rule-walks.mjs';
 let fail=0;
 const say=(ok,msg)=>{console.log((ok?'PASS ':'FAIL ')+msg);if(!ok)fail=1;};
 const g=boot(9),ev=g.ev,G=g.G;g.addPad();
@@ -51,6 +52,23 @@ for(let i=0;i<IDS.length;i++)for(let j=0;j<IDS.length;j++)if(i!==j){
 say(!other,forms+' builds run and draw with no error, no wave, no boss'+other.slice(0,300));
 say(!hurt,'nobody is ever hurt');say(!dead,'the crowd never runs out'+dead);
 ev("PR.crowd=3;PR.lv={};PR.s2=null;prPath(1,'destro');prOpen(true);prOpen(false)");run(60);say(G.enemies.length===1&&G.enemies[0].r===20,'ONE GIANT is one');
+
+// the yard teaches the rules: the path's own walk pays there as it does in a wave
+{
+  const out=[];let ok=true;
+  for(const id in OWN){
+    const pay={};
+    for(const kind of ['stand','run','herd']){
+      ev(`PR.crowd=0;PR.pas=0;PR.friend=false;PR.lv={};PR.s2=null;prPath(1,'${id}');prOpen(true);prOpen(false)`);ev('prCrowd()');
+      const s={t:0};let r=5;const rnd=()=>{r=(r*1103515245+12345)&0x7fffffff;return r/0x7fffffff;};
+      for(let i=0;i<60*90;i++){const [x,y]=walker(kind,g,G.players[0],s,rnd);g.pads[0].axes[0]=x;g.pads[0].axes[1]=y;g.step(1/60);}
+      g.pads[0].axes[0]=g.pads[0].axes[1]=0;pay[kind]=Object.values(G.players[0].bySrc).reduce((a,b)=>a+b,0)/90;
+    }
+    const own=pay[OWN[id]],best=Math.max(...Object.keys(pay).filter(k=>k!==OWN[id]).map(k=>pay[k]));if(!(own>best*1.3))ok=false;
+    out.push(id+' '+Object.entries(pay).map(([k,v])=>k+' '+v.toFixed(0)).join(' '));
+  }
+  say(ok,'in the yard too each path is paid for its own walk ('+out.join(' | ')+')');
+}
 
 // Spanish: whatever either page writes has a translation
 const miss=ev(`(()=>{const o=text,t=tr,m=new Set(),done=new Set();LANG='es';tr=s=>{const v=t(s);if(v!==s)done.add(v);return v;};text=function(g,s){s=String(s);if(/[A-Za-z]{3}/.test(s)&&tr(s)===s&&ES[s]===undefined&&!done.has(s)&&!Object.values(ES).includes(s))m.add(s);return o.apply(this,arguments);};

@@ -68,7 +68,7 @@ for(const school of PATHS){
   say(me.school===school,school+': lock held (school='+me.school+')');
   say(gotFirstActive,school+': school card granted a first active');
   say(!badOffer,school+': no foreign cards in any draft'+(badOffer?' (saw '+badOffer+')':''));
-  const spells=Object.keys(me.weapons).filter(id=>id!=='blaster');
+  const basic=g.ev('basicOf')(me),spells=Object.keys(me.weapons).filter(id=>id!==basic);say(!!me.weapons[basic],school+': walks with its own first weapon ('+basic+')');
   say(spells.length>0&&spells.every(id=>g.ev('WEAPONS')[id].school===school),
     school+': owns only own-school spells ('+spells.join(',')+')');
   // early kill counts are staggered BY DESIGN: Destruction is the strong-start
@@ -426,7 +426,7 @@ if(PATHS.indexOf('storm')>=0){
     return {g,G,a,go,foe};};
   {
     const {a,go}=mk();go(1,0,1.2);const line=a.chg;a.chg=0;a.pv.run=0;for(let i=0;i<12;i++)go(i&1?0:1,i&1?1:0,0.1);const zig=a.chg;
-    a.chg=1;go(0,0,1.5);
+    a.chg=1;go(0,0,2);
     say(line>zig*1.25&&a.chg===0,'storm: a straight run charges faster than a zigzag ('+line.toFixed(2)+' vs '+zig.toFixed(2)+'), standing still empties');
   }
   {
@@ -442,8 +442,8 @@ if(PATHS.indexOf('storm')>=0){
   }
   {
     const {g,G,a,foe}=mk();a.weapons={clap:{lv:4,t:0,ang:0}};const e=foe(a.x+30,a.y),b=foe(a.x-40,a.y,{boss:true});g.ev('rebuildGrid')();
-    a.chg=1;const bx=b.x;g.ev('fireSpell')(a,'clap',a.weapons.clap,1/60);
-    say(a.chg===0&&e.hp<e.maxhp&&b.hp<b.maxhp&&e._kT>0&&!(b._kT>0)&&b.x===bx,'thunderclap: spends the charge, throws the horde back, never a boss');b.boss=false;b.dead=true;
+    a.chg=1;const bx=b.x;g.ev('fireSpell')(a,'clap',a.weapons.clap,1/60);const quiet=e.hp===e.maxhp;g.ev('startSurge')(a);g.ev('fireSpell')(a,'clap',a.weapons.clap,1/60);
+    say(quiet&&e.hp<e.maxhp&&b.hp<b.maxhp&&e._kT>0&&!(b._kT>0)&&b.x===bx,'thunderclap: goes off with the charge, throws the horde back, never a boss');b.boss=false;b.dead=true;
   }
   {
     const {g,G,a,foe}=mk(3),[,q,c]=G.players,ev=g.ev;c.school='storm';c.weapons={};q.weapons={};
@@ -462,6 +462,37 @@ if(PATHS.indexOf('storm')>=0){
   }
 }
 
+// ---- THE THREE RULES: what each of the first three paths asks of your feet, and what it pays ----
+{
+  const mk=(id,n=1)=>{const g=solo(31,'classic',n),G=g.G,p=G.players[0];G.level=8;G.box=1;G.enemies.length=0;g.ev('applyOffer')(p,{kind:'school',id});const b=Object.keys(p.weapons)[0];p.weapons={[b]:{lv:3,t:0,ang:0}};
+    const foe=(dx,dy,o)=>{const e=g.ev('spawnEnemy')('chaser',p.x+dx,p.y+dy);e.hp=e.maxhp=1e7;e.sp=0;e.dmg=10;return Object.assign(e,o||{});};
+    const go=(x,y,sec,fn)=>{g.pads[0].axes[0]=x;g.pads[0].axes[1]=y;for(let f=0;f<sec*60;f++){G.xp=0;if(fn)fn();g.step(1/60);}};
+    return {g,G,p,b,foe,go,ev:g.ev};};
+  const body=id=>{const {p,b}=mk(id);return [b,p.maxhp,p.speed,p.magnet].join();};
+  say(new Set(['destro','stone','storm','frost'].map(body)).size===4,'rules: each of the three has its own first weapon, health, speed and reach ('+['destro','stone','storm'].map(body).join(' | ')+')');
+  {
+    const {p,foe,go,ev}=mk('stone');p.invuln=0;go(0,0,2.7);const n=ev('stones')(p),e=foe(8,0);const h=p.hp;p.hurtCd=0;go(0,0,0.1);
+    say(n===5&&ev('stones')(p)===4&&p.hp===h,'stone: five stones rise round who stands, and one dies in the place of the hero');
+    p.hurtCd=0;const n2=ev('stones')(p);ev('bossHit')(p,0.3);say(p.hp<h&&p.hp>h-p.maxhp*0.33&&ev('stones')(p)===0&&n2>0,'stone: a boss breaks the whole ring and still hurts');
+    e.dead=true;p.hp=p.maxhp;go(0,0,3.5);go(1,0,1.6);say(ev('stones')(p)===0,'stone: walking sheds the ring');
+  }
+  {
+    const {p,foe,go,ev}=mk('storm');const row=[0,1,2,3].map(i=>foe(70+i*22,0));p.invuln=0;p.chg=1;const h=p.hp;go(1,0,1.5);
+    say(row.every(e=>e.hp<e.maxhp)&&p.hp===h&&p.chg<0.5,'storm: charged, the hero runs through four foes unharmed, strikes each, and has spent it');
+    const {p:q,foe:f2,go:g2}=mk('storm');const r2=[0,1,2,3].map(i=>f2(70+i*22,0));q.invuln=0;const h2=q.hp;q.chg=0;q.pv.run=0;g2(1,0,1.2,()=>{q.chg=Math.min(q.chg,0.5);});
+    say(q.hp<h2,'storm: uncharged, the same walk hurts');
+  }
+  {
+    const burn=(gap,k)=>{const {p,foe,go}=mk('destro');const L=[...Array(k)].map((_,i)=>foe(-60-(i%3)*gap,(Math.floor(i/3)-1)*gap));go(1,0,0.1);p.pv.heat=1;p.pv.hot=1e9;const before=L.every(e=>!(e.burnT>0));go(1,0,0.3);const held=L.every(e=>!(e.burnT>0));go(-1,0,0.2);go(0,0,2);return {before,held,d:L.reduce((a,e)=>a+1e7-e.hp,0)/k};};
+    const one=burn(0,1),pack=burn(16,9);say(one.before&&one.held&&pack.held&&pack.d>one.d*2,'destruction: the flame waits for the turn, and each of nine in a pack burns far more than one alone ('+pack.d.toFixed(0)+' each, alone '+one.d.toFixed(0)+')');
+    const {p,foe,go}=mk('destro');for(let i=0;i<8;i++)foe(-50,i*8-30,{sp:60,noTouch:true});go(1,0,3.2);const full=!!p.pv.hot;const {p:q,go:g2,foe:f2}=mk('destro');for(let i=0;i<8;i++)f2(-50,i*8-30,{sp:60,noTouch:true});g2(0,0,3.2);
+    say(full&&!q.pv.hot,'destruction: a pack at your heels fills the flame, standing does not');
+  }
+  {
+    const {p,foe,go,g}=mk('stone');foe(90,0);const e=g.G.enemies[g.G.enemies.length-1];go(0,1,1.5);say(e.hp<e.maxhp,'rules: off the rule the first weapon is weak, not silent');
+  }
+}
+
 // ---- PATH OF STONE: standing is the weapon, and rock never breaks a script ----
 if(PATHS.indexOf('stone')>=0){
   const mk=(n=1)=>{const g=solo(14,'classic',n),G=g.G,a=G.players[0];a.school='stone';a.weapons={};G.level=8;for(const p of G.players)p.weapons={};
@@ -470,11 +501,11 @@ if(PATHS.indexOf('stone')>=0){
     const wall=(o)=>{const f=Object.assign({kind:'stwall',x:a.x+40,y:a.y,ang:0,half:60,r:60,dmg:10,march:0,tick:0,n:8,seed:1,t:3.6,dur:3.8},o||{});g.ev('plant')(a,f,2);return f;};
     return {g,G,a,run,foe,wall};};
   {
-    const {g,a,run}=mk();run(1.5);const stood=a.pv.root,arm=a.armV,lure=a.lure;g.pads[0].axes[0]=1;run(1);
+    const {g,a,run}=mk();run(2.6);const stood=a.pv.root,arm=a.armV,lure=a.lure;g.pads[0].axes[0]=1;run(1);
     say(stood===1&&arm>0&&lure<0.5&&a.pv.root<0.5,'stone: standing roots you (armour '+arm.toFixed(2)+', the horde prefers you), walking off undoes it ('+a.pv.root.toFixed(2)+')');
   }
   {
-    const {G,a,run,foe}=mk(2),q=G.players[1];q.x=a.x+60;q.y=a.y;run(1.5);const e=foe(a.x+30,a.y+90);e.x=a.x+34;const d0=Math.hypot(e.x-a.x,e.y-a.y);run(1);
+    const {G,a,run,foe}=mk(2),q=G.players[1];q.x=a.x+60;q.y=a.y;run(2.6);const e=foe(a.x+30,a.y+90);e.x=a.x+34;const d0=Math.hypot(e.x-a.x,e.y-a.y);run(1);
     say(Math.hypot(e.x-a.x,e.y-a.y)<d0-20&&Math.abs(e.x-a.x)<Math.abs(34),'stone: a foe nearer the friend walks at the rooted mage instead');
   }
   {
@@ -500,7 +531,7 @@ if(PATHS.indexOf('stone')>=0){
   }
   {
     const {g,G,a,run,foe}=mk(3),[,b,c]=G.players;a.pas={bedrock:3};b.x=a.x-30;b.y=a.y;c.x=a.x+40;c.y=a.y;for(let i=0;i<5;i++)foe(a.x+150,a.y-20+i*10,{sp:0});
-    run(1.6);say(b.armV>0.25&&!(c.armV>0),'bedrock: shelters the friend behind you, not the one out in front');
+    run(2.7);say(b.armV>0.25&&!(c.armV>0),'bedrock: shelters the friend behind you, not the one out in front');
     a.weapons={guard:{lv:4,t:0,ang:0}};const e=G.enemies[0];g.step(1/60);const sh=b.shield;
     say(sh>0&&Math.abs(b.shield-c.shield)<0.01,'guardian slabs: everyone near is shielded ('+sh.toFixed(0)+')');
     const hp=G.enemies.reduce((s,q)=>s+q.hp,0);b.shield=0;b.shieldT=0;run(0.8);say(G.enemies.reduce((s,q)=>s+q.hp,0)<hp,'guardian slabs: a broken slab flies at a foe');
@@ -508,7 +539,7 @@ if(PATHS.indexOf('stone')>=0){
   {
     const {G,a,run,foe}=mk(2),q=G.players[1];q.x=a.x+20;q.y=a.y+20;a.weapons={mountain:{lv:1,t:0,ang:0}};
     const in1=[];for(let i=0;i<8;i++)in1.push(foe(a.x+Math.cos(i)*45,a.y+Math.sin(i)*45,{sp:50}));
-    const band=foe(a.x+30,a.y-30,{msp:0,mvx:0,mvy:0}),bx=band.x;run(1.5);
+    const band=foe(a.x+30,a.y-30,{msp:0,mvx:0,mvy:0}),bx=band.x;run(2.6);
     say(in1.every(e=>Math.hypot(e.x-a.x,e.y-a.y)>92)&&band.x===bx&&q.armV>=0.3&&q.shield>0,'mountain: horde out, friends sheltered, scripted bodies left where they are');
     run(4.5);say(!G.fx.some(f=>f.kind==='stmount'),'mountain: it falls again');
   }
@@ -533,7 +564,7 @@ if(PATHS.indexOf('blood')>=0){
   }
   {
     const q=set();q.foe(60,0);const side=q.foe(95,55);q.cast('veinspear');const was=side.hp;
-    q.run(0.55);q.a.y+=110;q.a.x+=40;q.run(1.5);
+    q.run(0.55);q.a.y+=110;q.a.x+=40;q.run(2.6);
     say(side.hp<was&&!q.G.fx.some(f=>f.kind==='blspear'),'veinspear: comes home to where the caster has moved, cutting what now lies between');
   }
   {

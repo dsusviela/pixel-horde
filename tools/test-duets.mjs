@@ -101,6 +101,6 @@ if(!only.length){
     const seen=[];ev('PATH_FX').zz={draw:g=>seen.push(g===ev('spctx')?'spell':'over')};ev('FOE_KINDS').add('zztell');ev('PATH_FX').zztell={draw:g=>seen.push(g===ev('ctx')?'tell':'hole')};
     s.G.fx=[{kind:'zztell',ground:1,x:e.x,y:e.y,r:20,t:1,dur:1},{kind:'zz',ground:1,own:s.G.players[0],x:e.x,y:e.y,t:1,dur:1},{kind:'zz',x:e.x,y:e.y,t:1,dur:1}];
     s.G.boss=e;ev('render')();const boss=seen.splice(0).join();s.G.boss=null;ev('render')();
-    say(boss==='spell,spell,hole,tell'&&seen.join()==='over,tell,over','spells go under the tells at a boss, over them only against the horde ('+boss+' | '+seen.join()+')');}
+    say(boss==='spell,spell,hole,tell'&&seen.join()==='over,over,tell','spells go under the tells, at a boss and against the horde ('+boss+' | '+seen.join()+')');}
 }
 process.exit(fail);

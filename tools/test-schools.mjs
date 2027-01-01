@@ -277,7 +277,7 @@ for(const school of PATHS){
     G.xp=0;G.gems.length=0;G.bullets.length=0; // no level-up pause may swallow the echo timer
     g.ev('fireSpell')(me,'arcmissile',me.weapons.arcmissile,1/60);
     const sp=g.ev('WEAPONS').arcmissile.sp,share=g.ev('PASSIVES').mirror.vals[0];
-    const wantOwner=sp.a+sp.b*8,wantEcho=(sp.a+sp.b*6)*share;
+    const wantOwner=g.ev('rawDmg')('arcmissile',8),wantEcho=g.ev('rawDmg')('arcmissile',6)*share;
     const direct=G.bullets.map(b=>b.dmg);
     let echo=null;
     for(let i=0;i<40;i++){g.step(1/60);for(const b of G.bullets)if(b.dmg<wantOwner-0.5)echo=b.dmg;}
@@ -435,9 +435,9 @@ if(PATHS.indexOf('storm')>=0){
   }
   {
     const {G,a,foe,go}=mk();a.weapons={tline:{lv:4,t:0,ang:0}};const on=foe(a.x+50,a.y+8),off=foe(a.x+50,a.y+75);
-    go(1,0,1);const early=on.hp;go(0,0,0.4);
+    go(1,0,1.3);const early=on.hp;go(0,0,0.4);
     say(early===on.maxhp&&on.hp<on.maxhp&&off.hp===off.maxhp,'thunderline: strikes when the line ends, on the line and nowhere else ('+(on.maxhp-on.hp).toFixed(0)+')');
-    const {a:b,foe:f2,go:g2}=mk();b.weapons={tline:{lv:4,t:0,ang:0}};const s2=f2(b.x+20,b.y+8);g2(1,0,0.6);g2(0,0,0.4);
+    const {a:b,foe:f2,go:g2}=mk();b.weapons={tline:{lv:4,t:0,ang:0}};const s2=f2(b.x+20,b.y+8);g2(1,0,0.72);g2(0,0,0.4);
     say(on.maxhp-on.hp>(s2.maxhp-s2.hp)*1.2&&s2.hp<s2.maxhp,'thunderline: a longer line hits harder');
   }
   {
@@ -471,8 +471,8 @@ if(PATHS.indexOf('storm')>=0){
   const body=id=>{const {p,b}=mk(id);return [b,p.maxhp,p.speed,p.magnet].join();};
   say(new Set(['destro','stone','storm','frost'].map(body)).size===4,'rules: each of the three has its own first weapon, health, speed and reach ('+['destro','stone','storm'].map(body).join(' | ')+')');
   {
-    const {p,foe,go,ev}=mk('stone');p.invuln=0;go(0,0,2.7);const n=ev('stones')(p),e=foe(8,0);const h=p.hp;p.hurtCd=0;go(0,0,0.1);
-    say(n===5&&ev('stones')(p)===4&&p.hp===h,'stone: five stones rise round who stands, and one dies in the place of the hero');
+    const {p,foe,go,ev}=mk('stone'),few=ev('stoneMax')({weapons:{stones:{lv:1}}});p.weapons.stones.lv=6;p.invuln=0;go(0,0,2.7);const n=ev('stones')(p),e=foe(8,0);const h=p.hp;p.hurtCd=0;go(0,0,0.1);
+    say(few===2&&n===5&&ev('stones')(p)===4&&p.hp===h,'stone: two stones rise at first, five once grown, and one dies in the place of the hero');
     p.hurtCd=0;const n2=ev('stones')(p);ev('bossHit')(p,0.3);say(p.hp<h&&p.hp>h-p.maxhp*0.33&&ev('stones')(p)===0&&n2>0,'stone: a boss breaks the whole ring and still hurts');
     e.dead=true;p.hp=p.maxhp;go(0,0,3.5);go(1,0,1.6);say(ev('stones')(p)===0,'stone: walking sheds the ring');
   }
@@ -483,7 +483,7 @@ if(PATHS.indexOf('storm')>=0){
     say(q.hp<h2,'storm: uncharged, the same walk hurts');
   }
   {
-    const burn=(gap,k)=>{const {p,foe,go}=mk('destro');const L=[...Array(k)].map((_,i)=>foe(-60-(i%3)*gap,(Math.floor(i/3)-1)*gap));go(1,0,0.1);p.pv.heat=1;p.pv.hot=1e9;const before=L.every(e=>!(e.burnT>0));go(1,0,0.3);const held=L.every(e=>!(e.burnT>0));go(-1,0,0.2);go(0,0,2);return {before,held,d:L.reduce((a,e)=>a+1e7-e.hp,0)/k};};
+    const burn=(gap,k,lv=6)=>{const {p,foe,go}=mk('destro');p.weapons.fwave.lv=lv;const L=[...Array(k)].map((_,i)=>foe(-60-(i%3)*gap,(Math.floor(i/3)-1)*gap));go(1,0,0.1);p.pv.heat=1;p.pv.hot=1e9;const before=L.every(e=>!(e.burnT>0));go(1,0,0.3);const held=L.every(e=>!(e.burnT>0));go(-1,0,0.2);go(0,0,2);return {before,held,d:L.reduce((a,e)=>a+1e7-e.hp,0)/k};};
     const one=burn(0,1),pack=burn(16,9);say(one.before&&one.held&&pack.held&&pack.d>one.d*2,'destruction: the flame waits for the turn, and each of nine in a pack burns far more than one alone ('+pack.d.toFixed(0)+' each, alone '+one.d.toFixed(0)+')');
     const {p,foe,go}=mk('destro');for(let i=0;i<8;i++)foe(-50,i*8-30,{sp:60,noTouch:true});go(1,0,3.2);const full=!!p.pv.hot;const {p:q,go:g2,foe:f2}=mk('destro');for(let i=0;i<8;i++)f2(-50,i*8-30,{sp:60,noTouch:true});g2(0,0,3.2);
     say(full&&!q.pv.hot,'destruction: a pack at your heels fills the flame, standing does not');
@@ -491,6 +491,20 @@ if(PATHS.indexOf('storm')>=0){
   {
     const {p,foe,go,g}=mk('stone');foe(90,0);const e=g.G.enemies[g.G.enemies.length-1];go(0,1,1.5);say(e.hp<e.maxhp,'rules: off the rule the first weapon is weak, not silent');
   }
+}
+
+// ---- GROWTH: a small start, numbers on fixed steps, and an end to speed ----
+{
+  const g=solo(5,'classic'),G=g.G,ev=g.ev,p=G.players[0],U=ev('UNIT');G.box=1;G.enemies.length=0;
+  const num=(shown,o)=>{const e=ev('spawnEnemy')('chaser',p.x+40,p.y);e.hp=e.maxhp=1e6;Object.assign(e,o||{});e.maxhp=shown*U*2;G.texts.length=0;ev('damageEnemy')(e,shown*U,p);return {e,t:G.texts[0]};};
+  const a=num(4).t,b=num(15).t,c=num(120).t,d=num(400).t;G.time+=600;const late=num(4).t;
+  say(a.str==='4'&&a.size<b.size&&b.size<c.size&&c.size<d.size&&d.col==='#ffffff'&&late.size===a.size&&late.col===a.col,'numbers: 4, 15, 120 and 400 climb four fixed steps, and a 4 looks the same ten minutes later');
+  const m=num(6);ev('damageEnemy')(m.e,6*U,p);say(G.texts.length===1&&G.texts[0].str==='12','numbers: two blows at once on one foe are one number');
+  const k=num(1);G.texts.length=0;k.e.maxhp=1e6;k.e._nt=null;k.e._nd=0;ev('damageEnemy')(k.e,1*U,p);say(G.texts.length===0,'numbers: chip damage writes nothing');
+  const raw=ev('rawDmg'),ids=['destro','stone','storm'].flatMap(s=>[ev('SCHOOLS')[s].basic].concat(ev('SCHOOLS')[s].actives)),bad=[];
+  for(const id of ids)for(let l=2;l<=8;l++)if(raw(id,l)<raw(id,l-1)-1e-9)bad.push(id+l);
+  say(!bad.length&&ids.every(id=>raw(id,1)/U<15),'growth: every first level reads in small numbers and no level ever hits softer'+bad);
+  for(let i=0;i<40;i++)p.speedMul=ev('speedUp')(p,0.1);say(p.speedMul===1.45&&['stone','destro','storm'].map(s=>ev('SCHOOLS')[s].body.speed).join()==='62,68,76','speed: Stone, Destruction, Storm in that order, and no boost goes past 1.45');
 }
 
 // ---- PATH OF STONE: standing is the weapon, and rock never breaks a script ----
@@ -516,7 +530,7 @@ if(PATHS.indexOf('stone')>=0){
     say(horde.every(e=>e.x>a.x+40)&&horde[0].hp<1e7,'wall: holds the walking horde and grinds it');
     say(Math.abs(boss.x-(bx-60))<0.01&&boss.hp<1e7&&band.x<a.x+15&&tomb.x===tx,'wall: a boss, a marching band and a fixed prop never feel it');
     boss.boss=false;boss.dead=true;
-    G.enemies.length=0;const x0=a.x;g.pads[0].axes[0]=1;run(1);say(a.x>x0+70,'wall: players walk straight through');
+    G.enemies.length=0;const x0=a.x;g.pads[0].axes[0]=1;run(1);say(a.x>x0+a.speed*0.8,'wall: players walk straight through');
   }
   {
     const {g,G,a,wall}=mk();const f=wall({t:3});const sh=(o)=>{const b=Object.assign({x:f.x,y:f.y,vx:0,vy:0,r:2,dmg:1,life:3,col:'#fff'},o);G.ebullets.push(b);g.ev('PATH_FX').stwall.tick(f,0.01);const r=!!b.dead;G.ebullets.length=0;return r;};

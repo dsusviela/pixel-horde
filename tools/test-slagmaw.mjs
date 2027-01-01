@@ -65,7 +65,7 @@ for(const NP of (process.env.NP?process.env.NP.split(",").map(Number):[1,2,3,4])
           if(lastForgeHp>=0&&fe.hp>lastForgeHp+0.01)seen.forgeHeal=1;
           lastForgeHp=fe.hp;
         }
-        if(P.forge.st!=='idle')seen.forgeEnd=P.forge.st;
+        seen.fg=P.forge;if(P.forge.st!=='idle')seen.forgeEnd=P.forge.st;
       }
       if(P.id==='pressure'){
         let discs=0;
@@ -136,6 +136,7 @@ for(const NP of (process.env.NP?process.env.NP.split(",").map(Number):[1,2,3,4])
   say(seen.smasher&&seen.slams>=6,'the smashers cast their slam discs ('+seen.slams+')'+tag);
   // A feed is observable through heat/FED even when same-frame focus damage
   // outweighs the heal and the sampled hp bar never ticks upward.
+  if(!seen.forgeEnd&&seen.fg&&seen.fg.st!=='idle')seen.forgeEnd=seen.fg.st; // broken as the last body: the wave is over in the same step
   say((seen.heat||0)>0||((seen.heat||0)===0&&(seen.forgeEnd==='gone'||seen.forgeEnd==='dead')),
     'THE OFFERING: accepted feeds, or was perfectly intercepted (fed '+(seen.heat||0)+', '+seen.forgeEnd+')'+tag);
   say(seen.forgeEnd==='dead'||seen.forgeEnd==='gone','THE OFFERING: the forge died or sank ('+seen.forgeEnd+')'+tag);

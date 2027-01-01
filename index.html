@@ -2652,13 +2652,13 @@ const CLASSIC_WAVES=[
 // before the count is spent (see tickSets). hp: health against the ETYPES column,
 // authored, so that a level makes you stronger. sp: how fast they walk. keep: chest
 // carriers. lv.b: levels the wave's gems add up to. name: said by the banner.
-{n:150,dur:58,floor:28,hp:0.65,sp:0.72,mix:{chaser:1,swarm:0.12},elite:0,lv:{b:3,x:0},name:'THE DEAD WALK'},
-{n:225,dur:60,floor:38,hp:1.3,sp:0.85,keep:1,mix:{chaser:1,swarm:0.45},elite:0,lv:{b:3,x:0},name:'THE DEAD KEEP COMING'},
-{n:280,dur:62,floor:46,hp:2.2,sp:0.95,keep:1,mix:{chaser:0.8,swarm:0.7,spitter:0.14},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
-{n:340,dur:64,floor:55,hp:3.3,sp:1.08,keep:1,mix:{chaser:0.5,swarm:1.3,spitter:0.16,tank:0.05},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
+{n:200,dur:58,floor:28,hp:0.65,sp:0.72,mix:{chaser:1,swarm:0.12},elite:0,lv:{b:3,x:0},name:'THE DEAD WALK'},
+{n:300,dur:60,floor:38,hp:1.3,sp:0.85,keep:1,mix:{chaser:1,swarm:0.45},elite:0,lv:{b:3,x:0},name:'THE DEAD KEEP COMING'},
+{n:380,dur:62,floor:46,hp:2.2,sp:0.95,keep:1,mix:{chaser:0.8,swarm:0.7,spitter:0.14},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
+{n:460,dur:64,floor:55,hp:3.3,sp:1.08,keep:1,mix:{chaser:0.5,swarm:1.3,spitter:0.16,tank:0.05},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
 {boss:0,dur:90,adds:9},
 {n:400,dur:60,floor:42,hp:5.5,sp:1.0,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.16,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
-{n:350,dur:62,floor:42,hp:7.5,sp:1.0,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.12,burster:0.16,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
+{n:500,dur:46,floor:42,hp:7.5,sp:1.0,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.12,burster:0.16,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
 {n:450,dur:64,floor:48,hp:10,sp:1.1,keep:1,mix:{chaser:0.6,swarm:1,fireslug:0.1,spitter:0.14,bomber:0.1},elite:0.02,pattern:'pressure',lv:{b:1,x:0}},
 {n:450,dur:66,floor:46,hp:13,sp:1.1,keep:1,mix:{chaser:0.7,swarm:0.9,smasher:0.1,fireslug:0.08,burster:0.1,spitter:0.12,bomber:0.08},elite:0.02,pattern:'augur',event:'slagstorm',lv:{b:1,x:0}},
 {boss:1,dur:120},
@@ -2872,9 +2872,13 @@ function spawnAngle(){
   for(let i=1;i<SPAWN_GAP;i++){const a=i<SPAWN_GAP-1?phaseAngle(D):Math.random()*TAU,f=wedgeFill(a);if(f<bf){bf=f;best=a;}}
   return best;
 }
+// What the player really sees. The phone page draws its own window (G.view) on the TV-shaped
+// G.cam; crowds are counted and spawned by that window, whatever its shape.
+const seen=()=>G.view&&!G.arena&&!G.camLock?G.view:G.cam;
+const edgeGap=()=>G.view?22:Math.max(40,G.cam.w*0.08);
 // the off-screen point on the ray from the camera centre at angle ang
 function edgePointAt(ang){
-  const c=G.cam,m=Math.max(40,c.w*0.08),W=c.w/2+m,H=c.h/2+m;
+  const c=seen(),m=edgeGap(),W=c.w/2+m,H=c.h/2+m;
   const cs=Math.cos(ang),sn=Math.sin(ang);
   const t=Math.min(W/Math.max(1e-6,Math.abs(cs)),H/Math.max(1e-6,Math.abs(sn)));
   return {x:c.x+cs*t,y:c.y+sn*t};
@@ -12207,7 +12211,7 @@ function slugforgeTick(P,dt,alive){
   // and the bonus sinks with it
   const spent=P.ei>=P.events.length&&(!S||S.t<=0);
   if(spent&&live===0)Fg.graceT=(Fg.graceT||0)+dt;
-  if((spent&&live===0&&Fg.graceT>10)||G.waveT>def.dur*0.85){
+  if((spent&&live===0&&Fg.graceT>(def.floor?4:10))||G.waveT>def.dur*0.85){
     fe.dead=true;Fg.st='gone';
     flash('IT SINKS INTO THE SLAG');sfx('douse');
     addParticles(fe.x,fe.y,VOLC.lava,30,140);
@@ -12821,6 +12825,7 @@ function slotPayout(tier,x,y){
   const n=8+tier*6,per=Math.max(1,Math.round(total/n));
   for(let i=0;i<n;i++){
     const an=Math.random()*TAU,rr=6+Math.random()*26;
+    if(G.gems.length>gemSoftCap()){G.gems[(Math.random()*G.gems.length)|0].v+=per;continue;}
     G.gems.push({x:x+Math.cos(an)*rr,y:y+Math.sin(an)*rr,v:per,t:0});
   }
   flash(tier===2?'JACKPOT!':(tier===1?'LUCKY!':'A FEW GEMS...'));
@@ -13138,20 +13143,34 @@ function frontSide(){
 }
 // golden-ratio spread along the edge: a ragged line that fills in everywhere at once
 function frontPoint(side,j){
-  const c=G.cam,m=Math.max(40,c.w*0.08)+Math.random()*24,a=(((j*0.618034)%1)-0.5)*0.92;
+  const c=seen(),m=edgeGap()+Math.random()*24,a=(((j*0.618034)%1)-0.5)*0.92;
   if(side===0)return {x:c.x-c.w/2-m,y:c.y+a*c.h};
   if(side===1)return {x:c.x+c.w/2+m,y:c.y+a*c.h};
   if(side===2)return {x:c.x+a*c.w,y:c.y-c.h/2-m};
   return {x:c.x+a*c.w,y:c.y+c.h/2+m};
 }
 function nearCam(m){
-  const c=G.cam,w=c.w/2+m,h=c.h/2+m;let n=0;
+  const c=seen(),w=c.w/2+m,h=c.h/2+m;let n=0;
   for(const e of G.enemies)if(!e.dead&&Math.abs(e.x-c.x)<w&&Math.abs(e.y-c.y)<h)n++;
   return n;
 }
+// the same crowd for its area: a tall or a small picture against the 16:9 frame the floors were tuned on
+const viewK=()=>{const v=seen(),c=G.cam;return clamp(v.w*v.h/(c.w*c.w*0.5625),0.75,1.7);};
+// a body the hero has left behind comes round to an edge again, hp and all, so the
+// horde never trails off somewhere outside the picture
+function comeRound(max,m){
+  const c=seen(),w=c.w/2+m,h=c.h/2+m;
+  for(const e of G.enemies){
+    if(max<1)break;
+    if(e.dead||e.boss||e.forge||e.volcano||e.augurTarget||e.behemoth||e.slug||e.keeper||e.shed||e.msp!=null||e.fixed)continue;
+    if(Math.abs(e.x-c.x)<w&&Math.abs(e.y-c.y)<h)continue;
+    const pt=spawnPoint();if(!pt)return;
+    e.x=pt.x;e.y=pt.y;max--;
+  }
+}
 function tickSets(dt){
   const def=waveDef(G.wave),S=G.sets,s=curSet(),u=clamp((G.waveT-s.t0)/s.P,0,1),K=partyK();
-  const cap=Math.round(def.floor*K*1.8)+(G.wavePat?G.wavePat.capBonus:0);
+  const vk=viewK(),cap=Math.round(def.floor*K*1.8*Math.max(1,vk))+(G.wavePat?G.wavePat.capBonus:0);
   if(!s.told&&G.waveT>=s.crest-SET_TELL){
     s.told=true;s.side=frontSide();G.swell={side:s.side,t:0,dur:SET_TELL,broke:false};sfx('telegraph');
   }
@@ -13181,8 +13200,10 @@ function tickSets(dt){
   }
   // the drip along the envelope, and faster while the crowd is under its floor
   const rate=G.waveQuota/S.length*(1-s.share)/s.P*setEnv(u,s.cp)/setEnvInt(s.cp);
-  const floor=def.floor*K*clamp(0.3+G.waveT/12,0,1)*(u>s.cp&&!F?0.65:1);
-  G.setAcc=Math.min(4,(G.setAcc||0)+dt*(rate+(nearCam(8)<floor?REFILL*K:0)));
+  const floor=def.floor*K*vk*clamp(0.3+G.waveT/12,0,1)*(u>s.cp&&!F?0.65:1);
+  const thin=nearCam(8)<floor;G.roundT=(G.roundT||0)+dt;
+  if(G.roundT>0.25){G.roundT=0;if(thin)comeRound(Math.ceil(4*K),70);}
+  G.setAcc=Math.min(4,(G.setAcc||0)+dt*(rate+(thin?REFILL*K:0)));
   while(G.setAcc>=1&&G.waveSpawned<G.waveQuota&&G.enemies.length<cap){
     G.setAcc-=1;const pt=spawnPoint();if(pt)spawnWaveMob(pt,pickEnemyType());
   }
@@ -13205,8 +13226,12 @@ function bossCrowd(dt,def){
 }
 // the run opens with them already in sight, on a wide screen and on an upright phone
 function firstWalkers(){
-  const n=Math.round(14*partyK());
-  for(let i=0;i<n;i++){const a=(i+Math.random()*0.7)*TAU/n,r=112+Math.random()*46,e=spawnWaveMob({x:Math.cos(a)*r,y:Math.sin(a)*r*0.9},'chaser');e.sp*=0.75;}
+  const v=seen(),n=Math.round(14*partyK()*viewK());
+  for(let i=0;i<n;i++){
+    const a=(i+Math.random()*0.7)*TAU/n,k=0.78+Math.random()*0.16;let x=Math.cos(a)*v.w/2*k,y=Math.sin(a)*v.h/2*k;
+    const d=Math.hypot(x,y);if(d<78){x*=78/d;y*=78/d;}
+    const e=spawnWaveMob({x:v.x+x,y:v.y+y},'chaser');e.sp*=0.75;
+  }
 }
 function spawnKeeper(pt,def){
   const e=spawnEnemy('tank',pt.x,pt.y,1);
@@ -13229,20 +13254,14 @@ function tickLastFew(dt){
   // 1: they walk, because the party has something to spend on first. 2: nothing to
   // buy, so the end is not left to be looked for: they come round and run in.
   const s=nextSpot();G.lastFew=n>fewN()?0:s&&G.souls>=s.price?1:2;G.tailT+=dt;
-  if(G.lastFew===2)for(const e of G.enemies)if(!e.dead&&!e.boss&&!e.forge&&!e.volcano&&!e.augurTarget&&!e.behemoth&&!e.slug){
-    const c=G.cam;if(Math.abs(e.x-c.x)>c.w/2+60||Math.abs(e.y-c.y)>c.h/2+60){const pt=spawnPoint();if(pt){e.x=pt.x;e.y=pt.y;}}
-  }
+  // once the horde is thin nobody hangs back: a spitter that keeps its distance is a wave that never ends
+  G.closeIn=n<=3*fewN()&&G.lastFew!==1?1:0;
+  if(G.lastFew===2)comeRound(99,50);
   if(G.lastFew)G.fewT+=dt;
   if(G.fewT>FEW_HOLD||G.tailT>TAIL_MAX)return false;
   if(G.lastFew)return true;
   // stragglers out of sight come round to an edge of the screen
-  G.cleanT+=dt;
-  if(G.cleanT>3){
-    G.cleanT=0;const c=G.cam;
-    for(const e of G.enemies)if(!e.dead&&!e.boss&&!e.forge&&!e.volcano&&!e.augurTarget&&!e.behemoth&&!e.slug&&(Math.abs(e.x-c.x)>c.w*0.9||Math.abs(e.y-c.y)>c.h*1.1)){
-      const pt=spawnPoint();if(pt){e.x=pt.x;e.y=pt.y;}
-    }
-  }
+  G.cleanT+=dt;if(G.cleanT>0.5){G.cleanT=0;comeRound(6,60);}
   return true;
 }
 
@@ -13366,7 +13385,7 @@ function nextWave(){
   G.objective=null;
   const def=waveDef(G.wave);
   G.waveState='pre';G.waveT=0;G.cleanT=0;G.waveSpawned=0;G.wavePulses=[];
-  G.wavePat=null;G.sets=null;G.front=null;G.swell=null;G.setAcc=0;G.keepN=0;G.lastFew=0;G.fewT=0;G.tailT=0;G.xpK=0;
+  G.wavePat=null;G.sets=null;G.closeIn=0;G.front=null;G.swell=null;G.setAcc=0;G.keepN=0;G.lastFew=0;G.fewT=0;G.tailT=0;G.xpK=0;
   G.mobDmgAcc=0;G.fightT=0;G.killsWave=0;G.slotChest=null;G.reel=null;
   if(def.boss!==undefined)G.waveQuota=0;
   else{
@@ -14007,8 +14026,11 @@ function update(dt){
       }
     }
     else if(e.type==='spitter'){
-      if(dd<130)sp=-sp*0.6;
-      else if(dd<160)sp=0; { /* bile toad hop (tools/art/spitter.mjs): move in bursts on the sheet's launch/air frames (1,2), lifted by hopY (casts the ground shadow); sit on frame 0 while still */ const ph=((G.time*7+(e.id||0))%4+4)%4,air=ph>=1&&ph<3; if(sp!==0){sp=air?sp*2:0;e.hopY=air?6*Math.sin(Math.PI*(ph-1)/2):0;e.frameT=undefined;}else{e.hopY=0;e.frameT=0;} }
+      // it keeps its distance, but inside the picture, and not once the horde is thin (tickLastFew)
+      const far=G.view?Math.min(130,Math.min(G.view.w,G.view.h)*0.44):130;
+      if(G.closeIn);
+      else if(dd<far)sp=-sp*0.6;
+      else if(dd<far*1.23)sp=0; { /* bile toad hop (tools/art/spitter.mjs): move in bursts on the sheet's launch/air frames (1,2), lifted by hopY (casts the ground shadow); sit on frame 0 while still */ const ph=((G.time*7+(e.id||0))%4+4)%4,air=ph>=1&&ph<3; if(sp!==0){sp=air?sp*2:0;e.hopY=air?6*Math.sin(Math.PI*(ph-1)/2):0;e.frameT=undefined;}else{e.hopY=0;e.frameT=0;} }
       e.shootT-=dt;
       const range=Math.min(260,G.cam.h*0.46);
       if(e.shootT<=0&&dd<range&&tgt&&!(e.stunT>0)){

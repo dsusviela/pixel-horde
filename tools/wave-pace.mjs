@@ -1,4 +1,5 @@
 // THE WAVES at play: a moving bot with real hp, and what a player would feel.
+//   --screen 390x844: the phone page's window on that screen (tools/playtest/play.js, ptViewTick)
 //   node tools/wave-pace.mjs [--n 1] [--seeds 1,2,3] [--to 5] [--dmg 1] [--path destro] [--nobuy] [--root dir] [--v]
 // Reports, per wave: length, kills a minute, foes alive and on screen, the share of
 // time with nothing within 110 px, levels; per run: gaps between levels and between
@@ -59,9 +60,12 @@ export function run(seed){
   for(let i=0;i<N;i++){g.addPad();g.ev('joinPlayer')(i,0);}
   g.ev('startRun')('classic');const G=g.G;
   if(DMG!==1)g.call('m=>FOE_MUL.push(()=>m)',DMG);
+  const SC=String(opt('screen','')).split('x').map(Number);
+  if(SC.length===2){const z=SC[0]<SC[1]?165:175,s=Math.min(Math.min(SC[0],SC[1])/z,3.4);G.view={x:0,y:0,w:SC[0]/s,h:SC[1]/s};
+    g.ev('(()=>{const f=nearestEnemy;nearestEnemy=(x,y,r)=>f(x,y,G.aimScale&&!G.arena?Math.min(r,118/G.aimScale):r);})()');}
   const R={seed,rows:[],lv:[],news:[],buys:[],close:0,downs:0,end:'time',t:0};
   let w={w:G.wave,t:0,k:0,s:0,al:0,on:0,em:0,n:0,mx:0},t=0,low=[],dead=[],L=1,bought=0,chests=0,pick=0,souls=0,real=0;
-  const row=()=>{R.rows.push({w:w.w,sec:t-w.t,kpm:(G.kills-w.k)/Math.max(1,t-w.t)*60,kills:G.kills-w.k,alive:w.al/w.n,on:w.on/w.n,mx:w.mx,empty:w.em/w.n,lv:G.level,souls:(G.soulsTotal||0)-w.s});};
+  const row=()=>{R.rows.push({w:w.w,sec:t-w.t,kpm:(G.kills-w.k)/Math.max(1,t-w.t)*60,kills:G.kills-w.k,alive:w.al/w.n,on:w.on/w.n,mx:w.mx,empty:w.em/w.n,bare:w.bare||0,mr:w.mr||0,lv:G.level,souls:(G.soulsTotal||0)-w.s});};
   const tally=()=>G.players.reduce((a,p)=>a+p.maxhp+p.dmgMul*100+p.speedMul*100+Object.keys(p.weapons).length,0);
   while(t<MAXMIN*60){
     if(G.state==='levelup'){
@@ -73,7 +77,7 @@ export function run(seed){
       if(!p.dead){const q=p.hp/p.maxhp;if(q<0.3&&!low[i]){low[i]=1;R.close++;}if(q>0.5)low[i]=0;}
       if(p.dead&&!dead[i])R.downs++;dead[i]=p.dead;});
     const pc=G.pickups.length;
-    g.step(dt);g.ev('updateCamera')(dt);t+=dt;
+    g.step(dt);g.ev('updateCamera')(dt);t+=dt;if(G.view){const p=G.players[0];G.view.x+=(p.x-G.view.x)*Math.min(1,dt*7);G.view.y+=(p.y-G.view.y)*Math.min(1,dt*7);}
     if(G.level!==L){R.lv.push(t);R.news.push(t);L=G.level;}
     const by=G.yard?G.yard.buys:0;if(by!==bought){bought=by;R.news.push(t);R.buys.push(Math.round(t));}
     if(!!G.reel&&!chests){R.news.push(t);R.chests=(R.chests||0)+1;}chests=!!G.reel;
@@ -81,10 +85,10 @@ export function run(seed){
     if(G.wave!==w.w){row();w={w:G.wave,t,k:G.kills,s:G.soulsTotal||0,al:0,on:0,em:0,n:0,mx:0};if(G.wave>TO){R.end='reached '+G.wave;break;}}
     if(G.boss&&!G.boss.dead){const b=G.boss,p=G.players[0];if(R.bossRef!==b){R.bossRef=b;(R.bosses=R.bosses||[]).push(R.boss={boss:b.name,maxhp:Math.round(b.maxhp),waveDPS:Math.round(G.waveDPS),hero:Math.round(p.maxhp)});R.hits=[];R.b0=t;R.ph=p.hp;}
       if(p.hp<R.ph-3)R.hits.push(Math.round(t-R.b0)+':-'+Math.round(R.ph-p.hp)+(b.castName?'c':'')+(G.fx.some(f=>f.kind==='safe'&&f.t>0)?'S':'')+(b.ai&&b.ai.ringSafeT>0?'R':'')+'/'+(b.ai&&b.ai.cast||'')+'@'+Math.round(Math.hypot(p.x-b.x,p.y-b.y)));R.ph=p.hp;R.boss.left=Math.round(b.hp);R.boss.sec=Math.round(t-R.b0);}
-    if((G.waveState==='fight'&&!G.lastFew)||G.waveState==='boss'){
-      const c=G.cam,p=G.players.find(q=>!q.dead)||G.players[0];let al=0,on=0,cl=0;
-      for(const e of G.enemies){if(e.dead)continue;al++;if(Math.abs(e.x-c.x)<c.w/2&&Math.abs(e.y-c.y)<c.h/2)on++;if((e.x-p.x)**2+(e.y-p.y)**2<110*110)cl=1;}
-      w.al+=al;w.on+=on;w.em+=cl?0:1;w.n++;w.mx=Math.max(w.mx,al);
+    if(G.waveState==='fight'||G.waveState==='boss'){
+      const c=G.view&&!G.arena&&!G.camLock?G.view:G.cam,p=G.players.find(q=>!q.dead)||G.players[0];let al=0,on=0,cl=0;
+      for(const e of G.enemies){if(e.dead)continue;al++;if(Math.abs(e.x-c.x)<c.w/2+4&&Math.abs(e.y-c.y)<c.h/2+4)on++;if((e.x-p.x)**2+(e.y-p.y)**2<110*110)cl=1;}
+      w.al+=al;w.on+=on;w.em+=cl?0:1;w.bare=(w.bare||0)+(on?0:dt);if(!on)w.run=(w.run||0)+dt;else w.run=0;w.mr=Math.max(w.mr||0,w.run||0);w.n++;w.mx=Math.max(w.mx,al);
     }else if(!w.n)w.n=1e-9;
   }
   if(G.state!=='play'&&!R.end.startsWith('reached')){R.end=G.state+' in wave '+G.wave;row();}
@@ -103,7 +107,7 @@ if(import.meta.url===pathToFileURL(process.argv[1]).href){
   console.log(`n${N} dmg x${DMG} ${PATHS} to wave ${TO}: `+all.map(r=>r.end).join(' | '));
   const ws=[...new Set(all.flatMap(r=>r.rows.map(x=>x.w)))].sort((a,b)=>a-b);
   for(const w of ws){const q=all.flatMap(r=>r.rows.filter(x=>x.w===w)),m=f=>q.reduce((a,x)=>a+f(x),0)/q.length;
-    console.log(`  w${w} (${q.length}) ${m(x=>x.sec).toFixed(0)}s kills ${m(x=>x.kills).toFixed(0)} ${m(x=>x.kpm).toFixed(0)}/min alive ${m(x=>x.alive).toFixed(0)} (max ${m(x=>x.mx).toFixed(0)}) screen ${m(x=>x.on).toFixed(0)} empty ${(m(x=>x.empty)*100).toFixed(0)}% lv ${m(x=>x.lv).toFixed(1)} souls +${m(x=>x.souls).toFixed(0)}`);}
+    console.log(`  w${w} (${q.length}) ${m(x=>x.sec).toFixed(0)}s kills ${m(x=>x.kills).toFixed(0)} ${m(x=>x.kpm).toFixed(0)}/min alive ${m(x=>x.alive).toFixed(0)} (max ${m(x=>x.mx).toFixed(0)}) screen ${m(x=>x.on).toFixed(0)} empty ${(m(x=>x.empty)*100).toFixed(0)}% bare ${m(x=>x.bare).toFixed(1)}s (longest ${m(x=>x.mr).toFixed(1)}) lv ${m(x=>x.lv).toFixed(1)} souls +${m(x=>x.souls).toFixed(0)}`);}
   const g3=mean(r=>gaps(r.lv,Math.min(180,r.t)).avg),bossT=r=>{const f=r.rows.filter(x=>x.w<5);return f.reduce((a,x)=>a+x.sec,0);};
   console.log(`  levels: every ${g3.toFixed(0)}s in the first 3 min; longest gap before wave 5 ${mean(r=>gaps(r.lv,bossT(r)).max).toFixed(0)}s, after ${mean(r=>gaps(r.lv,r.t,bossT(r)).max).toFixed(0)}s; anything new: longest gap ${mean(r=>gaps(r.news,r.t).max).toFixed(0)}s, every ${mean(r=>gaps(r.news,r.t).avg).toFixed(0)}s`);
   console.log(`  wave 5 starts ${(mean(bossT)/60).toFixed(1)} min; close calls ${mean(r=>r.close).toFixed(1)}, downs ${mean(r=>r.downs).toFixed(1)}, second lives used ${mean(r=>r.lives).toFixed(1)}; souls ${mean(r=>r.soulsTotal).toFixed(0)} earned, ${mean(r=>r.souls).toFixed(0)} left, ${mean(r=>r.buys.length).toFixed(1)} buys; chests ${mean(r=>r.chests||0).toFixed(1)}, rare drops ${mean(r=>r.rares||0).toFixed(1)}`);

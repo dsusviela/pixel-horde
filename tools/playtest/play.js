@@ -79,18 +79,8 @@ render=function(){
   for(const t of G.texts)if(t.big&&!t.pt){t.pt=1;t.size=(t.size||7)*0.72;} // the closer camera blows the numbers up too
   try{ptRender0();}finally{G.cam=c;if(thin){for(let i=n;i<G.particles.length;i++)all.push(G.particles[i]);G.particles=all;}}
 };
-// foes walk in from outside BOTH cameras, or a tall phone would see them appear
-const ptFront0=frontPoint;
-frontPoint=function(side,j){
-  const c=G.cam,v=PT.view;G.cam={x:c.x,y:c.y,w:2*Math.max(c.w/2,Math.abs(v.x-c.x)+v.w/2-14),h:2*Math.max(c.h/2,Math.abs(v.y-c.y)+v.h/2-14)};
-  try{return ptFront0(side,j);}finally{G.cam=c;}
-};
-const ptSpawn0=spawnPoint;
-spawnPoint=function(){
-  const c=G.cam,v=PT.view;if(G.arena)return ptSpawn0();
-  G.cam={x:c.x,y:c.y,w:2*Math.max(c.w/2,Math.abs(v.x-c.x)+v.w/2-14),h:2*Math.max(c.h/2,Math.abs(v.y-c.y)+v.h/2-14)};
-  try{return ptSpawn0();}finally{G.cam=c;}
-};
+// foes are counted and spawned by this window (seen() in index.html), not by the TV frame
+G.view=PT.view;
 // The game's rule is that spells only reach what is on the screen (0.55 of the TV frame's
 // height). A phone held upright is narrower than that, so in the open the reach is cut to about what it shows
 const ptNearest0=nearestEnemy;

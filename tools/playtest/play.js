@@ -237,10 +237,12 @@ renderHUD=function(){
   for(const f of PT.feed){g.globalAlpha=Math.min(1,f.t);text(g,f.str,px,py+2,11,f.col);py+=14;}
   g.globalAlpha=1;
   // what is off your screen: fallen friends, friends, the boss, the lucky chest
-  const v=PT.view,edge=(x,yw,col,r,lab)=>{
+  const v=PT.view,taken=[],edge=(x,yw,col,r,lab)=>{
     const sx=(x-v.x)*v.s+W/2,sy=(yw-v.y)*v.s+H/2;
     if(sx>0&&sy>0&&sx<W&&sy<H)return;
-    const ax=clamp(sx,I.l+20,W-I.r-20),low=PT.stick.id!==null&&Math.abs(ax-PT.stick.ox)<96?Math.max(H*0.5,Math.min(H-I.b-22,PT.stick.oy-74)):H-I.b-22,ay=clamp(sy,hud+16,low),an=Math.atan2(sy-ay,sx-ax);
+    const ax=clamp(sx,I.l+20,W-I.r-20),low=PT.stick.id!==null&&Math.abs(ax-PT.stick.ox)<96?Math.max(H*0.5,Math.min(H-I.b-22,PT.stick.oy-74)):H-I.b-22,up=sy>H/2?-1:1;let ay=clamp(sy,hud+16,low);
+    for(let n=0;n<4&&taken.some(t=>Math.abs(t[0]-ax)<90&&Math.abs(t[1]-ay)<(lab&&t[2]?34:16));n++)ay+=up*18; // two arrows for one corner stand apart
+    taken.push([ax,ay,lab]);const an=Math.atan2(sy-ay,sx-ax);
     g.save();g.translate(ax,ay);g.rotate(an);g.fillStyle=col;g.strokeStyle='rgba(0,0,0,0.7)';g.lineWidth=2;
     g.beginPath();g.moveTo(r,0);g.lineTo(-r*0.7,-r*0.8);g.lineTo(-r*0.7,r*0.8);g.closePath();g.stroke();g.fill();g.restore();
     if(lab)ptLine(g,lab,ax-Math.sign(ax-W/2)*r,ay+r+14>H-I.b?ay-r-14:ay+r,13,col==='#a76bff'?'#e6d6ff':col,110,ax<W/2?'left':'right');
@@ -253,7 +255,12 @@ renderHUD=function(){
   if(G.slotChest)edge(G.slotChest.x,G.slotChest.y,'#ffd23e',13,ptL('CHEST','COFRE'));
   const kp=G.enemies.find(e=>e.keeper&&!e.dead);if(kp)edge(kp.x,kp.y,'#ffd23e',11,ptL('CHEST','COFRE'));
   if(G.yard&&!G.arena&&!G.descent){
-    if(G.lastFew&&G.waveState==='fight')for(const e of G.enemies)if(!e.dead)edge(e.x,e.y,'#d8c9a3',7);
+    // the last ones: an upright phone sees half as far to the sides as the TV, so the arrows start
+    // a little earlier than the game's, when a dozen are left and none of them is in the picture
+    if(G.waveState==='fight'&&G.waveSpawned>=G.waveQuota){
+      const L=G.enemies.filter(e=>!e.dead&&!e.keeper);
+      if(G.lastFew||L.length<=12&&!L.some(e=>Math.abs(e.x-v.x)<v.w/2&&Math.abs(e.y-v.y)<v.h/2))for(const e of L.sort((a,c)=>dist2(a.x,a.y,v.x,v.y)-dist2(c.x,c.y,v.x,v.y)).slice(0,5))edge(e.x,e.y,'#fff0c0',9);
+    }
     const n=nextSpot();for(const q of G.yard.spots)if(q.price!=null&&G.souls>=q.price)edge(q.x,q.y,'#a76bff',q===n?14:9,q===n?tr(SPOTS[q.id].name):null);
     ptAltars(g,W,H,hud+10);
   }

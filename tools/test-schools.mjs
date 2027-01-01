@@ -504,6 +504,12 @@ if(PATHS.indexOf('storm')>=0){
   const raw=ev('rawDmg'),ids=['destro','stone','storm'].flatMap(s=>[ev('SCHOOLS')[s].basic].concat(ev('SCHOOLS')[s].actives)),bad=[];
   for(const id of ids)for(let l=2;l<=8;l++)if(raw(id,l)<raw(id,l-1)-1e-9)bad.push(id+l);
   say(!bad.length&&ids.every(id=>raw(id,1)/U<15),'growth: every first level reads in small numbers and no level ever hits softer'+bad);
+  // the same ten sparks, shake and light from one spell, by its level: each tier more than the last, and nothing at work changes nothing
+  const show=(lv,evo)=>{p.weapons={lavaray:{lv,evo,t:9,ang:0}};let n=0;for(let i=0;i<10;i++){G.particles=[];ev('setSrc')('lavaray');ev('addParticles')(0,0,'#fff',10,50);ev('setSrc')(null);n+=G.particles.length;}G.shake=0;ev('setSrc')('lavaray');ev('shakeBy')(4);ev('setSrc')(null);return [n,G.shake];};
+  const L=[show(1),show(3),show(5),show(6,true)];G.particles=[];ev('setSrc')(null);ev('addParticles')(0,0,'#fff',10,50);ev('setSrc')(null);
+  say(L.every((v,i)=>!i||v[0]>L[i-1][0]&&v[1]>L[i-1][1])&&L[0][0]<=32&&L[0][1]===0&&L[3][0]===100&&G.particles.length===10,'looks: sparks and shake climb four steps with the level ('+L.map(v=>v[0]).join(' ')+')');
+  p.weapons={lavaray:{lv:1,evo:false,t:9,ang:0}};const said=[];for(let l=2;l<=6;l++){G.texts.length=0;ev('applyOffer')(p,{kind:'up',id:'lavaray'});said.push(G.texts.filter(t=>t.str==='LAVA RAY GREW').length);}
+  say(said.join('')==='01010','looks: a spell says once that it grew, at levels 3 and 5 ('+said+')');
   for(let i=0;i<40;i++)p.speedMul=ev('speedUp')(p,0.1);say(p.speedMul===1.45&&['stone','destro','storm'].map(s=>ev('SCHOOLS')[s].body.speed).join()==='62,68,76','speed: Stone, Destruction, Storm in that order, and no boost goes past 1.45');
 }
 

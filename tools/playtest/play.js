@@ -143,7 +143,7 @@ function ptAltars(g,W,H,top){
 }
 // the purse and what it is for, at the top right: the bottom belongs to the thumb
 function ptPurse(g,x,y,w){
-  const n=nextSpot(),pop=clamp(G.soulPop/0.25,0,1),brief=!!G.arena||!n;
+  const n=goalSpot(),pop=clamp(G.soulPop/0.25,0,1),brief=!!G.arena||!n;
   g.fillStyle='rgba(18,12,24,0.62)';g.fillRect(x,y-3,w,brief?22:42);
   const cx=x+11,cy=y+8,r=6+2*pop;g.fillStyle='#c9a4ff';g.beginPath();g.moveTo(cx,cy-r);g.lineTo(cx+r*0.7,cy);g.lineTo(cx,cy+r);g.lineTo(cx-r*0.7,cy);g.closePath();g.fill();
   const nm=String(G.souls);text(g,nm,x+21,y,16,pop>0.5?'#ffffff':'#e0ccff');text(g,'SOULS',x+25+uiTextW(nm,16),y+3,12,'#b9ad98');

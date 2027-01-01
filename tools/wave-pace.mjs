@@ -1,6 +1,6 @@
 // THE WAVES at play: a moving bot with real hp, and what a player would feel.
 //   --screen 390x844: the phone page's window on that screen (tools/playtest/play.js, ptViewTick)
-//   node tools/wave-pace.mjs [--n 1] [--seeds 1,2,3] [--to 5] [--dmg 1] [--path destro] [--nobuy] [--root dir] [--v]
+//   node tools/wave-pace.mjs [--n 1] [--seeds 1,2,3] [--to 5] [--dmg 1] [--path destro] [--nobuy] [--god] [--root dir] [--v]
 // Reports, per wave: length, kills a minute, foes alive and on screen, the share of
 // time with nothing within 110 px, levels; per run: gaps between levels and between
 // new things (a level, a chest, a buy, a pickup), souls, close calls, downs, the end.
@@ -38,6 +38,7 @@ export function drive(g,p,i,t,o={}){
   let goal=null;
   const Y=G.yard;
   if(Y&&!o.nobuy&&G.waveState!=='boss')for(const s of Y.spots){if(s.off||s.price==null||G.souls<s.price)continue;
+    const big=Y.spots.find(q=>q.id==='forge');if(big&&big!==s&&big.price!=null&&!big.rank&&G.souls>big.price*0.35&&!o.spend)continue; // it saves for the forge
     const d=Math.hypot(s.x-p.x,s.y-p.y);if(!goal||s.price<goal.s.price)goal={x:s.x,y:s.y,d,s};}
   if(G.slotChest)goal={x:G.slotChest.x,y:G.slotChest.y,d:0};
   const rare=G.pickups.find(k=>!k.dead&&Math.hypot(k.x-p.x,k.y-p.y)<220&&!(k.type==='heart'&&p.hp>p.maxhp*0.8));
@@ -73,6 +74,7 @@ export function run(seed){
       for(let i=0;i<N;i++)g.press(i,0);g.step(dt);for(let i=0;i<N;i++)g.release(i,0);g.step(dt);real+=2*dt;continue;}
     if(G.state==='slot'){g.step(dt);real+=dt;continue;}
     if(G.state!=='play')break;
+    if(opt('god',false))for(const p of G.players)p.hp=p.maxhp; // does the run hold together to the end?
     G.players.forEach((p,i)=>{const v=p.dead?[0,0]:drive(g,p,i,t,{nobuy:!!opt('nobuy',false)});g.pads[i].axes[0]=v[0];g.pads[i].axes[1]=v[1];
       if(!p.dead){const q=p.hp/p.maxhp;if(q<0.3&&!low[i]){low[i]=1;R.close++;}if(q>0.5)low[i]=0;}
       if(p.dead&&!dead[i])R.downs++;dead[i]=p.dead;});

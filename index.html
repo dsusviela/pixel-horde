@@ -2752,7 +2752,8 @@ const CLASSIC_GROWTH=[2.6,2.6,1.8];
 // absorb AoE with little overkill, so the saturated waveDPS read jumped ~2×
 // closer to true throughput and every ρ had to come down with it.
 // Slagmaw 0.75 -> 0.36 with THE WAVES: a crowd of 45 flatters every area spell, he is one body.
-const CLASSIC_RHO=[0.75,0.36,1.2,1.85]; // v3 slots: hulk (unmeasured, borrows slagmaw's), slagmaw, pyraxis, worldeater
+// Pyraxis and the Worldeater follow in step (1.2, 1.85 before) until waves 11-20 get their own crowds.
+const CLASSIC_RHO=[0.75,0.36,0.75,1.1]; // hulk, slagmaw, pyraxis, worldeater
 // classic and rush share the wave machine, the arena and the boss roster
 const waveTable=()=>G.mode==='rush'?RUSH_WAVES:CLASSIC_WAVES;
 const waveCount=()=>waveTable().length;
@@ -8832,7 +8833,7 @@ function moveFont(e,x,y){
   sfx('douse');
 }
 const PYRAXIS={
- id:'pyraxis',name:'PYRAXIS',hp:18000,hpClassic:152000,r:22,sp:26,dmg:26,xp:400,
+ id:'pyraxis',name:'PYRAXIS',hp:18000,hpClassic:95000,r:22,sp:26,dmg:26,xp:400,
  spr:pyraxisSprite,scale:2,barCol:'#ff7a1a',phaseCount:3,gates:[0.66,0.33],minCasts:3,
  transName:'THE HEART CRACKS',
  aiInit:()=>({mode:'intro',t:2.5,cast:null,castT:0,castLen:0,smashT:5,sonsT:6,brandT:13,showerT:9,creepT:6,meltT:18,fontT:12,fontI:0,unmakeT:0.55,crown:null}),
@@ -9180,7 +9181,7 @@ function armGaze(e,cast,active,pct){
   sfx('gazeopen');subFlash('BREAK LINE OF SIGHT — USE THE PILLARS',cast);
 }
 const WORLDEATER={
- id:'worldeater',name:'THE WORLDEATER',hp:24000,hpClassic:200000,r:22,sp:28,dmg:28,xp:700,
+ id:'worldeater',name:'THE WORLDEATER',hp:24000,hpClassic:125000,r:22,sp:28,dmg:28,xp:700,
  spr:worldeaterSpr[0],scale:2,barCol:'#ffb62e',phaseCount:4,gates:[0.72,0.45,0.20],minCasts:3,
  transName:'IT REMEMBERS',
  aiInit:()=>({mode:'intro',t:2.5,cast:null,castT:0,castLen:0,pal:0,
@@ -12286,7 +12287,7 @@ function slugforgeTick(P,dt,alive){
   // and the bonus sinks with it
   const spent=P.ei>=P.events.length&&(!S||S.t<=0);
   if(spent&&live===0)Fg.graceT=(Fg.graceT||0)+dt;
-  if((spent&&live===0&&Fg.graceT>(def.floor?4:10))||G.waveT>def.dur*0.85){
+  if((spent&&live===0&&Fg.graceT>(def.floor?4:10))||G.waveT>def.dur*0.85||G.fewT>FEW_BOUNTY){
     fe.dead=true;Fg.st='gone';
     flash('IT SINKS INTO THE SLAG');sfx('douse');
     addParticles(fe.x,fe.y,VOLC.lava,30,140);
@@ -12504,7 +12505,8 @@ function augurTick(P,dt,alive){
   const A=P.aug,e=A.e,def=waveDef(G.wave);
   if(!e||e.dead){P.aug=null;return;}
   // unbroken at 85% of the wave: it sinks, and the bonus sinks with it
-  if(G.waveT>def.dur*0.85){
+  // (nor does a bounty keep the wave waiting once it stands there alone)
+  if(G.waveT>def.dur*0.85||G.fewT>FEW_BOUNTY){
     e.dead=true;A.st='gone';
     flash('IT SINKS INTO THE SLAG');sfx('douse');
     addParticles(e.x,e.y,VOLC.lava,30,140);
@@ -13042,16 +13044,17 @@ function renderWavePattern(ctx,W2V,vw,vh){
 // a fixed place: stand on an altar until its ring closes. Movement stays the only
 // input. One pot of souls and one boon for the whole party, so nobody races a
 // friend; prices grow with the party exactly as the horde does (partyK).
-const partyK=()=>0.65+0.35*Math.max(1,G.players.length);
+const partyK=()=>0.5+0.5*Math.max(1,G.players.length);
 const YARD_W=1000,YARD_H=640,SPOT_R=17,SPOT_HOLD=0.9;
 // p: base price per rank (solo). wake: the wave whose end opens the place.
 const SPOTS={
   hp:{x:0,y:-66,name:'THICK SKIN',desc:'+30 MAX HP',p:[70,170,330,550],give:p=>{p.maxhp+=30;if(!p.dead)p.hp=Math.min(p.maxhp,p.hp+60);}},
   feet:{x:150,y:-36,name:'SWIFT FEET',desc:'WALK 10% FASTER',p:[90,210,400],give:p=>{p.speedMul=Math.min(1.9,p.speedMul+0.1);}},
   cast:{x:-150,y:-36,name:'QUICK HANDS',desc:'SPELLS 12% FASTER',p:[130,280,480,750],give:p=>{p.haste=(p.haste||1)+0.12;}},
-  // the first boss falls and the chest opens; the forge wakes two waves later
+  // the forge wakes early and costs a wave's souls: the one thing worth saving for.
+  // the chest opens when the first boss falls
   chest:{x:-150,y:112,wake:5,name:'THE HUNGRY CHEST',desc:'ONE BOSS POWER, AT RANDOM',p:[150,190,240,300,370,450]},
-  forge:{x:150,y:112,wake:7,name:'THE SOUL FORGE',desc:'YOUR BEST SPELL HITS TWICE AS HARD',p:[400,650,950]},
+  forge:{x:150,y:112,wake:2,name:'THE SOUL FORGE',desc:'YOUR BEST SPELL HITS TWICE AS HARD',p:[420,900,1500]},
   life:{x:0,y:128,name:'SECOND LIFE',desc:'RISE ONCE WHEN YOU FALL',p:[160,320,520,750],give:null}
 };
 function openYard(){
@@ -13186,6 +13189,11 @@ function soulKill(e){
   }
 }
 // the next thing to look forward to in the yard: the cheapest boon not yet paid
+// what the purse counts toward: the forge while it is open and cold, else the cheapest
+function goalSpot(){
+  const f=G.yard&&G.yard.spots.find(s=>s.id==='forge');
+  return f&&f.price!=null&&!f.rank?f:nextSpot();
+}
 function nextSpot(){
   let b=null;const Y=G.yard;if(Y)for(const s of Y.spots)if(s.price!=null&&(!b||s.price<b.price))b=s;
   return b;
@@ -13327,14 +13335,14 @@ function spawnWaveMob(pt,type){
 }
 // the last few walk: the party may spend, rest and end the wave when it wants to.
 // After a while they are hunted as before, so a wave can never hang.
-const fewN=()=>4+Math.max(1,G.players.length),FEW_WALK=10,FEW_HOLD=26,TAIL_MAX=45;
+const fewN=()=>4+Math.max(1,G.players.length),FEW_WALK=10,FEW_BOUNTY=9,FEW_HOLD=26,TAIL_MAX=45;
 function tickLastFew(dt){
   let n=0;for(const e of G.enemies)if(!e.dead&&!e.boss)n++;
   // 1: they walk for ten seconds, because the party has something to spend on first.
   // 2: nothing to buy, or time is up: they come round and run in, nobody has to look for them.
   const s=nextSpot();G.lastFew=n>fewN()?0:s&&G.souls>=s.price&&G.fewT<FEW_WALK?1:2;G.tailT+=dt;
   // once the horde is thin nobody hangs back: a spitter that keeps its distance is a wave that never ends
-  G.closeIn=n<=3*fewN()&&G.lastFew!==1?1:0;
+  G.closeIn=G.lastFew===1?0:n<=3*fewN()?2:G.tailT>6?1:0; // 2: and they run
   if(G.lastFew===2)comeRound(99,50);
   if(G.lastFew)G.fewT+=dt;
   if(G.fewT>FEW_HOLD||G.tailT>TAIL_MAX)return false;
@@ -13427,7 +13435,7 @@ function renderWaveTide(vw,vh){
 // bottom left: the purse, and what it is for. Top centre: the road to the next boss.
 function renderSoulHud(ctx,vw,vh,k,F){
   if(!G.yard)return;
-  const x=8*k,y=vh-34*k,pop=clamp(G.soulPop/0.25,0,1),n=nextSpot();
+  const x=8*k,y=vh-34*k,pop=clamp(G.soulPop/0.25,0,1),n=goalSpot();
   ctx.fillStyle='rgba(26,15,8,0.55)';ctx.fillRect(4*k,y-3*k,(G.arena?84:190)*k,(G.arena?20:32)*k);
   ctx.fillStyle='#c9a4ff';const cx=x+5*k,cy=y+7*k,r=(5+2*pop)*k;
   ctx.beginPath();ctx.moveTo(cx,cy-r);ctx.lineTo(cx+r*0.7,cy);ctx.lineTo(cx,cy+r);ctx.lineTo(cx-r*0.7,cy);ctx.closePath();ctx.fill();
@@ -13469,7 +13477,7 @@ function nextWave(){
   if(def.boss!==undefined)G.waveQuota=0;
   else{
     const n=Math.max(1,G.players.length);
-    G.waveQuota=Math.round(def.n*(0.65+0.35*n));
+    G.waveQuota=Math.round(def.n*(def.floor?partyK():0.65+0.35*n));
     // a pattern wave thins the base drip and drops the generic SURGE pulses:
     // the pattern IS the choreography
     if(G.mode==='classic'&&def.pattern){
@@ -13979,7 +13987,7 @@ function update(dt){
     const dd=Math.sqrt(bd)||1;
     let vx=tgt?(tgt.x-e.x)/dd:0,vy=tgt?(tgt.y-e.y)/dd:0;
     let sp=e.sp;
-    if(!e.boss&&!e.hunted&&sp>0&&e.msp==null&&!e.slug){if(G.lastFew===1)sp=Math.min(sp,20);else if(G.closeIn)sp=Math.max(sp,dd>120?105:72);} // the last few (tickLastFew)
+    if(!e.boss&&!e.hunted&&sp>0&&e.msp==null&&!e.slug){if(G.lastFew===1)sp=Math.min(sp,20);else if(G.closeIn===2)sp=Math.max(sp,dd>120?105:72);} // the last few (tickLastFew)
     if(hazardAt(e.x,e.y)==='mud')sp*=0.6;
     // chilled: frost relics and frost bosses both slow through this
     if(e.slowT>0){e.slowT-=dt;sp*=e.slow;}else e.slow=1;

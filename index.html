@@ -4607,7 +4607,7 @@ definePath('storm',{
       sfx('stclap');c.crText(c.ox,c.oy);
     },
     wire(p,c){
-      const reach=80+c.lv*15,max=c.mod!==EVO_NONE&&!c.alt?2:1;
+      const reach=(80+c.lv*15)*(c.alt?0.6:1),max=c.mod!==EVO_NONE&&!c.alt?2:1;
       if(!nearestEnemy(p.x,p.y,300))return false;
       let mine=null,n=0,far=0;
       for(const f of G.fx)if(f.kind==='strod'&&f.own===p&&f.t>0.3){n++;mine=f;if(dist2(f.x,f.y,p.x,p.y)>reach*reach)far++;}
@@ -4675,8 +4675,8 @@ definePath('storm',{
       tick(f,dt){
         const o=f.own,R2=f.r*f.r;
         if(f.snap&&!o.dead&&f.t>0.3&&f.dur-f.t>0.4&&dist2(f.x,f.y,o.x,o.y)>R2){ // SNAPWIRE
-          foesOnLine(f.x,f.y,o.x,o.y,17,e=>damageEnemy(e,f.dps*2.6,o));
-          G.fx.push({kind:'stline',x:f.x,y:f.y,x1:f.x,y1:f.y,x2:o.x,y2:o.y,w:16,seed:f.seed,t:0.42,dur:0.42});
+          foesOnLine(f.x,f.y,o.x,o.y,24,e=>damageEnemy(e,f.dps*2.6*(e.boss?1.4:1),o));
+          G.fx.push({kind:'stline',x:f.x,y:f.y,x1:f.x,y1:f.y,x2:o.x,y2:o.y,w:24,seed:f.seed,t:0.42,dur:0.42});
           shakeBy(3);sfx('stline');f.t=0;return;
         }
         if((f.tick-=dt)>0)return;
@@ -4954,7 +4954,7 @@ definePath('stone',{
       sp:{g:0.38,e:1.2,d1:50,a:26,b:0,c:0.95,r:0.95,h:1,hp:0,fx:'stones'}},
     wall:{name:'RAISE WALL',col:'#a08d78',max:6,desc:'a wall between you and the horde; friends behind it are shielded',
       evoName:'RAMPART',evoDesc:'a long wall that grinds what leans on it',
-      alt:{name:'MARCHING WALL',desc:'the wall walks forward and ploughs the horde away',dmg:1.1},
+      alt:{name:'MARCHING WALL',desc:'the wall walks forward and ploughs the horde away',dmg:1.9},
       sp:{d1:28,a:28,b:0,c:3.8,r:0.94,h:1,hp:0,fx:'wall'}},
     boulder:{name:'ROLLING BOULDER',col:'#c49a6c',max:6,desc:'a boulder bowls a lane through them; bigger when you stand firm',
       evoName:'LANDSLIDE',evoDesc:'the whole hillside comes along',
@@ -5045,7 +5045,7 @@ definePath('stone',{
       shakeBy(6);pflash(0.35,STONE.tan);setSlow(0.1);addText(p.x,p.y-16,'THE MOUNTAIN WAKES',STONE.lit);sfx('stmountain');
     }
   },
-  bulletHit(b,e){stBits(b.x,b.y,5,90);if(lvOf(b.owner,'stones')>2)foesIn(b.x,b.y,26,o=>{if(o!==e)damageEnemy(o,b.dmg*0.5,b.owner);}); // a young stone hits one foe
+  bulletHit(b,e){stBits(b.x,b.y,5,90);if(b.src!=='stones'||lvOf(b.owner,'stones')>2)foesIn(b.x,b.y,26,o=>{if(o!==e)damageEnemy(o,b.dmg*0.5,b.owner);}); // a young stone hits one foe
     knockFoe(e,Math.atan2(b.vy,b.vx),30);sfx('stcrack');},
   bulletDraw(g,b,x,y){const k=b.lk===undefined?1:b.lk;stSlab(g,x,y+5,4+k*1.5,6+k*2.5,((b.x*0.1)|0)&7);},
   fx:{

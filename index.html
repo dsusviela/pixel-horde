@@ -3580,8 +3580,9 @@ const painMul=lv=>1+Math.floor(0.4*(lv-1)),lanceLen=lv=>90+lv*26;
 // what an evolution does beyond evoMod: [first form, second form]. A claw all the way round hits a little softer
 const EVO_DMG={rend:[0.7,1]},EVO_SIZE={rend:[1,1.05],heartburst:[1.2,1],briar:[1.35,1],strangle:[1.4,1],lifebloom:[1.35,1],twindawn:[1.2,1.35]};
 const evoPart=(T,id,mod)=>mod===EVO_NONE||!T[id]?1:T[id][mod.alt?1:0];
+const FWAVE_R=[42,50,60,86,114,128,142,156],FWAVE_W=[0.3,0.4,0.51,0.63,0.75,0.81,0.87,0.93]; // FLAME WAVE: how far and how wide (radians each side). A puff at first, a wave from level 4
 const RAD={ // px, before an evolution's own size. They start small and every level is a wider one
-  stones:lv=>30+lv*5,flashst:lv=>17+lv*2.6,fwave:lv=>44+lv*14,
+  stones:lv=>30+lv*5,flashst:lv=>17+lv*2.6,fwave:lv=>FWAVE_R[Math.min(8,lv)-1],
   meteor:lv=>16+lv*4,eblast:lv=>28+lv*4,mirage:lv=>44+lv*4,decay:lv=>auraRad('decay',lv),plague:lv=>36+lv*3,
   fnova:lv=>52+lv*5,blizzard:lv=>40+lv*4,clap:lv=>34+lv*10,wall:lv=>14+lv*6.2,boulder:lv=>3.2+lv,swell:lv=>26+lv*6,
   rend:lv=>47+lv*3.5,heartburst:lv=>50+lv*4.5,briar:lv=>15+lv*0.6,strangle:lv=>26+lv*1.5,lifebloom:lv=>36+lv*2,twindawn:lv=>38+lv*3.5
@@ -3607,7 +3608,7 @@ function auraRad(id,lv){return id==='decay'?((36+lv*5)*Math.min(1.1,0.66+0.08*lv
 // CONSTANT FLAME's fan: reach and spread both climb, so the card goes from a
 // short defensive puff to a wide torrent that clears a lane in front of you.
 // `len` is the distance the sparks live for, `half` the half-angle of the fan.
-function coneGeom(lv){return {len:42+lv*14,half:0.26+lv*0.055};}
+function coneGeom(lv){return {len:lv<4?34+lv*12:42+lv*14,half:0.26+lv*0.055};}
 // METEOR SHOWER's landing: shake, smoke, embers, and a scorch mark that
 // outlives the impact so the ground remembers. Lives here (not at the cast
 // site) because the stone detonates wherever its flight actually ends —
@@ -4121,7 +4122,7 @@ function knotAhead(x,y,a,R,half,full){
   return best===null?null:{a:best,n:bn,far};
 }
 PATH_CAST.fwave=(p,c)=>{
-  const v=p.pv;let R=RAD.fwave(c.lv)*c.mod.size*(c.mod!==EVO_NONE&&!c.alt?1.2:1);const half=c.mod!==EVO_NONE&&!c.alt?1:0.45+0.06*c.lv,face=Math.atan2(p.faceY,p.faceX);
+  const v=p.pv;let R=RAD.fwave(c.lv)*c.mod.size*(c.mod!==EVO_NONE&&!c.alt?1.2:1);const half=c.mod!==EVO_NONE&&!c.alt?1:FWAVE_W[Math.min(8,c.lv)-1],face=Math.atan2(p.faceY,p.faceX);
   const k=c.echo?v.lastHeat||0:v.heat||0,at=c.echo||v.hot?knotAhead(c.ox,c.oy,face,R*0.9,1.5,k>=0.8):null;
   if(!at)return weakShot(p,c,{col:'#ff9a5a',trail:true,trailCol:'#ff5a3d'});
   R=Math.max(R,at.far); // it reaches out for a giant
@@ -6491,7 +6492,7 @@ function dsTongues(g,L,al){
 }
 PATH_FX.dsflame={ // CONSTANT FLAME: a breath of fire fanning out of the hero
   draw(g,f,x,y,k){
-    const u=1-k,L=[],c0=u*u*f.r*0.2,w=(1-Math.max(0,u-0.6)*2.2)*[0.75,0.9,1,1.2][tierOf(f)],n=[3,4,6,9][tierOf(f)],fl=Math.floor(G.time*20);
+    const u=1-k,L=[],c0=u*u*f.r*0.2,w=(1-Math.max(0,u-0.6)*2.2)*[0.6,0.8,1,1.2][tierOf(f)],n=[3,3,6,9][tierOf(f)],fl=Math.floor(G.time*20);
     for(let i=0;i<n;i++){const s=(i/(n-1)*2-1),a=f.ang+s*f.half*1.05,d=(c0+6)*(1-0.15*Math.abs(s)),l=f.r*(0.34+0.5*Math.sqrt(u))*(0.75+0.35*h2(i,f.seed,fl));
       L.push([x+Math.cos(a)*d,y+Math.sin(a)*d,a,Math.min(l,f.r*1.08-d),(7+9*Math.sqrt(u))*w]);}
     dsTongues(g,L,1); // it thins out, it does not turn to haze

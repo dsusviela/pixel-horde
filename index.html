@@ -5128,7 +5128,7 @@ definePath('stone',{
       if(v.root>0.3)giveArmour(p,(r?PASSIVES.bedrock.vals[r-1]:0.1)*v.root,0.15);
       if(r&&v.root>0.5)for(const q of G.players)if(q!==p&&!q.dead&&inLee(p.x,p.y,v.th[0],v.th[1],q,LEE_R))giveArmour(q,PASSIVES.bedrock.vals[r-1]*v.root,0.15);
     },
-    power:(p,id)=>(p.pas.weight?1+PASSIVES.weight.vals[p.pas.weight-1]*stRoot(p):1)*(WEAPONS[id].school==='stone'&&id!=='stones'?ruleMul(p,'stone',stRoot(p)):1),
+    power:(p,id)=>(p.pas.weight?1+PASSIVES.weight.vals[p.pas.weight-1]*stRoot(p):1)*(WEAPONS[id].school==='stone'&&id!=='stones'?ruleMul(p,'stone',G.boss&&!G.boss.dead?Math.max(0.5,stRoot(p)):stRoot(p)):1), // a giant keeps moving you: half the weight stays
     hurt(p,dmg){ // a stone takes the hit whole; a giant's blow breaks them all and is only softened
       const n=stones(p);
       if(n&&bossBlow){for(let i=0;i<n;i++)breakStone(p);dmg*=1-0.1*n;}

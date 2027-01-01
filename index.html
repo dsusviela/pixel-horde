@@ -4951,7 +4951,7 @@ definePath('stone',{
     stones:{name:'STANDING STONES',col:'#c49a6c',max:6,desc:'stand still: five stones rise and crush whoever comes near',
       evoName:'HENGE',evoDesc:'a taller ring that reaches much further',
       alt:{name:'MILLSTONES',desc:'every slam of the ring is followed by another',again:0.6,dmg:0.85},
-      sp:{g:0.62,e:1.2,d1:28,a:26,b:0,c:0.95,r:0.95,h:1,hp:0,fx:'stones'}},
+      sp:{g:0.38,e:1.2,d1:50,a:26,b:0,c:0.95,r:0.95,h:1,hp:0,fx:'stones'}},
     wall:{name:'RAISE WALL',col:'#a08d78',max:6,desc:'a wall between you and the horde; friends behind it are shielded',
       evoName:'RAMPART',evoDesc:'a long wall that grinds what leans on it',
       alt:{name:'MARCHING WALL',desc:'the wall walks forward and ploughs the horde away',dmg:1.1},
@@ -4963,7 +4963,7 @@ definePath('stone',{
     swell:{name:'GROUNDSWELL',col:'#d9c7ae',max:6,desc:'the ground heaves; stay put and every heave is bigger than the last',
       evoName:'WORLDHEAVE',evoDesc:'the ground forgets it was flat',
       alt:{name:'EPICENTRE',desc:'a tight, brutal quake right around you',dmg:1.15,size:0.72},
-      sp:{d1:14,a:14,b:0,g:0.88,c:1.55,r:0.95,h:1,hp:0,fx:'swell'}},
+      sp:{d1:21,a:21,b:0,g:0.88,c:2.3,r:0.95,h:1,hp:0,fx:'swell'}},
     guard:{name:'GUARDIAN SLABS',col:'#d9c7ae',max:6,desc:'slabs shield you and every friend near, then fly at a foe',
       evoName:'COLOSSUS GUARD',evoDesc:'thicker slabs, heavier throws',
       alt:{name:'BURSTING SLABS',desc:'a slab that breaks blows the horde off your friend',dmg:0.85},
@@ -4981,10 +4981,10 @@ definePath('stone',{
   },
   cast:{
     stones(p,c){ // the ring itself: the more of it stands, the harder it slams
-      const n=stones(p);if(!n)return weakShot(p,c,{col:STONE.body,path:'stone'});
+      const n=stones(p);if(!n)return weakShot(p,c,{dmg:c.dmg*0.5,col:STONE.body,path:'stone'});
       const R=(RAD.stones(c.lv)+n*2)*c.mod.size*(c.mod!==EVO_NONE&&!c.alt?1.25:1);let near=false;foesIn(c.ox,c.oy,R,()=>{near=true;});
-      if(!near)return weakShot(p,c,{col:STONE.body,path:'stone'});
-      nearestN(c.ox,c.oy,R,c.lv>5?99:[3,4,5,7,9][c.lv-1],e=>{damageEnemy(e,c.dmg*(0.4+0.6*n/stoneMax(p))*(e.boss?1.6:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),14+2*n);});
+      if(!near)return weakShot(p,c,{dmg:c.dmg*0.5,col:STONE.body,path:'stone'});
+      nearestN(c.ox,c.oy,R,c.lv>5?99:[2,3,5,7,9][c.lv-1],e=>{damageEnemy(e,c.dmg*(0.4+0.6*n/stoneMax(p))*(e.boss?1.6:1),p);if(!e.dead)knockFoe(e,Math.atan2(e.y-c.oy,e.x-c.ox),14+2*n);});
       if(!c.echo)p.pv.slam=G.time;
       if(LOOK>2&&!c.echo&&fxRoom())G.fx.push({kind:'stswell',ground:1,own:p,x:c.ox,y:c.oy,r:R*0.9,n:1,seed:(G.time*10)&63,t:0.45,dur:0.45}); // evolved: the whole ring of ground jumps with them
       for(let i=0;i<n;i++){const a=STONE_AT(STONE_SEAT[i]);stBits(c.ox+Math.cos(a)*R*0.7,c.oy+Math.sin(a)*R*0.6,2,70);}
@@ -5045,7 +5045,8 @@ definePath('stone',{
       shakeBy(6);pflash(0.35,STONE.tan);setSlow(0.1);addText(p.x,p.y-16,'THE MOUNTAIN WAKES',STONE.lit);sfx('stmountain');
     }
   },
-  bulletHit(b,e){stBits(b.x,b.y,5,90);foesIn(b.x,b.y,26,o=>{if(o!==e)damageEnemy(o,b.dmg*0.5,b.owner);});knockFoe(e,Math.atan2(b.vy,b.vx),30);sfx('stcrack');},
+  bulletHit(b,e){stBits(b.x,b.y,5,90);if(lvOf(b.owner,'stones')>2)foesIn(b.x,b.y,26,o=>{if(o!==e)damageEnemy(o,b.dmg*0.5,b.owner);}); // a young stone hits one foe
+    knockFoe(e,Math.atan2(b.vy,b.vx),30);sfx('stcrack');},
   bulletDraw(g,b,x,y){const k=b.lk===undefined?1:b.lk;stSlab(g,x,y+5,4+k*1.5,6+k*2.5,((b.x*0.1)|0)&7);},
   fx:{
     stwall:{ // holds the walking horde on its far side; everybody else walks through

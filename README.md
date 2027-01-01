@@ -5,7 +5,9 @@ Single self-contained HTML file — no build, no assets, no dependencies.
 
 **Play:** https://dsusviela.github.io/pixel-horde/ — or open `index.html` locally in Chrome/Edge.
 
-- **CLASSIC** — 20 waves, 3 phased raid bosses. Clear wave 20 to win.
+- **WAVES** — 20 waves with a raid boss at 5, 10, 15 and 20. Every kill is a
+  soul; stand on a place in the yard to spend them (four altars, a chest of boss
+  powers, a forge). Kill the Worldeater at 20 to win.
 - **BOSS RUSH** — 24 raid bosses back to back, no trash. The four tier
   capstones (Slagmaw, Geminox, Pyraxis, the Worldeater) drop their signature
   spell for the party; levels/charms are paid out between fights instead of
@@ -184,26 +186,27 @@ assembled out of the shared mechanic helpers in `index.html` (`pushSweep`,
 `pushLine`, `pushCone`, `pushWander`, `pushEdge`, `pushPole`, `prisonPlayer`,
 `shieldBoss`). All text is English/Spanish.
 
-CLASSIC's first ten waves are one Slagmaw raid built on the survivor loop.
-WAVE 1 CLEAR grants the PATH pick (destruction / illusion / necromancy) and
-immediately walks the party down into the volcano. Waves 2-9 are an escalating
-run of Survivors-style opportunities: THE RED HARVEST, THE GOLD RUSH, THE
-SMASHERS, THE BAND, THE OFFERING, THE CINDER VENTS, THE SLAGSTORM, and THE
-SLAG AUGUR. They progress from one volcanic threat at a time to combinations,
-while changing which targets and routes pay the most XP. Movement is also
-target selection: getting close focuses auto-fire, so choosing a farm route is
-the combat input. Slaughterhulk remains in BOSS RUSH instead of interrupting
-this arc. Counts in waves 1-10 are authored, not dps-scaled, and sized so an
-active party clears late while an idle one is buried. Wave 10 is SLAGMAW: three
-phases, the cracked cauldron, and the kill walks everyone back up. Waves
-11-19 keep the full terrain-wave roster (band, stonefall, wards, dance,
-swarm, creep, collapse) ahead of PYRAXIS at 15 and the WORLDEATER at 20;
-GEMINOX now lives only in BOSS RUSH.
+WAVES (mode id `classic` in the code) is a survivor loop in blocks of five. A
+wave ends when its horde is dead; then a short breath, a sting, and a bigger,
+faster one. PATH is picked as the first walkers come in. Waves 1-9 are authored
+crowds (`CLASSIC_WAVES`: `n` bodies, `floor` = foes kept on screen, `hp`, `sp`,
+`lv` = levels the gems add up to) fed in sets by `tickSets`; 6-9 add the Slagmaw
+rehearsals on top (lava, offering and forge, cinder vents, Augur). Counts and
+prices grow with the party (`partyK`), mob hp and damage never do. Bosses:
+SLAUGHTERHULK 5, SLAGMAW 10, PYRAXIS 15, WORLDEATER 20; GEMINOX lives only in
+BOSS RUSH. Waves 11-19 still run the older, sparser terrain-wave roster.
+
+The yard (`SPOTS`, `openYard`) is a fixed fenced field. Souls are one shared
+purse and every boon goes to the whole party. Keepers carry a chest. Rare drops
+(`RARES`) change ten seconds: kill everything, double souls, one-hit kills, every
+gem. `node tools/wave-pace.mjs` measures it all with bots and real hp (foes on
+screen, seconds between levels, close calls, souls, boss times), and
+`tools/wave-shots.mjs` takes frames in a browser.
 
 Tests: `node tools/test-protocol.mjs` (relay protocol), `node tools/test-net.mjs`
 (net.js serialization + end-to-end over the relay), `node tools/test-rush.mjs
 [seed]` (a full headless BOSS RUSH clear), `node tools/test-modes.mjs`
-(CLASSIC smoke + every screen in both languages), `node
+(WAVES smoke + every screen in both languages), `node
 tools/test-terrain.mjs` (every wave pattern, 1 and 3 players) and `node
 tools/test-slagmaw.mjs` (the whole Slagmaw arc at 1/2/3/4 players, descent to ascent). The game itself runs
 headless via `tools/headless.mjs`, which boots `index.html` in a vm with stub

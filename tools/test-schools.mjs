@@ -16,7 +16,7 @@ const ONLY=process.argv.slice(2);
 const PATHS=ONLY.length?ONLY:[...boot(1).ev('SCHOOL_IDS')];
 // boot with the paths under test open even if their block is not `ready` yet
 const bootP=seed=>{const g=boot(seed);for(const id of PATHS){if(!g.ev('SCHOOLS')[id])throw new Error('no such path '+id);g.ev('SCHOOLS')[id].ready=1;}g.ev('refreshPaths')();return g;};
-const solo=(seed,mode='classic',n=1)=>{const g=bootP(seed);for(let i=0;i<n;i++)g.addPad();g.G.state='title';for(let i=0;i<n;i++)g.ev('joinPlayer')(i,0);g.ev('startRun')(mode);if(mode==='classic'){g.G.waveT=-1e9;delete g.ev('CLASSIC_WAVES')[0].hp;}return g;}; // a quiet yard: no wave walks in, no path cards stop the clock, foes of the ETYPES' own health
+const solo=(seed,mode='classic',n=1)=>{const g=bootP(seed);for(let i=0;i<n;i++)g.addPad();g.G.state='title';for(let i=0;i<n;i++)g.ev('joinPlayer')(i,0);g.ev('startRun')(mode);if(mode==='classic'){g.G.waveT=-1e9;g.G.enemies.length=0;delete g.ev('CLASSIC_WAVES')[0].hp;}return g;}; // a quiet yard: no wave walks in, no path cards stop the clock, foes of the ETYPES' own health
 
 for(const school of PATHS){
   const g=bootP(11);

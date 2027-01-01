@@ -1,6 +1,7 @@
-// THE SLAGMAW RAID (v5), end to end: wave 1 → the PATH pick → descent →
-// eight volcano events (red harvest, gold rush, smashers, band, offering,
-// vents, slagstorm, Augur) → Slagmaw's three phases at 10 → ascent → wave 11.
+// THE WAVES to Slagmaw, end to end: the PATH pick as wave 1 walks in → four
+// waves → the hulk at 5 → descent → four volcano waves (smashers with fire slugs,
+// offering with bursters, vents, Augur with both) → Slagmaw's three phases at 10
+// → ascent → wave 11.
 //   node tools/test-slagmaw.mjs [seed]
 import {boot} from './headless.mjs';
 
@@ -21,7 +22,7 @@ for(const NP of (process.env.NP?process.env.NP.split(",").map(Number):[1,2,3,4])
     slams:0,forgeHeal:0,forgeEnd:'',safe:0,inward:0,schoolW2:0,twoDiscs:0,
     trailW2:0,pops:0,augurUp:0,augurRites:0,brandPool:0,augurGone:0,
     redBounty:0,goldBounty:0,stormBounty:0,forgeWounded:0,forgeAim:0,augurAim:0};
-  const fxSeen=new WeakSet();let lastForgeHp=-1;const bstate=new WeakMap();let augRef=null,maxGems=0;
+  const stormTypes=new Set();const fxSeen=new WeakSet();let lastForgeHp=-1;const bstate=new WeakMap();let augRef=null,maxGems=0;
   let maxFade=0,dpsMul=4,lastWave=0;
   const dt=1/60;
   for(let f=0;f<60*900;f++){
@@ -81,15 +82,15 @@ for(const NP of (process.env.NP?process.env.NP.split(",").map(Number):[1,2,3,4])
         if(n>20)seen.lava=1;
       }
     }
-    if(G.wave>=2&&G.wave<=9)for(const e of G.enemies){
+    if(G.wave>=6&&G.wave<=9)for(const e of G.enemies){
       if(e.type==='smasher')seen.smasher=1;if(e.type==='burster')seen.burster=1;if(e.type==='fireslug')seen.fireslug=1;
-      if(G.wave===2&&e.type==='fireslug'&&e.eventBounty)seen.redBounty=1;
-      if(G.wave===3&&e.type==='burster'&&e.eventBounty)seen.goldBounty=1;
-      if(G.wave===8&&e.eventBounty)seen.stormBounty=1;
+      if(G.wave===6&&e.type==='fireslug'&&e.eventBounty)seen.redBounty=1;
+      if(G.wave===7&&e.type==='burster'&&e.eventBounty)seen.goldBounty=1;
+      if(G.wave===9&&e.eventBounty)stormTypes.add(e.type);if(stormTypes.size>1)seen.stormBounty=1;
       if(e.sm&&e.sm.st==='cast'&&e.sm.tel&&!fxSeen.has(e.sm.tel)){fxSeen.add(e.sm.tel);seen.slams++;}
       if(e.type==='burster'){const ls=bstate.get(e);if(e.fuse>=0&&ls!=='f')seen.pops++;bstate.set(e,e.fuse>=0?'f':'h');}
     }
-    if(G.wave===2&&G.lava&&G.lava.size>0)seen.trailW2=1;
+    if(G.wave===6&&G.lava&&G.lava.size>0)seen.trailW2=1;
     if(G.wave===9&&G.wavePat&&G.wavePat.aug){
       const A=G.wavePat.aug;
       if(A.e){augRef=A.e;if(!A.e.dead)seen.augurUp=1;if(A.e.aimBias===0.36)seen.augurAim=1;}
@@ -101,6 +102,7 @@ for(const NP of (process.env.NP?process.env.NP.split(",").map(Number):[1,2,3,4])
       }
     }
     if(G.wave===2&&G.waveState==='pre'&&G.players.every(p=>p.school))seen.schoolW2=1;
+    if(G.wave===5&&G.boss&&G.boss.def&&G.boss.def.id==='hulk')seen.hulk=1;
     if(G.boss&&!G.boss.dead&&G.boss.def&&G.boss.def.id==='slagmaw'){
       if(G.boss.phase>=2)seen.phase2=1;
       if(G.boss.phase>=3){seen.phase3=1;if(G.lava&&G.lava.size>10)seen.bossLava=1;}
@@ -123,12 +125,12 @@ for(const NP of (process.env.NP?process.env.NP.split(",").map(Number):[1,2,3,4])
   say(maxFade>=0.99,'descent faded to black ('+maxFade.toFixed(2)+')'+tag);
   say(seen.volcano,'volcano palette after the descent'+tag);
   say(seen.schoolW2,'every player picked a PATH before wave 2'+tag);
-  say(seen.fireslug&&seen.trailW2,'wave 2: fire slugs left burning trails'+tag);
+  say(seen.fireslug&&seen.trailW2,'wave 6: fire slugs left burning trails'+tag);
   say(seen.redBounty,'THE RED HARVEST: fire slugs carried visible bounties'+tag);
-  say(seen.burster&&seen.pops>=3,'wave 3: bursters planted their swell ('+seen.pops+')'+tag);
+  say(seen.burster&&seen.pops>=3,'wave 7: bursters planted their swell ('+seen.pops+')'+tag);
   say(seen.goldBounty,'THE GOLD RUSH: bursters carried pre-pop bounties'+tag);
-  say(seen.lavamix,'THE SMASHERS fired at wave 4'+tag);
-  say(seen.band,'THE BAND replaced the wave-5 boss check'+tag);
+  say(seen.lavamix,'THE SMASHERS fired at wave 6'+tag);
+  say(seen.hulk,'SLAUGHTERHULK stood at wave 5'+tag);
   say(seen.pressure&&seen.safe>0,'THE CINDER VENTS fired safe-disc rings'+tag);
   say(seen.stormBounty,'THE SLAGSTORM combined both bounty creatures'+tag);
   say(seen.smasher&&seen.slams>=6,'the smashers cast their slam discs ('+seen.slams+')'+tag);

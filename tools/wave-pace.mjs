@@ -27,8 +27,13 @@ export function drive(g,p,i,t,o={}){
       if(al>-20&&al<(f.len||200)+20&&Math.abs(la)<(f.w||40)/2+12){const k=la>=0?3:-3;ax+=-s*k;ay+=c*k;}}
     else if(f.r&&f.kind!=='safe'){const dx=p.x-f.x,dy=p.y-f.y,d=Math.hypot(dx,dy)||1;if(d<f.r+14){ax+=dx/d*3;ay+=dy/d*3;}}
   }
+  // a boss is walked round, not backed away from: sideways when close, off the arena's edge
+  if(G.boss&&!G.boss.dead){const b=G.boss,dx=p.x-b.x,dy=p.y-b.y,d=Math.hypot(dx,dy)||1;
+    if(d<100){const A=G.arena||G.cam,side=((A.x-p.x)*-dy+(A.y-p.y)*dx)>=0?1:-1;ax+=-dy/d*side*2.4+dx/d*(d<60?3:0.6);ay+=dx/d*side*2.4+dy/d*(d<60?3:0.6);}
+    if(G.arena){const A=G.arena,ex=(p.x-A.x)/(A.w/2),ey=(p.y-A.y)/(A.h/2);if(Math.abs(ex)>0.75)ax-=Math.sign(ex)*2;if(Math.abs(ey)>0.7)ay-=Math.sign(ey)*2;}}
   // hateful strike: the closest body eats it, so be out of its reach when it lands
   const b=G.boss;if(b&&!b.dead&&b.castName==='HATEFUL STRIKE'){const dx=p.x-b.x,dy=p.y-b.y,d=Math.hypot(dx,dy)||1;if(d<150){ax+=dx/d*4;ay+=dy/d*4;}}
+  const safe=G.fx.find(f=>f.kind==='safe'&&f.t>0&&Math.hypot(f.x-p.x,f.y-p.y)<260);if(safe){const d=Math.hypot(safe.x-p.x,safe.y-p.y);return d<safe.r*0.4?[0,0]:[(safe.x-p.x)/d,(safe.y-p.y)/d];}
   let goal=null;
   const Y=G.yard;
   if(Y&&!o.nobuy&&G.waveState!=='boss')for(const s of Y.spots){if(s.off||s.price==null||G.souls<s.price)continue;
@@ -74,8 +79,8 @@ export function run(seed){
     if(!!G.reel&&!chests){R.news.push(t);R.chests=(R.chests||0)+1;}chests=!!G.reel;
     if((G.rareN||0)!==pick){pick=G.rareN;R.news.push(t);R.rares=(R.rares||0)+1;}
     if(G.wave!==w.w){row();w={w:G.wave,t,k:G.kills,s:G.soulsTotal||0,al:0,on:0,em:0,n:0,mx:0};if(G.wave>TO){R.end='reached '+G.wave;break;}}
-    if(G.boss&&!G.boss.dead){const b=G.boss,p=G.players[0];if(!R.boss){R.boss={maxhp:Math.round(b.maxhp),waveDPS:Math.round(G.waveDPS),hero:Math.round(p.maxhp)};R.hits=[];R.b0=t;R.ph=p.hp;}
-      if(p.hp<R.ph-3)R.hits.push(Math.round(t-R.b0)+':-'+Math.round(R.ph-p.hp)+(b.castName?'c':'')+'@'+Math.round(Math.hypot(p.x-b.x,p.y-b.y)));R.ph=p.hp;R.boss.left=Math.round(b.hp);R.boss.sec=Math.round(t-R.b0);}
+    if(G.boss&&!G.boss.dead){const b=G.boss,p=G.players[0];if(R.bossRef!==b){R.bossRef=b;(R.bosses=R.bosses||[]).push(R.boss={boss:b.name,maxhp:Math.round(b.maxhp),waveDPS:Math.round(G.waveDPS),hero:Math.round(p.maxhp)});R.hits=[];R.b0=t;R.ph=p.hp;}
+      if(p.hp<R.ph-3)R.hits.push(Math.round(t-R.b0)+':-'+Math.round(R.ph-p.hp)+(b.castName?'c':'')+(G.fx.some(f=>f.kind==='safe'&&f.t>0)?'S':'')+(b.ai&&b.ai.ringSafeT>0?'R':'')+'/'+(b.ai&&b.ai.cast||'')+'@'+Math.round(Math.hypot(p.x-b.x,p.y-b.y)));R.ph=p.hp;R.boss.left=Math.round(b.hp);R.boss.sec=Math.round(t-R.b0);}
     if((G.waveState==='fight'&&!G.lastFew)||G.waveState==='boss'){
       const c=G.cam,p=G.players.find(q=>!q.dead)||G.players[0];let al=0,on=0,cl=0;
       for(const e of G.enemies){if(e.dead)continue;al++;if(Math.abs(e.x-c.x)<c.w/2&&Math.abs(e.y-c.y)<c.h/2)on++;if((e.x-p.x)**2+(e.y-p.y)**2<110*110)cl=1;}
@@ -93,7 +98,7 @@ if(import.meta.url===pathToFileURL(process.argv[1]).href){
   for(const s of seeds){const R=run(s);all.push(R);
     if(opt('v',false)){console.log(`seed ${s}: ${R.end} ${(R.t/60).toFixed(1)} min`);for(const r of R.rows)console.log(`  w${r.w} ${r.sec.toFixed(0)}s kills ${r.kills} (${r.kpm.toFixed(0)}/min) alive ${r.alive.toFixed(0)} max ${r.mx} screen ${r.on.toFixed(0)} empty ${(r.empty*100).toFixed(0)}% lv ${r.lv} souls +${r.souls}`);
       console.log('  levels at',R.lv.map(x=>Math.round(x)).join(' '),'\n  buys at',R.buys.join(' '));}}
-  if(opt('boss',false))for(const r of all)console.log(JSON.stringify(r.boss),(r.hits||[]).join(' '));
+  if(opt('boss',false))for(const r of all)console.log(JSON.stringify(r.bosses),(r.hits||[]).join(' '));
   const mean=f=>all.reduce((a,r)=>a+f(r),0)/all.length;
   console.log(`n${N} dmg x${DMG} ${PATHS} to wave ${TO}: `+all.map(r=>r.end).join(' | '));
   const ws=[...new Set(all.flatMap(r=>r.rows.map(x=>x.w)))].sort((a,b)=>a-b);

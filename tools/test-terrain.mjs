@@ -21,6 +21,8 @@ for(let wi=0;wi<WAVES.length;wi++){
   const G=g.G;
   // jump to the wave before the pattern wave, then let the machine open it
   G.wave=wi;G.waveState='clear';G.waveT=2.4;G.level=Math.max(G.level,wi);
+  // the crowd waves are priced for the kit a run really has there: draft it first
+  const kit=WAVES[wi].floor?wi*3:0;if(kit)g.ev('grantLevels')(kit);
   G.waveDPS=90;
   let fired=false,maxFx=0,creep=0,voidT=0,rocks=0,bands=0,cleared=false,vStrips=0,hStrips=0,beast=null,beastDied=false,landings=0,shed=0,placed=0,beastGone=false;
   const dt=1/60;
@@ -33,7 +35,7 @@ for(let wi=0;wi<WAVES.length;wi++){
       // kit strength tracks the slot: v3 moved several patterns' first table
       // occurrence deep into the run (swarm w16, creep w17, collapse w19)
       // where a fresh-drafted bot cannot match the wave's hp scale
-      for(const p of G.players){p.hp=p.maxhp;p.invuln=1;p.dmgMul=Math.max(1,wi*0.35);}
+      for(const p of G.players){p.hp=p.maxhp;p.invuln=1;p.dmgMul=Math.max(1,wi*0.35)*(kit?2:1);}if(kit)G.cardT=0;
       const me=G.players[0];
       let tgt=null,bd=1e9;
       for(const e of G.enemies){if(e.dead||e.shed)continue;const d=(e.x-me.x)**2+(e.y-me.y)**2;if(d<bd){bd=d;tgt=e;}}

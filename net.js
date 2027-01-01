@@ -210,6 +210,8 @@ function encodeSnapshot(){
     xp:r1(G.xp),level:G.level,kills:G.kills,
     wave:G.wave,waveState:G.waveState,waveT:r2(G.waveT),interLen:G.interLen,
     waveQuota:G.waveQuota,waveSpawned:G.waveSpawned,
+    // the yard of THE WAVES: places, prices, purse and the ten-second drops
+    yard:G.yard||null,souls:G.souls||0,lastFew:G.lastFew||0,x2T:r1(G.x2T||0),oneT:r1(G.oneT||0),
     flashMsg:G.flashMsg,flashT:r2(G.flashT),subFlash:G.subFlash,subFlashT:r2(G.subFlashT),
     bossTint:G.bossTint,weSince:G.weSince,overSince:G.overSince,
     deaths:G.deaths,bossKills:G.bossKills,bossTimes:G.bossTimes,buffTally:G.buffTally,
@@ -292,6 +294,7 @@ function applySnapshot(snap){
   G.xp=snap.xp;G.level=snap.level;G.kills=snap.kills;
   G.wave=snap.wave;G.waveState=snap.waveState;G.waveT=snap.waveT;G.interLen=snap.interLen;
   G.waveQuota=snap.waveQuota;G.waveSpawned=snap.waveSpawned;
+  G.yard=snap.yard||null;G.souls=snap.souls||0;G.lastFew=snap.lastFew||0;G.x2T=snap.x2T||0;G.oneT=snap.oneT||0;
   G.flashMsg=snap.flashMsg;G.flashT=snap.flashT;G.subFlash=snap.subFlash;G.subFlashT=snap.subFlashT;
   G.bossTint=snap.bossTint;G.weSince=snap.weSince;G.overSince=snap.overSince;
   G.deaths=snap.deaths;G.bossKills=snap.bossKills;

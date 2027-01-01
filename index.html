@@ -2659,15 +2659,15 @@ const CLASSIC_WAVES=[
 // before the count is spent (see tickSets). hp: health against the ETYPES column,
 // authored, so that a level makes you stronger. souls: what the whole count pays. sp: how fast they walk. keep: chest
 // carriers. lv.b: levels the wave's gems add up to. name: said by the banner.
-{n:80,dur:54,floor:12,pace:36,souls:200,hp:1.8,sp:0.72,dmg:0.6,mix:{chaser:1,swarm:0.12},elite:0,lv:{b:3,x:0},name:'THE DEAD WALK'},
-{n:115,dur:56,floor:16,pace:38,souls:300,hp:3.3,sp:0.82,dmg:0.6,keep:1,mix:{chaser:1,swarm:0.4},elite:0,lv:{b:3,x:0},name:'THE DEAD KEEP COMING'},
-{n:140,dur:58,floor:21,pace:40,souls:380,hp:5,sp:0.9,dmg:0.7,keep:1,mix:{chaser:0.85,swarm:0.6,spitter:0.12},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
-{n:185,dur:60,floor:27,pace:42,souls:460,hp:9.2,sp:0.98,dmg:0.75,keep:1,mix:{chaser:0.6,swarm:1.1,spitter:0.12,tank:0.04},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
+{n:88,dur:54,floor:17,pace:36,souls:200,hp:1.8,sp:0.72,dmg:0.6,mix:{chaser:1,swarm:0.12},elite:0,lv:{b:3,x:0},name:'THE DEAD WALK'},
+{n:125,dur:56,floor:22,pace:38,souls:300,hp:3.2,sp:0.82,dmg:0.6,keep:1,mix:{chaser:1,swarm:0.4},elite:0,lv:{b:3,x:0},name:'THE DEAD KEEP COMING'},
+{n:150,dur:58,floor:26,pace:40,souls:380,hp:5.2,sp:0.9,dmg:0.7,keep:1,mix:{chaser:0.85,swarm:0.6,spitter:0.12},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
+{n:195,dur:60,floor:34,pace:42,souls:460,hp:9.4,sp:0.98,dmg:0.8,keep:1,mix:{chaser:0.6,swarm:1.1,spitter:0.12,tank:0.04},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
 {boss:0,dur:90,adds:11},
-{n:200,dur:62,floor:25,pace:48,souls:600,hp:23,sp:0.98,dmg:1.1,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.14,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
-{n:220,dur:60,floor:27,pace:48,souls:700,hp:33,sp:1.03,dmg:1.35,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.1,burster:0.14,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
-{n:250,dur:64,floor:29,pace:48,souls:850,hp:46,sp:1.08,dmg:1.6,keep:1,mix:{chaser:0.7,swarm:1,spitter:0.12,bomber:0.06},elite:0.02,pattern:'pressure',lv:{b:1,x:0}},
-{n:260,dur:66,floor:30,pace:48,souls:850,hp:56,sp:1.12,dmg:1.9,keep:1,mix:{chaser:0.7,swarm:0.9,smasher:0.08,fireslug:0.06,burster:0.08,spitter:0.12,bomber:0.06},elite:0.02,pattern:'augur',event:'slagstorm',lv:{b:1,x:0}},
+{n:210,dur:62,floor:32,pace:48,souls:600,hp:25,sp:0.98,dmg:1.2,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.14,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
+{n:230,dur:60,floor:34,pace:48,souls:700,hp:37,sp:1.03,dmg:1.5,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.1,burster:0.14,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
+{n:255,dur:64,floor:37,pace:48,souls:850,hp:52,sp:1.08,dmg:1.8,keep:1,mix:{chaser:0.7,swarm:1,spitter:0.12,bomber:0.06},elite:0.02,pattern:'pressure',lv:{b:1,x:0}},
+{n:265,dur:66,floor:40,pace:48,souls:850,hp:62,sp:1.12,dmg:2.1,keep:1,mix:{chaser:0.7,swarm:0.9,smasher:0.08,fireslug:0.06,burster:0.08,spitter:0.12,bomber:0.06},elite:0.02,pattern:'augur',event:'slagstorm',lv:{b:1,x:0}},
 {boss:1,dur:120},
 {n:54,dur:52,mix:{chaser:0.7,swarm:1.0,spitter:1.0,tank:0.4,bomber:0.5},elite:0.05,pattern:'stonefall',lv:{b:2,x:1}},
 {n:58,dur:55,mix:{chaser:0.7,swarm:1.1,spitter:1.0,tank:0.45,bomber:0.6},elite:0.06,pattern:'wards',lv:{b:3,x:1}},
@@ -2734,7 +2734,7 @@ const rushGrowth=w=>((w-1)%6===0&&w>1)?1.28:1.12;
 // the previous kill — same mechanism as rush — so an over-drafted party
 // can't melt the back half of the campaign.
 // Indexed by CLASSIC_BOSSES slot.
-const CLASSIC_TTK=[75,120,135,150];
+const CLASSIC_TTK=[56,120,135,150];
 // measured dps growth between consecutive classic bosses (five farm waves,
 // the boss-kill level burst, and — after boss 1 — the ultimate unlock).
 // Geomean of tools/balance-model.mjs runs; g1→2 is deliberately far under
@@ -9754,7 +9754,7 @@ const SLAUGHTERHULK={
      let t=null,bd=1e9;
      for(const p of alive){const d=dist2(e.x,e.y,p.x,p.y);if(d<bd){bd=d;t=p;}}
      if(t&&bd<130*130){
-       bossHit(t,(e.phase===2?0.34:0.26));
+       bossHit(t,(e.phase===2?0.34:0.26)*(G.players.length>1?1:0.75));
        addText(t.x,t.y-16,'HATEFUL!','#ff4d6d');
        knockPlayer(t,Math.atan2(t.y-e.y,t.x-e.x),34);
        G.fx.push({kind:'boom',x:t.x,y:t.y,r:26,t:0.25,dur:0.25});
@@ -9773,8 +9773,9 @@ const SLAUGHTERHULK={
    if(k==='cleave'){
      const t=nearestPlayer(e,alive);
      const an=t?Math.atan2(t.y-e.y,t.x-e.x):Math.random()*TAU;
-     pushLine(e,e.x,e.y,an,{len:190,w:64,pct:0.20,t:1.2,dur:1.2,col:'#ff4d6d'});
-     if(e.phase===2)pushLine(e,e.x,e.y,an+Math.PI,{len:190,w:64,pct:0.20,t:1.2,dur:1.2,col:'#ff4d6d'});
+     const solo=G.players.length===1,o={len:190,w:64,pct:solo?0.15:0.20,t:solo?1.6:1.2,dur:solo?1.6:1.2,col:'#ff4d6d'}; // alone: more warning, a softer blow
+     pushLine(e,e.x,e.y,an,o);
+     if(e.phase===2)pushLine(e,e.x,e.y,an+Math.PI,o);
      a.walk=1.6;
    }
  },
@@ -11615,6 +11616,9 @@ function spawnClassicBoss(i){
   // travel/overkill losses by different margins per fight length.
   if(G.mode==='classic'&&G.waveDPS>0)
     hp=Math.max(hp,CLASSIC_RHO[i]*G.waveDPS*CLASSIC_TTK[i]*(d.ttkMul||1));
+  // the first boss: a path that burns crowds reads stronger than it is against one body,
+  // so half of his price is the same for everybody
+  if(G.yard&&i===0)hp=Math.sqrt(hp*14500*partyMul);
   G.bossDmgAcc=0;G.bossVulnT=0;
   // the roster's dmg column reads as % of the party's max hp: flat damage was
   // obsolete within a few bosses of charm/rally hp growth, and the 12%/6%

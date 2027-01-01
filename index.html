@@ -2661,7 +2661,7 @@ const CLASSIC_WAVES=[
 {n:300,dur:60,floor:38,hp:1.3,sp:0.85,keep:1,mix:{chaser:1,swarm:0.45},elite:0,lv:{b:3,x:0},name:'THE DEAD KEEP COMING'},
 {n:380,dur:62,floor:46,hp:2.2,sp:0.95,keep:1,mix:{chaser:0.8,swarm:0.7,spitter:0.14},elite:0.01,lv:{b:3,x:0},name:'THEY SPIT'},
 {n:460,dur:64,floor:55,hp:3.3,sp:1.08,keep:1,mix:{chaser:0.5,swarm:1.3,spitter:0.16,tank:0.05},elite:0.02,lv:{b:3,x:0},name:'THEY RUN'},
-{boss:0,dur:90,adds:9},
+{boss:0,dur:90,adds:17},
 {n:400,dur:60,floor:42,hp:5.5,sp:1.0,keep:1,mix:{chaser:0.7,swarm:0.6,smasher:0.16,fireslug:0.12,spitter:0.1},elite:0.01,pattern:'lavamix',event:'redharvest',lv:{b:1,x:0}},
 {n:500,dur:46,floor:42,hp:7.5,sp:1.0,keep:1,mix:{chaser:0.8,swarm:0.6,smasher:0.12,burster:0.16,spitter:0.1},elite:0.01,pattern:'slugforge',event:'goldrush',lv:{b:1,x:1}},
 {n:450,dur:64,floor:48,hp:10,sp:1.1,keep:1,mix:{chaser:0.6,swarm:1,fireslug:0.1,spitter:0.14,bomber:0.1},elite:0.02,pattern:'pressure',lv:{b:1,x:0}},
@@ -2732,7 +2732,7 @@ const rushGrowth=w=>((w-1)%6===0&&w>1)?1.28:1.12;
 // the previous kill — same mechanism as rush — so an over-drafted party
 // can't melt the back half of the campaign.
 // Indexed by CLASSIC_BOSSES slot.
-const CLASSIC_TTK=[62,120,135,150];
+const CLASSIC_TTK=[50,120,135,150];
 // measured dps growth between consecutive classic bosses (five farm waves,
 // the boss-kill level burst, and — after boss 1 — the ultimate unlock).
 // Geomean of tools/balance-model.mjs runs; g1→2 is deliberately far under
@@ -2882,8 +2882,8 @@ function spawnAngle(){
 const seen=()=>G.view&&!G.arena&&!G.camLock?G.view:G.cam;
 const edgeGap=()=>G.view?22:Math.max(40,G.cam.w*0.08);
 // the off-screen point on the ray from the camera centre at angle ang
-function edgePointAt(ang){
-  const c=seen(),m=edgeGap(),W=c.w/2+m,H=c.h/2+m;
+function edgePointAt(ang,c=seen()){
+  const m=edgeGap(),W=c.w/2+m,H=c.h/2+m;
   const cs=Math.cos(ang),sn=Math.sin(ang);
   const t=Math.min(W/Math.max(1e-6,Math.abs(cs)),H/Math.max(1e-6,Math.abs(sn)));
   return {x:c.x+cs*t,y:c.y+sn*t};
@@ -13174,6 +13174,7 @@ function yardRise(p){
 // a latecomer owns what the party bought
 function yardJoin(p){if(G.yard)for(const id of G.yard.got)SPOTS[id].give(p);}
 function soulKill(e){
+  if(e.thin&&Math.random()<0.65)return; // the crowd round a boss pays little: it is there to move you
   const n=(e.boss?40:e.keeper?12:e.elite?4:1)*(G.x2T>0?2:1);
   maybeRare(e);
   G.souls+=n;G.soulsTotal+=n;G.soulPop=0.25;
@@ -13292,12 +13293,15 @@ function tickSets(dt){
 // his fall), and bodies between him and you
 function bossCrowd(dt,def){
   if(!G.boss||G.boss.dead||G.boss.ai.mode==='intro')return;
-  G.setAcc=(G.setAcc||0)+dt*1.1*partyK();
+  G.setAcc=(G.setAcc||0)+dt*4.5*partyK();
   if(G.setAcc<1)return;G.setAcc=0;
   if(G.enemies.length>def.adds*partyK())return;
-  const pt=spawnPoint();if(!pt)return;
-  const e=spawnEnemy(Math.random()<0.3?'swarm':'chaser',pt.x,pt.y,1);
-  e.hp=e.maxhp=ETYPES[e.type].hp*2.2;e.sp*=0.8;e.xp=xpNeed()*0.03/partyK();
+  // from just outside the picture, inside the ring: a phone shows a third of the arena
+  const A=G.arena,q=edgePointAt(Math.random()*TAU,G.view||G.cam);
+  if(A){q.x=clamp(q.x,A.x-A.w/2+14,A.x+A.w/2-14);q.y=clamp(q.y,A.y-A.h/2+14,A.y+A.h/2-14);}
+  if(solidAt(q.x,q.y)||G.players.some(p=>!p.dead&&dist2(q.x,q.y,p.x,p.y)<70*70))return;
+  const e=spawnEnemy(Math.random()<0.35?'swarm':'chaser',q.x,q.y,1);
+  e.hp=e.maxhp=ETYPES[e.type].hp*1.6;e.sp*=0.8;e.xp=xpNeed()*0.011/partyK();e.thin=1;
 }
 // the run opens with them already in sight, on a wide screen and on an upright phone
 function firstWalkers(){
@@ -13323,12 +13327,12 @@ function spawnWaveMob(pt,type){
 }
 // the last few walk: the party may spend, rest and end the wave when it wants to.
 // After a while they are hunted as before, so a wave can never hang.
-const fewN=()=>4+Math.max(1,G.players.length),FEW_HOLD=26,TAIL_MAX=45;
+const fewN=()=>4+Math.max(1,G.players.length),FEW_WALK=10,FEW_HOLD=26,TAIL_MAX=45;
 function tickLastFew(dt){
   let n=0;for(const e of G.enemies)if(!e.dead&&!e.boss)n++;
-  // 1: they walk, because the party has something to spend on first. 2: nothing to
-  // buy, so the end is not left to be looked for: they come round and run in.
-  const s=nextSpot();G.lastFew=n>fewN()?0:s&&G.souls>=s.price?1:2;G.tailT+=dt;
+  // 1: they walk for ten seconds, because the party has something to spend on first.
+  // 2: nothing to buy, or time is up: they come round and run in, nobody has to look for them.
+  const s=nextSpot();G.lastFew=n>fewN()?0:s&&G.souls>=s.price&&G.fewT<FEW_WALK?1:2;G.tailT+=dt;
   // once the horde is thin nobody hangs back: a spitter that keeps its distance is a wave that never ends
   G.closeIn=n<=3*fewN()&&G.lastFew!==1?1:0;
   if(G.lastFew===2)comeRound(99,50);
@@ -13975,7 +13979,7 @@ function update(dt){
     const dd=Math.sqrt(bd)||1;
     let vx=tgt?(tgt.x-e.x)/dd:0,vy=tgt?(tgt.y-e.y)/dd:0;
     let sp=e.sp;
-    if(G.lastFew&&!e.boss&&!e.hunted&&sp>0)sp=G.lastFew===1?Math.min(sp,20):Math.max(sp,70); // the last few (tickLastFew)
+    if(!e.boss&&!e.hunted&&sp>0&&e.msp==null&&!e.slug){if(G.lastFew===1)sp=Math.min(sp,20);else if(G.closeIn)sp=Math.max(sp,dd>120?105:72);} // the last few (tickLastFew)
     if(hazardAt(e.x,e.y)==='mud')sp*=0.6;
     // chilled: frost relics and frost bosses both slow through this
     if(e.slowT>0){e.slowT-=dt;sp*=e.slow;}else e.slow=1;

@@ -187,6 +187,7 @@ for(const school of PATHS){
   const g=boot(3);
   g.addPad();g.G.state='title';g.ev('joinPlayer')(0,0);g.ev('startRun')('classic');
   const G=g.G,me=G.players[0];
+  G.enemies.length=0; // the run opens with walkers in sight
   const mk=(x,y)=>{const e=g.ev('spawnEnemy')('chaser',x,y);return e;};
   g.ev('rebuildGrid')();
 

@@ -208,7 +208,9 @@ a hero is low. Judge difficulty with a person's hands, not the pace bot:
 Add `--power` for how strong the hero is, wave by wave (hits per foe, kills a minute,
 numbers and spells in the picture), and `--cards best` to play someone who feeds one spell.
 The hero starts weak: wave 1-4 foes take 2-4 hits, wave 6 is the first strong stretch,
-7-8 catch up, 9 is a flood of weak foes. Evolutions are offered from wave 8 (`EVO_WAVE`).
+7-8 catch up, 9 is a flood of weak foes. Evolutions are offered from wave 8
+(`EVO_WAVE`), and each one is followed by a swell of weak walkers (`tickFeast`,
+`node tools/test-feast.mjs`).
 `node tools/wave-pace.mjs` measures it all with bots and real hp (foes on
 screen, seconds between levels, close calls, souls, boss times), and
 `tools/wave-shots.mjs` takes frames in a browser.

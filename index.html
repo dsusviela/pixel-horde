@@ -11905,7 +11905,7 @@ function spawnClassicBoss(i){
     hp=Math.max(hp,CLASSIC_RHO[i]*G.waveDPS*CLASSIC_TTK[i]*(d.ttkMul||1));
   // the first boss: a path that burns crowds reads stronger than it is against one body,
   // so half of his price is the same for everybody
-  if(G.yard&&i===0)hp=Math.sqrt(hp*11000*partyMul);
+  if(G.yard&&i===0)hp=Math.sqrt(hp*12000*partyMul);
   G.bossDmgAcc=0;G.bossVulnT=0;
   // the roster's dmg column reads as % of the party's max hp: flat damage was
   // obsolete within a few bosses of charm/rally hp growth, and the 12%/6%
